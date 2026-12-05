@@ -12,7 +12,8 @@ fixtures. Do not include private provider credentials or real user data.
 
 ## Local verification
 
-From a clean checkout with Stack 3.11.1, GHC 9.10.3, cabal-install 3.16.1.0:
+Use Stack 3.11.1, GHC 9.10.3, cabal-install 3.16.1.0 and ICU's `uconv`
+(`icu-devtools` on Debian and Ubuntu) from a clean Linux checkout.
 
 ```sh
 stack --system-ghc --lock-file error-on-write test \
@@ -22,14 +23,14 @@ TMPDIR=/var/tmp bash ci/verify.sh 9.10.3
 
 The package integrity, source-archive, documentation and registration
 checks now run in Haskell via `ci/CheckPackage.hs`, using the GHC 9.10.3
-policy compiler. A small Bash coordinator remains for the external Stack,
-Cabal, Haddock, tar and installed-consumer workflow; Python is not a
-required verification dependency.
+policy compiler and its bundled Cabal parser. The Bash coordinator runs Stack,
+Cabal, Haddock, tar and the installed-consumer workflow without Python.
 
 The strict verifier checks frozen legacy source bytes, exact JSON and error
 semantics, request/response framing, negative import policies, both test
-suites, the checked source archive, Haddock cross-links and an independent
-consumer. Please do not weaken a gate merely to make a pull request green.
+suites, the complete extracted source archive, Haddock cross-links and an
+independent consumer that imports the public quickstart. Please do not weaken
+a gate merely to make a pull request green.
 
 The six-compiler CI matrix covers GHC 9.2.8 through 9.12.4. Individual
 dependencies are locked in CI profiles. Treat the GHC versions and dependency

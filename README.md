@@ -129,7 +129,8 @@ stack --system-ghc --lock-file error-on-write setup
 stack --system-ghc --lock-file error-on-write test --ghc-options="-Wall -Wcompat -Werror"
 ```
 
-Run the complete package verification with the default compiler.
+Run the complete package verification with the default compiler and ICU's
+`uconv` tool (`icu-devtools` on Debian and Ubuntu).
 
 ```sh
 TMPDIR=/var/tmp bash ci/verify.sh
@@ -146,9 +147,11 @@ TMPDIR=/var/tmp OLLAMA_VERIFY_POLICY_GHC_BIN=/path/to/ghc-9.10.3/bin \
 
 Set `OLLAMA_VERIFY_SDIST` to the absolute path of a single source archive to
 replay that exact archive across compilers. Each run also builds a fresh
-archive and compares its files against the checkout. The verifier removes its
-scratch directory on exit. Use a disk-backed `TMPDIR` with room for a second
-package build and a separate `STACK_ROOT` per compiler for concurrent runs.
+Stack archive. For each archive the verifier checks member headers before
+extraction and compares the complete private staging tree and file contents
+against the checkout before building the external consumer. The verifier
+removes its scratch directory on exit. Use a disk-backed `TMPDIR` with room for a
+second package build and a separate `STACK_ROOT` per compiler for concurrent runs.
 The `ci/` scripts are available from the Git checkout.
 
 Some GHC 9.4.8 binary distributions configure `hsc2hs` for GNU gold. Use a

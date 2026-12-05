@@ -38,14 +38,21 @@ Source of authority: [BBB issue #23](https://github.com/black-belt-badger/ollama
 
 ## Reproducible *offline* release rehearsal
 
-These commands are nonpublishing, and expect pinned Stack 3.11.1, GHC/Haddock 9.10.3, cabal-install 3.16.1.0 and public dependency caches or access to fetch allowed packages. The strict script creates and deletes its own isolated scratch directory. Keep large temporary paths on disk.
+These commands are nonpublishing. They expect pinned Stack 3.11.1,
+GHC/Haddock 9.10.3, cabal-install 3.16.1.0, ICU's `uconv`
+(`icu-devtools` on Debian and Ubuntu), and public dependency caches or
+access to fetch allowed packages. The strict script creates and deletes
+its own isolated scratch directory. Keep large temporary paths on disk.
 
 ```sh
 # From the cloned release-candidate checkout, not from the owner's Hackage account.
 stack --system-ghc --no-install-ghc --lock-file error-on-write sdist
-runghc -f "$(command -v ghc)" -Wall -Wcompat -Werror ci/CheckPackage.hs source .
+runghc -f "$(command -v ghc)" -package=Cabal -Wall -Wcompat -Werror ci/CheckPackage.hs source .
 TMPDIR=/var/tmp bash ci/verify.sh 9.10.3
 # The verifier performs cabal check, Haddock, both suites and external consumer.
+cabal sdist
+TMPDIR=/var/tmp OLLAMA_VERIFY_SDIST="$PWD/dist-newstyle/sdist/ollama-api-0.1.2.0.tar.gz" \
+  bash ci/verify.sh 9.10.3
 ```
 
 For the optional multi-compiler exercise, use each checked `ci/stack/<ghc>.yaml` and supply its compiler and Haddock, keeping the import-policy GHC 9.10.3 on `PATH` through `OLLAMA_VERIFY_POLICY_GHC_BIN`. In CI, confirm the exact Git tree being reviewed. No command in this document contacts an Ollama server, Hackage upload endpoint, market-data service or trading account.
@@ -59,7 +66,7 @@ Continue to verify GHC 9.10.3 policy checks on every locked compiler profile.
 ## Release-manifest invariants
 
 - `ci/CheckPackage.hs` defines the exact public/hidden library modules and checked source archive contents. Every shipped source or Markdown file needs explicit manifest/packaging verification; adding a helpful README link alone does not ship a guide.
-- `ci/verify.sh` reconstructs the source archive from a whitelist of package inputs. Keep its staging copy in sync with `package.yaml` and `ci/CheckPackage.hs`.
+- `ci/verify.sh` reconstructs the source archive from a whitelist of package inputs. Before any archive build, the verifier checks raw TAR headers, then checks the inventory, types and regular file bytes of the entire private extraction. Keep the staging copy in sync with `package.yaml` and `ci/CheckPackage.hs`.
 - Freeze checksums represent the original public protocol baseline, not a disposable formatting preference. Do not rewrite those files just to raise Haddock percentages; the pure prepared-operation facade and the shipped public API guide are the preferred documented entry points.
 - The already-published **GitHub** release is not a Hackage release. Avoid moving it to later compatibility commits or reusing its version for different source bytes.
 - `Haddock` counts declarations documented in the source; a Markdown guide alone cannot raise frozen modules' percentages. The tradeoff requires explicit acceptance if the initial Hackage release retains it.
