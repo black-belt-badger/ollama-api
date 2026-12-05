@@ -1,3 +1,4 @@
+{-# LANGUAGE CApiFFI #-}
 {-# LANGUAGE ScopedTypeVariables #-}
 
 -- | Verification of the pure public package and its installed distribution.
@@ -9,6 +10,10 @@ module Main (main) where
 
 import Control.Exception (SomeException, finally, throwIO, try)
 import Control.Monad (forM, forM_, unless, when)
+import Foreign.C.String (CString, withCString)
+import Foreign.C.Types (CInt (..))
+import Foreign.Marshal.Alloc (allocaBytes)
+import Foreign.Ptr (Ptr)
 import GHC.IO.Encoding (setFileSystemEncoding, setLocaleEncoding, utf8)
 import qualified Data.ByteString as BS
 import qualified Data.ByteString.Char8 as BS8
@@ -339,7 +344,26 @@ readUtf8 file = do
     Left _ -> die ("Invalid UTF-8 in file: " ++ file)
     Right contents -> pure (Text.unpack contents)
 
-isExternalLink :: String -> Bool
+-- Use the platform IPv6 parser without DNS or a network connection.
+foreign import capi unsafe "arpa/inet.h value AF_INET6" afInet6 :: CInt
+foreign import capi unsafe "arpa/inet.h inet_pton"
+  inetPton :: CInt -> CString -> Ptr () -> IO CInt
+
+validLiteral :: String -> IO Bool
+validLiteral ('v' : rest) =
+  let (version, suffix) = span isHexDigit rest
+  in pure (not (null version) && case suffix of
+    '.' : _ : _ -> True
+    _ -> False)
+validLiteral address = do
+  let (ip, zone) = break (== '%') address
+      validZone = null zone || (length zone > 1 && '%' `notElem` drop 1 zone)
+  if not validZone || '\0' `elem` address
+    then pure False
+    else withCString ip $ \input -> allocaBytes 16 $ \output ->
+      (== 1) <$> inetPton afInet6 input output
+
+isExternalLink :: String -> IO Bool
 isExternalLink target =
   case stripPrefix "//" target of
     Just authority -> validAuthority authority
@@ -349,28 +373,27 @@ isExternalLink target =
           | asciiLetter first ->
               case stripPrefix "//" rest of
                 Just authority -> validAuthority authority
-                Nothing -> True
-        _ -> False
+                Nothing -> pure True
+        _ -> pure False
   where
     -- The old URL parser rejects malformed bracketed authorities; they must
     -- not be silently classified as external and omitted from link checking.
     validAuthority uri =
       let authority = takeWhile (\c -> c /= '/' && c /= '?' && c /= '#') uri
           host = reverse (takeWhile (/= '@') (reverse authority))
-      in not (null host) &&
-         all (\c -> c >= '!' && c <= '~') authority &&
-         validHost host
+      in if any (\c -> isSpace c || c < '!' || c == '\DEL') authority
+           then pure False
+           else validHost host
     validHost ('[' : rest) =
       case break (== ']') rest of
-        (address, ']' : port) ->
-          not (null address) && elem ':' address &&
-          not (elem '[' address) && not (elem ']' port) &&
-          (null port || case port of
-            ':' : _ -> True
-            _ -> False)
-        _ -> False
-    validHost host = not (null host) &&
-      not (any (\c -> c == '[' || c == ']') host)
+        (address, ']' : port) | null port || ":" `isPrefixOf` port -> do
+          valid <- validLiteral address
+          require (valid && not (any (\c -> c == '[' || c == ']') port))
+            "Invalid bracketed host in Markdown link"
+          pure True
+        _ -> die "Invalid bracketed host in Markdown link"
+    validHost host = pure (not (null host) &&
+      not (any (\c -> c == '[' || c == ']') host))
     asciiLetter c = ('A' <= c && c <= 'Z') || ('a' <= c && c <= 'z')
     asciiDigit c = '0' <= c && c <= '9'
     schemeChar c = asciiLetter c || asciiDigit c || elem c "+.-"
@@ -407,7 +430,7 @@ checkDocLinks root = do
     forM_ (markdownTargets contents) $ \link -> do
       let (linkPath, fragmentRaw) = break (== '#') link
           (rawPath, _) = break (== '?') linkPath
-          external = isExternalLink rawPath
+      external <- isExternalLink rawPath
       unless external $ do
         pathName <- decodePercent rawPath
         fragment <- decodePercent (drop 1 fragmentRaw)
@@ -508,6 +531,8 @@ checkRegistration dump installRoot = do
       packages = Map.fromList [(getField "id" fields, fields) | fields <- entries]
   require (Map.size packages == length entries && not (Map.member "" packages))
     "Missing or duplicate GHC package registration ID"
+  forM_ entries $ \fields -> require (not (null (getField "name" fields)))
+    ("Missing registered package name: " ++ getField "id" fields)
   let candidates = filter ((== "ollama-api") . getField "name") entries
   library <- case candidates of
     [x] -> pure x

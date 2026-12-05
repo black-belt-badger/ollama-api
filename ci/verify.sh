@@ -106,6 +106,17 @@ sha256sum -- "$archive"
 cd "$work/external"
 tar -xzf "$archive"
 "${check_package[@]}" doc-links "$PWD/$package"
+# Exercise the shipped Markdown verifier against a disposable documentation tree.
+mkdir "$work/link-fixture"
+cp -R "$package/." "$work/link-fixture/"
+printf '\n[Unicode host](https://bücher.example/guide) and [IPv6](https://[::1]/guide)\n' >> "$work/link-fixture/README.md"
+"${check_package[@]}" doc-links "$work/link-fixture"
+printf '\n[Malformed IPv6](https://[a:b]/guide)\n' >> "$work/link-fixture/README.md"
+if "${check_package[@]}" doc-links "$work/link-fixture" > "$work/invalid-host.log" 2>&1; then
+  exit 1
+fi
+grep -Fq 'Invalid bracketed host' "$work/invalid-host.log"
+
 (cd "$package" && cabal check 2>&1) | tee "$work/cabal-check.log"
 [[ $(cat "$work/cabal-check.log") == 'No errors or warnings could be found in the package.' ]]
 
@@ -150,6 +161,12 @@ install_root=$("${stack_cmd[@]}" path --local-install-root)
 "${stack_cmd[@]}" exec ghc-pkg -- --no-user-package-db dump \
   > "$work/registration.txt"
 "${check_package[@]}" registration "$work/registration.txt" "$install_root"
+awk '!($1 == "name:" && $2 == "ghc-prim")' "$work/registration.txt" > "$work/missing-name.txt"
+if "${check_package[@]}" registration "$work/missing-name.txt" "$install_root" > "$work/missing-name.log" 2>&1; then
+  exit 1
+fi
+grep -Fq 'Missing registered package name:' "$work/missing-name.log"
+
 
 reject_legacy_prompt() {
   local fixture=$1 diagnostic=$2 detail=$3 log="probes/$1.log"
