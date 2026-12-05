@@ -20,6 +20,12 @@ stack --system-ghc --lock-file error-on-write test \
 TMPDIR=/var/tmp bash ci/verify.sh 9.10.3
 ```
 
+The package integrity, source-archive, documentation and registration
+checks now run in Haskell via `ci/CheckPackage.hs`, using the GHC 9.10.3
+policy compiler. A small Bash coordinator remains for the external Stack,
+Cabal, Haddock, tar and installed-consumer workflow; Python is not a
+required verification dependency.
+
 The strict verifier checks frozen legacy source bytes, exact JSON and error
 semantics, request/response framing, negative import policies, both test
 suites, the checked source archive, Haddock cross-links and an independent
