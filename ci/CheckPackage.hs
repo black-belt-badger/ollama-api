@@ -9,6 +9,7 @@ module Main (main) where
 
 import Control.Exception (SomeException, finally, throwIO, try)
 import Control.Monad (forM, forM_, unless, when)
+import GHC.IO.Encoding (setFileSystemEncoding, setLocaleEncoding, utf8)
 import qualified Data.ByteString as BS
 import qualified Data.ByteString.Char8 as BS8
 import Data.Char (digitToInt, isAlphaNum, isHexDigit, isSpace, toLower)
@@ -146,6 +147,11 @@ checkSource root = do
     let expected = Set.filter ((dir ++ "/") `isPrefixOf`) packageFiles
     require (actual == expected)
       ("Unexpected source file inventory in " ++ dir ++ ": " ++ showSet actual)
+  -- A symlinked docs directory can contain individually regular files; do
+  -- not allow the source archive to follow that directory outside checkout.
+  forM_ ["docs", "ci"] $ \dir -> do
+    linked <- pathIsSymbolicLink (root </> dir)
+    require (not linked) ("Symlink in package sources: " ++ root </> dir)
   forM_ (Set.toList (Set.union packageFiles
                      (Set.fromList ["stack.yaml", "stack.yaml.lock"]))) $ \path -> do
     present <- isRegular (root </> path)
@@ -330,23 +336,44 @@ readUtf8 :: FilePath -> IO String
 readUtf8 file = do
   bytes <- BS.readFile file
   case Encoding.decodeUtf8' bytes of
-    Left _ -> die ("Invalid UTF-8 in Markdown: " ++ file)
+    Left _ -> die ("Invalid UTF-8 in file: " ++ file)
     Right contents -> pure (Text.unpack contents)
 
 isExternalLink :: String -> Bool
 isExternalLink target =
-  protocolRelative target ||
-  case span schemeChar target of
-    (first : _, ':' : _) -> asciiLetter first
-    _ -> False
-  where
-    protocolRelative uri =
-      case stripPrefix "//" uri of
-        Just (first : _) -> first /= '/' && first /= '?' && first /= '#'
+  case stripPrefix "//" target of
+    Just authority -> validAuthority authority
+    Nothing ->
+      case span schemeChar target of
+        (first : _, ':' : rest)
+          | asciiLetter first ->
+              case stripPrefix "//" rest of
+                Just authority -> validAuthority authority
+                Nothing -> True
         _ -> False
+  where
+    -- The old URL parser rejects malformed bracketed authorities; they must
+    -- not be silently classified as external and omitted from link checking.
+    validAuthority uri =
+      let authority = takeWhile (\c -> c /= '/' && c /= '?' && c /= '#') uri
+          host = reverse (takeWhile (/= '@') (reverse authority))
+      in not (null host) &&
+         all (\c -> c >= '!' && c <= '~') authority &&
+         validHost host
+    validHost ('[' : rest) =
+      case break (== ']') rest of
+        (address, ']' : port) ->
+          not (null address) && elem ':' address &&
+          not (elem '[' address) && not (elem ']' port) &&
+          (null port || case port of
+            ':' : _ -> True
+            _ -> False)
+        _ -> False
+    validHost host = not (null host) &&
+      not (any (\c -> c == '[' || c == ']') host)
     asciiLetter c = ('A' <= c && c <= 'Z') || ('a' <= c && c <= 'z')
     asciiDigit c = '0' <= c && c <= '9'
-    schemeChar c = asciiLetter c || asciiDigit c || c `elem` "+.-"
+    schemeChar c = asciiLetter c || asciiDigit c || elem c "+.-"
 
 decodePercent :: String -> IO String
 decodePercent source =
@@ -435,6 +462,8 @@ getField key = Map.findWithDefault "" key
 shellWords :: String -> Either String [String]
 shellWords = go [] [] False Nothing
   where
+    -- Python shlex.split uses ASCII-only whitespace, unlike Data.Char.isSpace.
+    shellWhitespace c = c == ' ' || c == '\t' || c == '\n' || c == '\r'
     emit done curr started = if started then reverse curr : done else done
     go done curr started quote [] =
       case quote of
@@ -443,7 +472,7 @@ shellWords = go [] [] False Nothing
     go done curr started quote (c : rest) =
       case quote of
         Nothing
-          | isSpace c -> go (emit done curr started) [] False Nothing rest
+          | shellWhitespace c -> go (emit done curr started) [] False Nothing rest
           | c == '\'' || c == '"' -> go done curr True (Just c) rest
           | c == '\\' -> case rest of
               [] -> Left "Trailing shell escape"
@@ -473,7 +502,7 @@ bannedDependency name =
 
 checkRegistration :: FilePath -> FilePath -> IO ()
 checkRegistration dump installRoot = do
-  allRows <- lines <$> readFile dump
+  allRows <- lines <$> readUtf8 dump
   parsed <- mapM parseParagraph (paragraphs allRows)
   let entries = filter (not . Map.null) parsed
       packages = Map.fromList [(getField "id" fields, fields) | fields <- entries]
@@ -539,6 +568,11 @@ takeBefore marker text =
 
 main :: IO ()
 main = do
+  -- GHC's default filesystem encoding follows LC_ALL; unlike Python's
+  -- Unicode path handling, a C locale otherwise cannot canonicalize UTF-8
+  -- import directories read from an explicitly UTF-8 ghc-pkg dump.
+  setFileSystemEncoding utf8
+  setLocaleEncoding utf8
   command <- getArgs
   case command of
     ["source", root] -> checkSource root
