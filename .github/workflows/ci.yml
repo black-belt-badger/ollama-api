@@ -62,6 +62,12 @@ jobs:
           stack-version: '3.11.1'
           enable-stack: true
           cabal-update: false
+      - name: Ensure ICU Unicode tooling is installed
+        run: |
+          if ! command -v uconv > /dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends icu-devtools
+          fi
       - name: Verify source, archive and consumer
         env:
           EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}

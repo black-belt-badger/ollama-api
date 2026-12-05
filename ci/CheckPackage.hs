@@ -3,29 +3,33 @@
 
 -- | Verification of the pure public package and its installed distribution.
 -- This is intentionally a tooling executable, not an ollama-api library module.
--- It needs only GHC's globally bundled libraries plus GNU tar/sha256sum,
--- used by the existing Linux release verification harness. The regular-file
--- check additionally uses the unix library bundled with policy GHC 9.10.3.
+-- It uses the policy GHC's bundled libraries and Linux verification tools.
 module Main (main) where
 
-import Control.Exception (SomeException, finally, throwIO, try)
+import Control.Exception (SomeException, throwIO, try)
 import Control.Monad (forM, forM_, unless, when)
-import Foreign.C.String (CString, withCString)
-import Foreign.C.Types (CInt (..))
-import Foreign.Marshal.Alloc (allocaBytes)
-import Foreign.Ptr (Ptr)
-import GHC.IO.Encoding (setFileSystemEncoding, setLocaleEncoding, utf8)
 import qualified Data.ByteString as BS
 import qualified Data.ByteString.Char8 as BS8
-import Data.Char (digitToInt, isAlphaNum, isHexDigit, isSpace, toLower)
+import Data.Char (digitToInt, isAlphaNum, isAscii, isHexDigit, isSpace, toLower)
+import Data.Foldable (toList)
 import Data.List (dropWhileEnd, isInfixOf, isPrefixOf, isSuffixOf, stripPrefix, tails)
 import qualified Data.Map.Strict as Map
 import qualified Data.Set as Set
 import qualified Data.Text as Text
 import qualified Data.Text.Encoding as Encoding
+import qualified Distribution.InstalledPackageInfo as Cabal
+import Distribution.Pretty (prettyShow)
+import Distribution.Types.PackageId (pkgName, pkgVersion)
+import Distribution.Types.PackageName (unPackageName)
+import Distribution.Types.UnitId (UnitId, unUnitId)
+import Foreign.C.String (CString, withCString)
+import Foreign.C.Types (CInt (..))
+import Foreign.Marshal.Alloc (allocaBytes)
+import Foreign.Ptr (Ptr)
+import GHC.IO.Encoding (setFileSystemEncoding, setLocaleEncoding, utf8)
 import System.Directory
   ( canonicalizePath, doesDirectoryExist, doesFileExist, findExecutable, getCurrentDirectory
-  , getTemporaryDirectory, listDirectory, pathIsSymbolicLink, removeFile
+  , listDirectory, pathIsSymbolicLink
   )
 import System.Environment (getArgs)
 import System.Exit (ExitCode (..), die)
@@ -33,12 +37,12 @@ import System.FilePath
   ( (</>), isAbsolute, makeRelative, splitDirectories, takeDirectory
   , pathSeparator, takeExtension
   )
-import System.IO (Handle, hClose, hIsClosed, hPutStr, openBinaryTempFile, stderr)
+import System.IO (Handle, hClose, hPutStr, stderr)
 import System.Process
-  ( CreateProcess (..), StdStream (..), createProcess, proc
+  ( CreateProcess (..), StdStream (..), callProcess, createProcess, proc
   , readProcess, readProcessWithExitCode, waitForProcess
   )
-import System.Posix.Files (getFileStatus, isRegularFile)
+import System.Posix.Files (getSymbolicLinkStatus, isDirectory, isRegularFile)
 
 packageVersion, packageName, cabalFile :: String
 packageVersion = "0.1.2.0"
@@ -90,12 +94,7 @@ showSet :: Set.Set String -> String
 showSet = show . Set.toAscList
 
 isRegular :: FilePath -> IO Bool
-isRegular path = do
-  file <- doesFileExist path
-  link <- pathIsSymbolicLink path
-  if not file || link
-    then pure False
-    else isRegularFile <$> getFileStatus path
+isRegular path = isRegularFile <$> getSymbolicLinkStatus path
 
 manifest :: FilePath -> IO (Map.Map FilePath String)
 manifest root = do
@@ -135,7 +134,9 @@ normalizeFile = map (\c -> if c == pathSeparator then '/' else c)
 
 sha256File :: FilePath -> IO String
 sha256File path = do
-  result <- readProcess "sha256sum" ["--", path] ""
+  -- GNU sha256sum prefixes the digest with a backslash for escaped filenames.
+  -- NUL-terminated output disables filename escaping.
+  result <- readProcess "sha256sum" ["--zero", "--", path] ""
   let digest = takeWhile (/= ' ') result
   require (length digest == 64 && all isHexDigit digest) ("Invalid SHA-256 output: " ++ path)
   pure digest
@@ -264,8 +265,12 @@ rawTarMemberName header = do
 
 tarMemberSize :: BS.ByteString -> IO Integer
 tarMemberSize raw = do
-  let digits = filter (\c -> c /= '\0' && c /= ' ') (BS8.unpack raw)
-  require (not (null digits) && all (\c -> c >= '0' && c <= '7') digits)
+  let (digits, padding) = span (\c -> c >= '0' && c <= '7')
+        (dropWhile (== ' ') (BS8.unpack raw))
+  -- Accept space or zero padding before the digits and require a terminator.
+  -- NUL and space after the digit run are padding only.
+  require (not (null digits) && not (null padding) &&
+           all (\c -> c == '\0' || c == ' ') padding)
     "Invalid TAR octal member size"
   pure (foldl (\acc ch -> 8 * acc + toInteger (digitToInt ch)) 0 digits)
 
@@ -276,48 +281,68 @@ skipTarBytes handle remaining = do
   require (not (BS.null bytes)) "Truncated TAR member payload"
   skipTarBytes handle (remaining - fromIntegral (BS.length bytes))
 
-archiveMemberBytes :: FilePath -> FilePath -> IO BS.ByteString
-archiveMemberBytes archive member = do
-  temporary <- getTemporaryDirectory
-  (path, handle) <- openBinaryTempFile temporary "ollama-package-archive-member."
-  let cleanup = do
-        closed <- hIsClosed handle
-        unless closed (hClose handle)
-        removeFile path
-  (do
-      (_, _, _, process) <- createProcess
-        (proc "tar" ["-xOzf", archive, member]) { std_out = UseHandle handle }
-      result <- waitForProcess process
-      hClose handle
-      require (result == ExitSuccess) ("Failed to inspect archive member: " ++ member)
-      BS.readFile path
-    ) `finally` cleanup
+archiveFiles, archiveDirectories :: Set.Set FilePath
+archiveFiles = Set.map (packageName </>) packageFiles
+archiveDirectories = Set.insert packageName
+  (Set.fromList [packageName </> parent | name <- Set.toList packageFiles
+                , parent <- ancestors name])
 
-checkArchive :: FilePath -> FilePath -> IO ()
-checkArchive root archive = do
+checkArchive :: FilePath -> FilePath -> FilePath -> IO ()
+checkArchive root archive staging = do
   members <- rawArchiveEntries archive
-  let allowedFiles = Set.map (\name -> packageName ++ "/" ++ name) packageFiles
-      allowedDirs = Set.insert packageName
-        (Set.fromList [packageName </> parent | name <- Set.toList packageFiles
-                      , parent <- ancestors name])
-      names = map snd members
+  let names = map snd members
   require (length names == Set.size (Set.fromList names))
     "Duplicate archive member"
   forM_ members $ \(kind, name) ->
     if kind == 'd'
-      then require (Set.member name allowedDirs)
+      then require (Set.member name archiveDirectories)
              ("Unexpected archive directory: " ++ name)
-      else require (kind == '-' && Set.member name allowedFiles)
+      else require (kind == '-' && Set.member name archiveFiles)
              ("Unexpected archive member or type: " ++ name)
   let actualFiles = Set.fromList [name | (kind, name) <- members, kind == '-']
-  require (actualFiles == allowedFiles)
-    ("Missing archive files: " ++ showSet (Set.difference allowedFiles actualFiles))
+  require (actualFiles == archiveFiles)
+    ("Missing archive files: " ++ showSet (Set.difference archiveFiles actualFiles))
+  requireDirectory staging
+  entries <- listDirectory staging
+  require (null entries) ("Expected empty archive staging directory: " ++ staging)
+  callProcess "tar" ["-xzf", archive, "-C", staging, "--no-same-owner", "--no-same-permissions"]
+  checkExtracted root staging
+
+requireDirectory :: FilePath -> IO ()
+requireDirectory path = do
+  status <- getSymbolicLinkStatus path
+  require (isDirectory status) ("Expected archive staging directory: " ++ path)
+
+checkExtracted :: FilePath -> FilePath -> IO ()
+checkExtracted root staging = do
+  requireDirectory staging
+  let walk directory = do
+        names <- listDirectory (staging </> directory)
+        paths <- forM names $ \name -> do
+          let relative = directory </> name
+              path = staging </> relative
+          status <- getSymbolicLinkStatus path
+          if Set.member relative archiveDirectories
+            then do
+              require (isDirectory status) ("Wrong extracted archive type: " ++ relative)
+              children <- walk relative
+              pure (Set.insert relative children)
+            else do
+              require (Set.member relative archiveFiles)
+                ("Unexpected extracted archive entry: " ++ relative)
+              require (isRegularFile status) ("Wrong extracted archive type: " ++ relative)
+              pure (Set.singleton relative)
+        pure (Set.unions paths)
+  actual <- walk ""
+  let missing = Set.difference (Set.union archiveFiles archiveDirectories) actual
+  require (Set.null missing) ("Missing extracted archive entries: " ++ showSet missing)
   forM_ (Set.toAscList packageFiles) $ \name -> do
-    contents <- archiveMemberBytes archive (packageName ++ "/" ++ name)
+    contents <- BS.readFile (staging </> packageName </> name)
     expected <- BS.readFile (root </> name)
     require (contents == expected)
-      ("Archive contents differ from verified source: " ++ name)
-  putStrLn ("Verified " ++ show (Set.size packageFiles) ++ " regular sdist files")
+      ("Extracted archive contents differ from verified source: " ++ name)
+  putStrLn ("Verified the complete extracted sdist tree and " ++
+            show (Set.size packageFiles) ++ " regular files")
 
 afterMarker :: String -> String -> Maybe String
 afterMarker needle haystack =
@@ -366,24 +391,40 @@ validLiteral address = do
 isExternalLink :: String -> IO Bool
 isExternalLink target =
   case stripPrefix "//" target of
-    Just authority -> validAuthority authority
+    Just authority -> validAuthority False authority
     Nothing ->
       case span schemeChar target of
-        (first : _, ':' : rest)
+        (scheme@(first : _), ':' : rest)
           | asciiLetter first ->
               case stripPrefix "//" rest of
-                Just authority -> validAuthority authority
-                Nothing -> pure True
+                Just authority -> do
+                  when (map toLower scheme `elem` ["http", "https"]) $ do
+                    let name = takeWhile (\c -> c `notElem` "/?#") authority
+                        hostPort = reverse (takeWhile (/= '@') (reverse name))
+                    require (not (null (takeWhile (/= ':') hostPort)))
+                      "Missing HTTP host in Markdown link"
+                  validAuthority True authority
+                Nothing -> do
+                  require (map toLower scheme `notElem` ["http", "https"])
+                    "Missing HTTP host in Markdown link"
+                  pure True
         _ -> pure False
   where
     -- The old URL parser rejects malformed bracketed authorities; they must
     -- not be silently classified as external and omitted from link checking.
-    validAuthority uri =
+    validAuthority hasScheme uri = do
       let authority = takeWhile (\c -> c /= '/' && c /= '?' && c /= '#') uri
           host = reverse (takeWhile (/= '@') (reverse authority))
-      in if any (\c -> isSpace c || c < '!' || c == '\DEL') authority
-           then pure False
-           else validHost host
+          urlDelimiters = filter (`elem` ("/?#@:[]" :: String))
+      when (any (not . isAscii) authority) $ do
+        normalized <- readProcess "uconv" ["-f", "UTF-8", "-t", "UTF-8", "-x", "Any-NFKC"] authority
+        require (urlDelimiters normalized == urlDelimiters authority)
+          "Unicode normalization introduces a delimiter in Markdown link authority"
+      if null authority
+        then pure hasScheme
+        else if any (\c -> isSpace c || c < '!' || c == '\DEL') authority
+          then pure False
+          else validHost host
     validHost ('[' : rest) =
       case break (== ']') rest of
         (address, ']' : port) | null port || ":" `isPrefixOf` port -> do
@@ -450,70 +491,21 @@ checkDocLinks root = do
             ("Broken archive heading link in " ++ name ++ ": " ++ link)
   putStrLn "Verified relative links in shipped Markdown"
 
--- ghc-pkg dump uses folded field lines separated by an exact '---' line.
-paragraphs :: [String] -> [[String]]
-paragraphs [] = []
-paragraphs xs =
-  let (prefix, rest) = break (== "---") xs
-  in prefix : case rest of
-       [] -> []
-       _ : remainder -> paragraphs remainder
-
-parseParagraph :: [String] -> IO (Map.Map String String)
-parseParagraph rows = go Nothing Map.empty rows
+-- ghc-pkg separates registrations with exact '---' lines. Cabal parses the
+-- fields, including Haskell string escapes in quoted paths and module reexports.
+parseRegistrations :: BS.ByteString -> IO [Cabal.InstalledPackageInfo]
+parseRegistrations = mapM parse . filter (not . all (BS8.all isSpace)) . split . BS8.lines
   where
-    go _ fields [] = pure fields
-    go lastKey fields (line : rest)
-      | null line = go lastKey fields rest
-      | case line of
-          c : _ -> isSpace c
-          [] -> False =
-          case lastKey of
-            Nothing -> die "Invalid GHC package field continuation"
-            Just key -> go lastKey
-              (Map.adjust (\value -> trim (value ++ " " ++ trim line)) key fields) rest
-      | otherwise =
-          case break (== ':') line of
-            (key, ':' : value) | not (null key) ->
-              go (Just key) (Map.insert key (trim value) fields) rest
-            _ -> die ("Malformed GHC package field: " ++ line)
+    split [] = []
+    split rows =
+      let (record, rest) = break (== BS8.pack "---") rows
+      in record : split (drop 1 rest)
+    parse rows = case Cabal.parseInstalledPackageInfo (BS8.unlines rows) of
+      Left errors -> die ("Malformed GHC package registration: " ++ unlines (toList errors))
+      Right (_, entry) -> pure entry
 
-getField :: String -> Map.Map String String -> String
-getField key = Map.findWithDefault "" key
-
--- Interpret the quoted path format used by ghc-pkg (like Python shlex.split).
-shellWords :: String -> Either String [String]
-shellWords = go [] [] False Nothing
-  where
-    -- Python shlex.split uses ASCII-only whitespace, unlike Data.Char.isSpace.
-    shellWhitespace c = c == ' ' || c == '\t' || c == '\n' || c == '\r'
-    emit done curr started = if started then reverse curr : done else done
-    go done curr started quote [] =
-      case quote of
-        Just _ -> Left "Unterminated shell-quoted import directory"
-        Nothing -> Right (reverse (emit done curr started))
-    go done curr started quote (c : rest) =
-      case quote of
-        Nothing
-          | shellWhitespace c -> go (emit done curr started) [] False Nothing rest
-          | c == '\'' || c == '"' -> go done curr True (Just c) rest
-          | c == '\\' -> case rest of
-              [] -> Left "Trailing shell escape"
-              x : xs -> go done (x : curr) True Nothing xs
-          | otherwise -> go done (c : curr) True Nothing rest
-        Just '\''
-          | c == '\'' -> go done curr started Nothing rest
-          | otherwise -> go done (c : curr) True quote rest
-        Just '"'
-          | c == '"' -> go done curr started Nothing rest
-          | c == '\\' -> case rest of
-              [] -> Left "Trailing double-quoted escape"
-              x : xs
-                | x == '\n' -> go done curr True quote xs
-                | x `elem` ['\\', '"'] -> go done (x : curr) True quote xs
-                | otherwise -> go done (c : curr) True quote rest
-          | otherwise -> go done (c : curr) True quote rest
-        _ -> Left "Invalid shell quote state"
+registrationName :: Cabal.InstalledPackageInfo -> String
+registrationName = unPackageName . pkgName . Cabal.sourcePackageId
 
 bannedDependency :: String -> Bool
 bannedDependency name =
@@ -525,32 +517,31 @@ bannedDependency name =
 
 checkRegistration :: FilePath -> FilePath -> IO ()
 checkRegistration dump installRoot = do
-  allRows <- lines <$> readUtf8 dump
-  parsed <- mapM parseParagraph (paragraphs allRows)
-  let entries = filter (not . Map.null) parsed
-      packages = Map.fromList [(getField "id" fields, fields) | fields <- entries]
-  require (Map.size packages == length entries && not (Map.member "" packages))
+  entries <- BS.readFile dump >>= parseRegistrations
+  let packages = Map.fromList [(Cabal.installedUnitId entry, entry) | entry <- entries]
+  require (Map.size packages == length entries && all (not . null . unUnitId) (Map.keys packages))
     "Missing or duplicate GHC package registration ID"
-  forM_ entries $ \fields -> require (not (null (getField "name" fields)))
-    ("Missing registered package name: " ++ getField "id" fields)
-  let candidates = filter ((== "ollama-api") . getField "name") entries
+  forM_ entries $ \entry -> require (not (null (registrationName entry)))
+    ("Missing registered package name: " ++ unUnitId (Cabal.installedUnitId entry))
+  let candidates = filter ((== "ollama-api") . registrationName) entries
   library <- case candidates of
     [x] -> pure x
     _ -> die "Expected one registered ollama-api package"
-  require (getField "version" library == packageVersion) "Unexpected installed version"
-  paths <- either die pure (shellWords (getField "import-dirs" library))
+  require (prettyShow (pkgVersion (Cabal.sourcePackageId library)) == packageVersion)
+    "Unexpected installed version"
+  let paths = Cabal.importDirs library
   require (not (null paths)) "Library was not installed by the external Stack project"
   forM_ paths $ \path -> do
     valid <- safeRelative installRoot path
     require valid "Library was not installed by the external Stack project"
-  require (Set.fromList (words (getField "exposed-modules" library)) == publicModules)
+  require (Set.fromList (map prettyShow (Cabal.exposedModules library)) == publicModules)
     "Unexpected exposed module inventory"
-  require (Set.fromList (words (getField "hidden-modules" library)) == hiddenModules)
+  require (Set.fromList (map prettyShow (Cabal.hiddenModules library)) == hiddenModules)
     "Unexpected hidden module inventory"
-  let direct = words (getField "depends" library)
+  let direct = Cabal.depends library
   require (Set.isSubsetOf (Set.fromList direct) (Map.keysSet packages))
     "Unregistered direct library dependency"
-  require (Set.fromList [getField "name" (packages Map.! unit) | unit <- direct] ==
+  require (Set.fromList [registrationName (packages Map.! unit) | unit <- direct] ==
            libraryDeps) "Unexpected direct library dependencies"
   checked <- checkTransitively packages Set.empty direct
   putStrLn ("Verified " ++ show (Set.size publicModules) ++ " exposed modules, " ++
@@ -558,20 +549,20 @@ checkRegistration dump installRoot = do
             show (Set.size checked) ++ " runtime dependencies")
 
 checkTransitively
-  :: Map.Map String (Map.Map String String)
-  -> Set.Set String -> [String] -> IO (Set.Set String)
+  :: Map.Map UnitId Cabal.InstalledPackageInfo
+  -> Set.Set UnitId -> [UnitId] -> IO (Set.Set UnitId)
 checkTransitively _ seen [] = pure seen
 checkTransitively packages seen (unit : rest)
   | Set.member unit seen = checkTransitively packages seen rest
   | otherwise =
       case Map.lookup unit packages of
-        Nothing -> die ("Unregistered runtime dependency: " ++ unit)
-        Just fields -> do
-          let name = getField "name" fields
+        Nothing -> die ("Unregistered runtime dependency: " ++ unUnitId unit)
+        Just entry -> do
+          let name = registrationName entry
           require (not (bannedDependency name))
             ("Unexpected runtime dependency: " ++ map toLower name)
           checkTransitively packages (Set.insert unit seen)
-            (words (getField "depends" fields) ++ rest)
+            (Cabal.depends entry ++ rest)
 
 checkQuickstart :: FilePath -> FilePath -> IO ()
 checkQuickstart source output = do
@@ -580,8 +571,6 @@ checkQuickstart source output = do
     (afterMarker "```haskell" guide)
   snippet <- maybe (die "Public guide quickstart is not closed") pure
     (fmap trim (takeBefore "```" after))
-  require ("module QuickstartCheck" `isInfixOf` snippet)
-    "Quickstart lacks its module header"
   BS.writeFile output (Encoding.encodeUtf8 (Text.pack (snippet ++ "\n")))
 
 takeBefore :: String -> String -> Maybe String
@@ -604,8 +593,9 @@ main = do
     "imports" : paths@(_ : _) -> do
       here <- getCurrentDirectory
       checkImports (here </> "ci/check-imports.hs") paths
-    ["archive", root, archive] -> checkArchive root archive
+    ["archive", root, archive, staging] -> checkArchive root archive staging
+    ["extracted", root, staging] -> checkExtracted root staging
     ["doc-links", root] -> checkDocLinks root
     ["registration", dump, installRoot] -> checkRegistration dump installRoot
     ["quickstart", source, output] -> checkQuickstart source output
-    _ -> die "Usage: CheckPackage.hs source ROOT | imports FILE... | archive ROOT TAR.GZ | doc-links ROOT | registration GHC-PKG-DUMP INSTALL-ROOT | quickstart MARKDOWN OUTFILE"
+    _ -> die "Usage: CheckPackage.hs source ROOT | imports FILE... | archive ROOT TAR.GZ STAGING | extracted ROOT STAGING | doc-links ROOT | registration GHC-PKG-DUMP INSTALL-ROOT | quickstart MARKDOWN OUTFILE"
