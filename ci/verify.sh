@@ -76,12 +76,12 @@ IMPORT_FIXTURES
 printf 'Verified one allowed and five rejected import-policy fixtures\n'
 
 # Fresh Hpack output and sdist are generated using only the package inputs.
-cp -R -- LICENSE package.yaml README.md CHANGELOG.md \
+cp -R -- LICENSE package.yaml README.md CHANGELOG.md CONTRIBUTING.md SECURITY.md \
   src test examples "$work/staging"
 printf '%s\npackages:\n  - .\n' "$project_settings" > "$work/staging/stack.yaml"
 cp -- "$project.lock" "$work/staging/stack.yaml.lock"
 mkdir "$work/staging/docs"
-cp -- docs/native-coverage.md docs/prepared-operations.md "$work/staging/docs/"
+cp -- docs/native-coverage.md docs/prepared-operations.md docs/public-api-guide.md "$work/staging/docs/"
 (cd "$work/staging" && "${stack_cmd[@]}" sdist --tar-dir "$work")
 cmp -- ollama-api.cabal "$work/staging/ollama-api.cabal"
 archive="$work/$package.tar.gz"

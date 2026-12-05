@@ -16,6 +16,14 @@ This version has not yet been published to Hackage.
 - `Ollama.Native.Framing` splits NDJSON one record at a time with a caller-set
   byte limit.
 
+**New to the library?** Start with the [public API guide](docs/public-api-guide.md),
+the [prepared-operations reference](docs/prepared-operations.md) and the
+[offline example](examples/Offline.hs). The [contribution guide](CONTRIBUTING.md)
+explains our verification and compatibility rules; the [security policy](SECURITY.md)
+provides a private reporting path. The current GitHub release tag v0.1.2.0
+precedes the verified compiler-matrix update. The first Hackage upload is
+deliberately deferred, and no new upload/tag is implied by these guides.
+
 ## Verified compiler compatibility
 
 The minimum verified compiler on Linux x86-64 is GHC 9.2.8. The locked plans use LTS 24.67,

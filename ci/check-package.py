@@ -45,8 +45,9 @@ def module_files(modules):
 LIBRARY_FILES = module_files(PUBLIC_MODULES | HIDDEN_MODULES)
 TEST_FILES = {"test/Spec.hs", "test/NativeSpec.hs", "test/DiscoveryChecks.hs"}
 USER_DOCS = {
-    "README.md", "CHANGELOG.md", "docs/native-coverage.md",
-    "docs/prepared-operations.md",
+    "README.md", "CHANGELOG.md", "CONTRIBUTING.md", "SECURITY.md",
+    "docs/native-coverage.md", "docs/prepared-operations.md",
+    "docs/public-api-guide.md",
 }
 PACKAGE_FILES = LIBRARY_FILES | TEST_FILES | USER_DOCS | {
     "LICENSE", "package.yaml", CABAL, "examples/Offline.hs",
