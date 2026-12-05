@@ -6,9 +6,10 @@
 -- both already required by the existing Linux release verification harness.
 module Main (main) where
 
-import Control.Exception (finally)
+import Control.Exception (SomeException, finally, throwIO, try)
 import Control.Monad (forM, forM_, unless, when)
 import qualified Data.ByteString as BS
+import qualified Data.ByteString.Char8 as BS8
 import Data.Char (digitToInt, isAlphaNum, isHexDigit, isSpace, toLower)
 import Data.List (dropWhileEnd, isInfixOf, isPrefixOf, isSuffixOf, stripPrefix, tails)
 import qualified Data.Map.Strict as Map
@@ -23,12 +24,12 @@ import System.Environment (getArgs)
 import System.Exit (ExitCode (..), die)
 import System.FilePath
   ( (</>), isAbsolute, makeRelative, splitDirectories, takeDirectory
-  , takeExtension
+  , pathSeparator, takeExtension
   )
-import System.IO (hClose, hIsClosed, openBinaryTempFile)
+import System.IO (Handle, hClose, hIsClosed, hPutStr, openBinaryTempFile, stderr)
 import System.Process
-  ( CreateProcess (..), StdStream (..), callProcess, createProcess
-  , proc, readProcess, waitForProcess
+  ( CreateProcess (..), StdStream (..), createProcess, proc
+  , readProcess, readProcessWithExitCode, waitForProcess
   )
 
 packageVersion, packageName, cabalFile :: String
@@ -103,11 +104,13 @@ manifest root = do
 
 walkFiles :: FilePath -> FilePath -> IO (Set.Set FilePath)
 walkFiles root directory = do
+  symbolic <- pathIsSymbolicLink directory
+  require (not symbolic) ("Symlink in package sources: " ++ directory)
   paths <- listDirectory directory
   children <- forM paths $ \name -> do
     let path = directory </> name
-    symbolic <- pathIsSymbolicLink path
-    require (not symbolic) ("Symlink in package sources: " ++ path)
+    childSymbolic <- pathIsSymbolicLink path
+    require (not childSymbolic) ("Symlink in package sources: " ++ path)
     isDir <- doesDirectoryExist path
     if isDir
       then walkFiles root path
@@ -118,7 +121,7 @@ walkFiles root directory = do
   pure (Set.unions children)
 
 normalizeFile :: FilePath -> FilePath
-normalizeFile = map (\c -> if c == '\\' then '/' else c)
+normalizeFile = map (\c -> if c == pathSeparator then '/' else c)
 
 sha256File :: FilePath -> IO String
 sha256File path = do
@@ -155,12 +158,15 @@ checkSource root = do
 
 checkImports :: FilePath -> [FilePath] -> IO ()
 checkImports checker paths = do
-  libDir <- trim <$> readProcess "ghc" ["--print-libdir"] ""
-  script <- canonicalizePath checker
   compiler <- findExecutable "ghc" >>= maybe (die "GHC is required for the library import policy") pure
-  callProcess "runghc"
+  libDir <- trim <$> readProcess compiler ["--print-libdir"] ""
+  script <- canonicalizePath checker
+  (result, printed, diagnostic) <- readProcessWithExitCode "runghc"
     (["-f", compiler, "-package=ghc", "-Wall", "-Wcompat", "-Werror",
-      script, libDir] ++ paths)
+      script, libDir] ++ paths) ""
+  putStr printed
+  hPutStr stderr diagnostic
+  require (result == ExitSuccess) "Library import policy failed"
 
 trim :: String -> String
 trim = dropWhile isSpace . dropWhileEnd isSpace
@@ -175,6 +181,62 @@ ancestors path = go (takeDirectory path)
 
 -- tar -tvzf produces an explicit type character for each member.
 -- Names with whitespace cannot belong to this checked archive inventory.
+-- Check raw TAR typeflags before trusting GNU tar's verbose listing.
+-- GNU tar prints a GNU sparse file (type S) as a regular file, and can
+-- extract the exact bytes. The old Python tarfile checker rejected it.
+-- Reject sparse, links, metadata extensions and special device entries.
+-- Stream decompressed bytes with strict limits and no whole-archive copy.
+checkRawTarTypes :: FilePath -> IO ()
+checkRawTarTypes archive = do
+  (_, output, _, process) <- createProcess
+    (proc "gzip" ["-cd", "--", archive]) { std_out = CreatePipe }
+  handle <- maybe (die "Cannot read decompressed TAR headers") pure output
+  inspected <- try (scanRawTar handle 0 False 0) :: IO (Either SomeException ())
+  hClose handle
+  result <- waitForProcess process
+  case inspected of
+    Left exception -> throwIO exception
+    Right () -> require (result == ExitSuccess) "Decompression failed while validating TAR headers"
+
+scanRawTar :: Handle -> Int -> Bool -> Integer -> IO ()
+scanRawTar handle count sawEnd total = do
+  header <- BS.hGet handle 512
+  if BS.null header
+    then require (count > 0 && sawEnd) "TAR archive missing end-of-archive terminator"
+    else do
+      require (BS.length header == 512) "Truncated TAR header block"
+      let nextTotal = total + 512
+      require (nextTotal <= 32 * 1024 * 1024) "Oversized TAR archive"
+      if BS.all (== 0) header
+        then scanRawTar handle count True nextTotal
+        else do
+          require (not sawEnd) "Unexpected member after TAR end-of-archive marker"
+          require (count < 128) "Too many TAR archive members"
+          let kind = BS.index header 156
+          require (kind == 0 || kind == 48 || kind == 53)
+            ("Unexpected TAR member typeflag: " ++ show kind)
+          size <- tarMemberSize (BS.take 12 (BS.drop 124 header))
+          require (size <= 16 * 1024 * 1024) "Oversized TAR member"
+          when (kind == 53) $ require (size == 0) "TAR directory has data"
+          let padded = div (size + 511) 512 * 512
+          require (nextTotal + padded <= 32 * 1024 * 1024) "Oversized TAR archive"
+          skipTarBytes handle padded
+          scanRawTar handle (count + 1) False (nextTotal + padded)
+
+tarMemberSize :: BS.ByteString -> IO Integer
+tarMemberSize raw = do
+  let digits = filter (\c -> c /= '\0' && c /= ' ') (BS8.unpack raw)
+  require (not (null digits) && all (\c -> c >= '0' && c <= '7') digits)
+    "Invalid TAR octal member size"
+  pure (foldl (\acc ch -> 8 * acc + toInteger (digitToInt ch)) 0 digits)
+
+skipTarBytes :: Handle -> Integer -> IO ()
+skipTarBytes _ 0 = pure ()
+skipTarBytes handle remaining = do
+  bytes <- BS.hGet handle (fromIntegral (min remaining 65536))
+  require (not (BS.null bytes)) "Truncated TAR member payload"
+  skipTarBytes handle (remaining - fromIntegral (BS.length bytes))
+
 archiveEntries :: FilePath -> IO [(Char, FilePath)]
 archiveEntries archive = do
   listing <- readProcess "tar" ["-tvzf", archive] ""
@@ -184,7 +246,7 @@ archiveEntries archive = do
     let kind = case line of
           code : _ -> code
           [] -> '?'
-        rawName = last columns
+        rawName = unwords (drop 5 columns)
     require (not (null rawName)) ("Empty tar member: " ++ line)
     pure (kind, dropWhileEnd (== '/') rawName)
 
@@ -207,6 +269,7 @@ archiveMemberBytes archive member = do
 
 checkArchive :: FilePath -> FilePath -> IO ()
 checkArchive root archive = do
+  checkRawTarTypes archive
   members <- archiveEntries archive
   let allowedFiles = Set.map (\name -> packageName ++ "/" ++ name) packageFiles
       allowedDirs = Set.insert packageName
@@ -249,6 +312,24 @@ markdownTargets source@(_:rest) =
            else markdownTargets rest
     Nothing -> markdownTargets rest
 
+readUtf8 :: FilePath -> IO String
+readUtf8 file = do
+  bytes <- BS.readFile file
+  case Encoding.decodeUtf8' bytes of
+    Left _ -> die ("Invalid UTF-8 in Markdown: " ++ file)
+    Right contents -> pure (Text.unpack contents)
+
+isExternalLink :: String -> Bool
+isExternalLink target =
+  "//" `isPrefixOf` target ||
+  case span schemeChar target of
+    (first : _, ':' : _) -> asciiLetter first
+    _ -> False
+  where
+    asciiLetter c = ('A' <= c && c <= 'Z') || ('a' <= c && c <= 'z')
+    asciiDigit c = '0' <= c && c <= '9'
+    schemeChar c = asciiLetter c || asciiDigit c || c `elem` "+.-"
+
 decodePercent :: String -> IO String
 decodePercent source =
   case Encoding.decodeUtf8' (BS.pack (bytes source)) of
@@ -277,11 +358,11 @@ checkDocLinks :: FilePath -> IO ()
 checkDocLinks root = do
   forM_ (Set.toAscList docs) $ \name -> do
     let source = root </> name
-    contents <- readFile source
+    contents <- readUtf8 source
     forM_ (markdownTargets contents) $ \link -> do
       let (linkPath, fragmentRaw) = break (== '#') link
           (rawPath, _) = break (== '?') linkPath
-          external = "://" `isInfixOf` rawPath || "mailto:" `isPrefixOf` rawPath
+          external = isExternalLink rawPath
       unless external $ do
         pathName <- decodePercent rawPath
         fragment <- decodePercent (drop 1 fragmentRaw)
@@ -291,7 +372,7 @@ checkDocLinks root = do
         safe <- safeRelative root target
         require safe ("Broken archive link in " ++ name ++ ": " ++ link)
         when (takeExtension target == ".md" && not (null fragment)) $ do
-          markdown <- readFile target
+          markdown <- readUtf8 target
           let heads = [drop (length hashes + 1) line
                       | line <- lines markdown
                       , let hashes = takeWhile (== '#') line
@@ -357,15 +438,18 @@ shellWords = go [] [] False Nothing
           | c == '"' -> go done curr started Nothing rest
           | c == '\\' -> case rest of
               [] -> Left "Trailing double-quoted escape"
-              x : xs -> go done (x : curr) True quote xs
+              x : xs
+                | x == '\n' -> go done curr True quote xs
+                | x `elem` ['\\', '"', '$', '`'] -> go done (x : curr) True quote xs
+                | otherwise -> go done (c : curr) True quote rest
           | otherwise -> go done (c : curr) True quote rest
         _ -> Left "Invalid shell quote state"
 
 bannedDependency :: String -> Bool
 bannedDependency name =
-  name /= "network-uri" &&
-  (any (\prefix -> prefix `isPrefixOf` lowered)
-    ["aws", "amazonka", "http", "tls", "network", "credential"] ||
+  lowered /= "network-uri" &&
+  (any (`isPrefixOf` lowered) ["aws", "http", "tls", "network"] ||
+   any (`isInfixOf` lowered) ["amazonka", "credential"] ||
    lowered `elem` ["process", "directory"])
   where lowered = map toLower name
 
@@ -419,14 +503,14 @@ checkTransitively packages seen (unit : rest)
 
 checkQuickstart :: FilePath -> FilePath -> IO ()
 checkQuickstart source output = do
-  guide <- readFile source
+  guide <- readUtf8 source
   after <- maybe (die "Public guide lacks a Haskell quickstart") pure
     (afterMarker "```haskell" guide)
   snippet <- maybe (die "Public guide quickstart is not closed") pure
     (fmap trim (takeBefore "```" after))
   require ("module QuickstartCheck" `isInfixOf` snippet)
     "Quickstart lacks its module header"
-  writeFile output (snippet ++ "\n")
+  BS.writeFile output (Encoding.encodeUtf8 (Text.pack (snippet ++ "\n")))
 
 takeBefore :: String -> String -> Maybe String
 takeBefore marker text =
