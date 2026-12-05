@@ -37,7 +37,13 @@ if [[ -n ${OLLAMA_VERIFY_POLICY_GHC_BIN:-} ]]; then
   policy_path="$OLLAMA_VERIFY_POLICY_GHC_BIN:$policy_path"
 fi
 [[ $(PATH="$policy_path" ghc --numeric-version) == 9.10.3 ]]
-PATH="$policy_path" python3 ci/check-package.py source "$root"
+policy_ghc=$(PATH="$policy_path" command -v ghc)
+policy_runghc=$(PATH="$policy_path" command -v runghc)
+[[ -x $policy_ghc && -x $policy_runghc ]]
+# Run the Haskell release checker with the pinned policy compiler, including
+# on the older library compiler matrix. It needs no public package dependency.
+check_package=("$policy_runghc" -f "$policy_ghc" -Wall -Wcompat -Werror "$root/ci/CheckPackage.hs")
+PATH="$policy_path" "${check_package[@]}" source "$root"
 
 # Reuse the locked settings in staging and in the external project. Refuse
 # files whose packages block is no longer the final two lines.
@@ -55,10 +61,10 @@ export TMPDIR="$work"
 printf 'Verification files in %s\n' "$work"
 mkdir "$work/staging" "$work/external"
 
-PATH="$policy_path" python3 ci/check-package.py imports ci/import-fixtures/PureLayout.hs
+PATH="$policy_path" "${check_package[@]}" imports ci/import-fixtures/PureLayout.hs
 while IFS='|' read -r fixture diagnostic; do
   log="$work/import-$fixture.log"
-  if PATH="$policy_path" python3 ci/check-package.py imports "ci/import-fixtures/$fixture.hs" > "$log" 2>&1; then
+  if PATH="$policy_path" "${check_package[@]}" imports "ci/import-fixtures/$fixture.hs" > "$log" 2>&1; then
     printf 'Import policy unexpectedly accepted %s\n' "$fixture" >&2
     exit 1
   fi
@@ -85,12 +91,12 @@ cp -- docs/native-coverage.md docs/prepared-operations.md docs/public-api-guide.
 (cd "$work/staging" && "${stack_cmd[@]}" sdist --tar-dir "$work")
 cmp -- ollama-api.cabal "$work/staging/ollama-api.cabal"
 archive="$work/$package.tar.gz"
-python3 ci/check-package.py archive "$root" "$archive"
+"${check_package[@]}" archive "$root" "$archive"
 if [[ -n $supplied_archive ]]; then
   # Validate the private copy that the external build will extract.
   archive="$work/supplied-$package.tar.gz"
   cp -- "$supplied_archive" "$archive"
-  python3 ci/check-package.py archive "$root" "$archive"
+  "${check_package[@]}" archive "$root" "$archive"
 fi
 sha256sum -- "$archive"
 
@@ -99,7 +105,7 @@ sha256sum -- "$archive"
 # Use a fresh project and package database. The only library inputs are from the sdist.
 cd "$work/external"
 tar -xzf "$archive"
-python3 "$root/ci/check-package.py" doc-links "$PWD/$package"
+"${check_package[@]}" doc-links "$PWD/$package"
 (cd "$package" && cabal check 2>&1) | tee "$work/cabal-check.log"
 [[ $(cat "$work/cabal-check.log") == 'No errors or warnings could be found in the package.' ]]
 
@@ -122,16 +128,7 @@ example-build/ollama-offline
 
 # Ensure the public quickstart compiles against the independently installed
 # package, not the checkout's source tree. Documentation drift is a failure.
-python3 - "$package/docs/public-api-guide.md" consumer/QuickstartCheck.hs <<'DOC_QUICKSTART'
-from pathlib import Path
-import sys
-guide = Path(sys.argv[1]).read_text(encoding="utf-8")
-blocks = guide.split("```haskell")
-assert len(blocks) >= 2, "Public guide lacks a Haskell quickstart"
-snippet = blocks[1].split("```", 1)[0].strip()
-assert "module QuickstartCheck" in snippet, "Quickstart lacks its module header"
-Path(sys.argv[2]).write_text(snippet + "\n", encoding="utf-8")
-DOC_QUICKSTART
+"${check_package[@]}" quickstart "$package/docs/public-api-guide.md" consumer/QuickstartCheck.hs
 "${stack_cmd[@]}" exec ghc -- -fno-code -i -hide-all-packages   -Wall -Wcompat -Werror -package base -package bytestring -package "$package"   consumer/QuickstartCheck.hs
 printf 'Verified the public API quickstart builds against the installed package\n'
 
@@ -152,7 +149,7 @@ printf 'Verified generated Native Haddock pages, facade exports, cross-links and
 install_root=$("${stack_cmd[@]}" path --local-install-root)
 "${stack_cmd[@]}" exec ghc-pkg -- --no-user-package-db dump \
   > "$work/registration.txt"
-python3 "$root/ci/check-package.py" registration "$work/registration.txt" "$install_root"
+"${check_package[@]}" registration "$work/registration.txt" "$install_root"
 
 reject_legacy_prompt() {
   local fixture=$1 diagnostic=$2 detail=$3 log="probes/$1.log"
