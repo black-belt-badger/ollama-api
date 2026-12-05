@@ -167,12 +167,14 @@ data RecommendationThinking = RecommendationThinking
   }
   deriving (Eq, Show)
 
+-- | Validated model and optional runner/insecure flag for a pull operation.
 data PullInput = PullInput
   { pullModel :: Model
   , pullRunner :: Maybe NonEmptyText
   , pullInsecure :: Bool
   }
 
+-- | Model and insecure flag for uploading a model to the configured registry.
 data PushInput = PushInput
   { pushModel :: Model
   , pushInsecure :: Bool
@@ -215,23 +217,31 @@ data NativeError = NativeError
   }
   deriving (Eq, Show)
 
+-- | An opaque nonempty text value, created using nonEmptyText.
 newtype NonEmptyText = NonEmptyText Text
   deriving (Eq, Show)
 
+-- | Validate that the supplied text is nonempty without trimming or changing its
+-- bytes.
 nonEmptyText :: Text -> Maybe NonEmptyText
 nonEmptyText value
   | Text.null value = Nothing
   | otherwise = Just (NonEmptyText value)
 
+-- | Retrieve the original text from a validated NonEmptyText.
 nonEmptyTextValue :: NonEmptyText -> Text
 nonEmptyTextValue (NonEmptyText value) = value
 
+-- | Absent provider default, explicit Boolean thinking, or a named model-specific
+-- thinking level.
 data ThinkSetting = UseModelDefault | ThinkEnabled Bool | ThinkAt NonEmptyText
   deriving (Eq, Show)
 
+-- | Message role, including unknown provider roles retained as text.
 data Role = System | User | Assistant | Tool | OtherRole Text
   deriving (Eq, Show)
 
+-- | A standard tool declaration, with validated name and checked JSON parameters.
 data ToolDefinition = ToolDefinition
   { toolName :: NonEmptyText
   , toolDescription :: Maybe Text
@@ -256,6 +266,8 @@ data NativeToolFunction = NativeToolFunction
   , nativeToolFunctionParameters :: Maybe CheckedObject
   }
 
+-- | One model-requested tool invocation, retaining checked argument bytes and
+-- optional identity.
 data ToolCall = ToolCall
   { toolCallId :: Maybe Text
   , toolCallIndex :: Maybe Int
@@ -265,12 +277,16 @@ data ToolCall = ToolCall
   , toolCallArguments :: CheckedObject
   }
 
+-- | Identity supplied by a tool result, allowing name and call ID to be omitted
+-- independently.
 data ToolResultRef = ToolResultRef
   { resultToolName :: Maybe Text
   , resultToolCallId :: Maybe Text
   }
   deriving (Eq, Show)
 
+-- | One ordered chat message, with optional images, thinking, tool calls and tool-
+-- result reference.
 data Message = Message
   { messageRole :: Role
   , messageContent :: Text
@@ -280,9 +296,12 @@ data Message = Message
   , messageToolResult :: Maybe ToolResultRef
   }
 
+-- | Construct a text-only User message without images, thinking or tool calls.
 userMessage :: Text -> Message
 userMessage content = Message User content Nothing [] [] Nothing
 
+-- | Optional inference-level controls: thinking, output format, keep-alive, model
+-- options and logprobs.
 data InferenceOptions = InferenceOptions
   { inferenceThinking :: Maybe ThinkSetting
   , inferenceFormat :: Maybe RequestFormat
@@ -291,6 +310,7 @@ data InferenceOptions = InferenceOptions
   , inferenceLogprobs :: Maybe Logprobs
   }
 
+-- | Default inference options with all optional fields omitted.
 defaultInferenceOptions :: InferenceOptions
 defaultInferenceOptions = InferenceOptions Nothing Nothing Nothing Nothing Nothing
 
@@ -316,14 +336,18 @@ data InferenceReply a = InferenceReply
   , inferenceRemoteHost :: Maybe Text
   }
 
+-- | Inference options and an ordered list of standard tools for a chat.
 data ChatOptions = ChatOptions
   { chatInferenceOptions :: InferenceOptions
   , chatTools :: [ToolDefinition]
   }
 
+-- | Default chat options with no tools or explicit inference overrides.
 defaultChatOptions :: ChatOptions
 defaultChatOptions = ChatOptions defaultInferenceOptions []
 
+-- | Opaque model, messages and options for preparing a single or streaming Chat
+-- request.
 data ChatInput = ChatInput Model [Message] ChatOptions
 
 -- | Construct an input from a model, ordered messages and options. Preparation
@@ -331,9 +355,11 @@ data ChatInput = ChatInput Model [Message] ChatOptions
 chatInput :: Model -> [Message] -> ChatOptions -> ChatInput
 chatInput = ChatInput
 
+-- | Inspect the validated model, ordered messages and options of a ChatInput.
 chatInputFields :: ChatInput -> (Model, [Message], ChatOptions)
 chatInputFields (ChatInput model messages options) = (model, messages, options)
 
+-- | Inference controls and optional suffix, raw mode and image bytes for Generate.
 data GenerateOptions = GenerateOptions
   { generateInferenceOptions :: InferenceOptions
   , generateSuffix :: Maybe Text
@@ -341,9 +367,12 @@ data GenerateOptions = GenerateOptions
   , generateImages :: [ByteString]
   }
 
+-- | Default Generate options with all optional values omitted.
 defaultGenerateOptions :: GenerateOptions
 defaultGenerateOptions = GenerateOptions defaultInferenceOptions Nothing Nothing []
 
+-- | Opaque model, prompt, system instruction and options used by either Generate
+-- mode.
 data GenerateInput = GenerateInput Model Text Text GenerateOptions
 
 -- | Construct an input from a model, prompt, system text and options.
@@ -351,9 +380,12 @@ data GenerateInput = GenerateInput Model Text Text GenerateOptions
 generateInput :: Model -> Text -> Text -> GenerateOptions -> GenerateInput
 generateInput = GenerateInput
 
+-- | Inspect the model, prompt, system text and options of a GenerateInput.
 generateInputFields :: GenerateInput -> (Model, Text, Text, GenerateOptions)
 generateInputFields (GenerateInput model prompt system options) = (model, prompt, system, options)
 
+-- | One Chat response delta including role, text, thinking, tool calls and optional
+-- probabilities.
 data ChatPart = ChatPart
   { chatRole :: Role
   , chatContent :: Text
@@ -363,6 +395,7 @@ data ChatPart = ChatPart
   , chatLogprobs :: [Logprob]
   }
 
+-- | One Generate response delta with text, optional thinking and token probabilities.
 data GeneratePart = GeneratePart
   { generateContent :: Text
   , generateThinking :: Maybe Text
@@ -417,6 +450,8 @@ data EmbedItem = EmbedText Text | EmbedMedia MediaItem
 data EmbedTarget = PortableEmbed Destination | LocalEmbedExtensions
   deriving (Eq, Show)
 
+-- | Opaque embedding media value holding any validated combination of text, image and
+-- audio.
 data MediaItem = MediaItem (Maybe Text) (Maybe ByteString) (Maybe ByteString)
 
 -- | Supply optional text, image bytes and audio bytes in that order.
@@ -432,9 +467,11 @@ mediaItem text image audio =
       Just item | not (isEmpty item) -> Just item
       _ -> Nothing
 
+-- | Inspect the optional text, image and audio bytes of an already checked MediaItem.
 mediaItemFields :: MediaItem -> (Maybe Text, Maybe ByteString, Maybe ByteString)
 mediaItemFields (MediaItem text image audio) = (text, image, audio)
 
+-- | Embedding dimensions, optional truncate policy and related embedding controls.
 data EmbedOptions = EmbedOptions
   { embedTruncate :: Maybe Bool
   , embedDimensions :: Maybe Int64
@@ -442,9 +479,11 @@ data EmbedOptions = EmbedOptions
   , embedModelOptions :: Maybe CheckedObject
   }
 
+-- | Default embedding options with all optional controls omitted.
 defaultEmbedOptions :: EmbedOptions
 defaultEmbedOptions = EmbedOptions Nothing Nothing Nothing Nothing
 
+-- | Opaque, validated embedding input; its dimensions are checked before preparation.
 data EmbedRequest = EmbedRequest Model EmbedInput EmbedOptions
 
 -- | Build an embedding request, rejecting nonpositive dimensions.
@@ -454,9 +493,12 @@ embedInput model input options
   | Just dimensions <- embedDimensions options, dimensions <= 0 = Left (NonPositiveDimensions dimensions)
   | otherwise = Right (EmbedRequest model input options)
 
+-- | Inspect the model, embedding input and options of a validated EmbedRequest.
 embedRequestFields :: EmbedRequest -> (Model, EmbedInput, EmbedOptions)
 embedRequestFields (EmbedRequest model input options) = (model, input, options)
 
+-- | Ordered numeric embedding vectors returned by a successful prepared embedding
+-- request.
 data Embeddings = Embeddings
   { vectors :: [[Scientific]]
   , vectorWidth :: Maybe Int
@@ -464,6 +506,8 @@ data Embeddings = Embeddings
   }
   deriving (Eq, Show)
 
+-- | Optional native embedding metrics including token counters and nanosecond
+-- durations.
 data EmbedMetrics = EmbedMetrics
   { embeddingModel :: Maybe Text
   , embeddingTotalDuration :: Maybe Int64

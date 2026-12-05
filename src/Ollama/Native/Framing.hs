@@ -17,6 +17,7 @@ import Prelude
   , otherwise, (+), (-), (>), (==)
   )
 
+-- | Opaque positive per-record byte limit; construct via positiveByteCount.
 newtype PositiveByteCount = PositiveByteCount Int
   deriving (Eq, Show)
 
@@ -26,9 +27,12 @@ positiveByteCount count
   | count > 0 = Just (PositiveByteCount count)
   | otherwise = Nothing
 
+-- | Incremental pending record and byte budget. It does not interpret JSON or
+-- completion.
 data Framer = Framer !Int !Int [ByteString]
   deriving (Eq, Show)
 
+-- | Framing error when a single NDJSON record exceeds the configured byte limit.
 data FrameError = RecordTooLarge Int
   deriving (Eq, Show)
 

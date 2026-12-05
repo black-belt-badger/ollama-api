@@ -76,12 +76,12 @@ IMPORT_FIXTURES
 printf 'Verified one allowed and five rejected import-policy fixtures\n'
 
 # Fresh Hpack output and sdist are generated using only the package inputs.
-cp -R -- LICENSE package.yaml README.md CHANGELOG.md \
+cp -R -- LICENSE package.yaml README.md CHANGELOG.md CONTRIBUTING.md SECURITY.md \
   src test examples "$work/staging"
 printf '%s\npackages:\n  - .\n' "$project_settings" > "$work/staging/stack.yaml"
 cp -- "$project.lock" "$work/staging/stack.yaml.lock"
 mkdir "$work/staging/docs"
-cp -- docs/native-coverage.md docs/prepared-operations.md "$work/staging/docs/"
+cp -- docs/native-coverage.md docs/prepared-operations.md docs/public-api-guide.md "$work/staging/docs/"
 (cd "$work/staging" && "${stack_cmd[@]}" sdist --tar-dir "$work")
 cmp -- ollama-api.cabal "$work/staging/ollama-api.cabal"
 archive="$work/$package.tar.gz"
@@ -119,6 +119,21 @@ mkdir example-build
   -package base -package bytestring -package text -package "$package" \
   -outputdir example-build -o example-build/ollama-offline "$package/examples/Offline.hs"
 example-build/ollama-offline
+
+# Ensure the public quickstart compiles against the independently installed
+# package, not the checkout's source tree. Documentation drift is a failure.
+python3 - "$package/docs/public-api-guide.md" consumer/QuickstartCheck.hs <<'DOC_QUICKSTART'
+from pathlib import Path
+import sys
+guide = Path(sys.argv[1]).read_text(encoding="utf-8")
+blocks = guide.split("```haskell")
+assert len(blocks) >= 2, "Public guide lacks a Haskell quickstart"
+snippet = blocks[1].split("```", 1)[0].strip()
+assert "module QuickstartCheck" in snippet, "Quickstart lacks its module header"
+Path(sys.argv[2]).write_text(snippet + "\n", encoding="utf-8")
+DOC_QUICKSTART
+"${stack_cmd[@]}" exec ghc -- -fno-code -i -hide-all-packages   -Wall -Wcompat -Werror -package base -package bytestring -package "$package"   consumer/QuickstartCheck.hs
+printf 'Verified the public API quickstart builds against the installed package\n'
 
 "${stack_cmd[@]}" haddock ollama-api:lib --no-haddock-deps "${strict[@]}"
 doc_root="$package/$("${stack_cmd[@]}" path --dist-dir)/doc/html/ollama-api"

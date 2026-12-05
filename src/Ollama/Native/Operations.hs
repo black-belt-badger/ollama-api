@@ -112,12 +112,16 @@ import Prelude
 data RequestHead = RequestHead Destination ByteString ByteString ByteString (Maybe ByteString)
   deriving (Eq, Show)
 
+-- | HTTP method as exact bytes supplied by the prepared operation.
 requestMethod :: RequestHead -> ByteString
 requestMethod (RequestHead _ method _ _ _) = method
 
+-- | Origin-relative HTTP path; do not treat it as a base URL or a route
+-- authorization.
 requestPath :: RequestHead -> ByteString
 requestPath (RequestHead _ _ path _ _) = path
 
+-- | Already-encoded query bytes without the leading question mark.
 requestQuery :: RequestHead -> ByteString
 requestQuery (RequestHead _ _ _ query _) = query
 
@@ -125,6 +129,8 @@ requestQuery (RequestHead _ _ _ query _) = query
 requestDestination :: RequestHead -> Destination
 requestDestination (RequestHead destination _ _ _ _) = destination
 
+-- | Optional content type for the prepared request body, or Nothing when none is
+-- required.
 requestContentType :: RequestHead -> Maybe ByteString
 requestContentType (RequestHead _ _ _ _ media) = media
 
@@ -164,8 +170,12 @@ data SingleBody a
 data Record part final = Progress part | Terminal final
   deriving (Eq, Show)
 
+-- | Opaque prepared single-response request with status-specific body rules. Do not
+-- mix it with an unrelated decoder.
 data PreparedSingle a = PreparedSingle RequestHead BodyBytes [(Int, SingleBody a)]
 
+-- | Opaque prepared streaming request with a status-specific record decoder. Terminal
+-- evidence is separate from network EOF.
 data PreparedStream part final = PreparedStream RequestHead BodyBytes Int
   (ByteString -> Either ProtocolError (Record part final))
 
@@ -173,12 +183,16 @@ data PreparedStream part final = PreparedStream RequestHead BodyBytes Int
 -- The caller supplies and verifies the actual upload source.
 data PreparedUpload a = PreparedUpload RequestHead BlobDigest [(Int, SingleBody a)]
 
+-- | Inspect the request head and exact body bytes paired with a PreparedSingle.
 singleRequest :: PreparedSingle a -> (RequestHead, BodyBytes)
 singleRequest (PreparedSingle request body _) = (request, body)
 
+-- | Inspect the request head and exact body bytes paired with a PreparedStream.
 streamRequest :: PreparedStream part final -> (RequestHead, BodyBytes)
 streamRequest (PreparedStream request body _ _) = (request, body)
 
+-- | Inspect the upload request head and expected digest. The actual blob bytes are
+-- supplied by the executor.
 uploadRequest :: PreparedUpload a -> (RequestHead, BlobDigest)
 uploadRequest (PreparedUpload request digest _) = (request, digest)
 
@@ -240,18 +254,23 @@ decodeNativeError bytes =
       | 400 <= status && status <= 599 = pure status
       | otherwise = fail "expected an HTTP error status"
 
+-- | Prepare single Chat for the selected destination, with a matching terminal-result
+-- decoder.
 prepareChat :: Destination -> ChatInput -> PreparedSingle ChatFinal
 prepareChat destination input =
   let !logprobs = chatProbabilityRequested input
   in prepareJSON destination Chat.chatEndpoint (encodeChat False defaultInferenceControls Nothing input)
        (RequiredBody (singleInference ChatFinal (decodeChat logprobs)))
 
+-- | Prepare streamed Chat. Each record is interpreted through streamResponse.
 prepareChatStream :: Destination -> ChatInput -> PreparedStream ChatPart ChatFinal
 prepareChatStream destination input =
   let !logprobs = chatProbabilityRequested input
   in prepareJSONStream destination Chat.chatEndpoint (encodeChat True defaultInferenceControls Nothing input)
        (streamInference ChatFinal (decodeChat logprobs))
 
+-- | Prepare single Generate for the selected destination, including validated
+-- completion.
 prepareGenerate :: Destination -> GenerateInput -> PreparedSingle GenerateFinal
 prepareGenerate destination input =
   let !logprobs = generateProbabilityRequested input
@@ -259,6 +278,8 @@ prepareGenerate destination input =
        (encodeGenerate False defaultInferenceControls Nothing Nothing input)
        (RequiredBody (singleInference GenerateFinal (decodeGenerate logprobs)))
 
+-- | Prepare streamed Generate. Treat the terminal part as the final delta exactly
+-- once.
 prepareGenerateStream :: Destination -> GenerateInput -> PreparedStream GeneratePart GenerateFinal
 prepareGenerateStream destination input =
   let !logprobs = generateProbabilityRequested input
@@ -506,11 +527,14 @@ legacyEmbeddingComponents = findEmbedding . afterDelimiter
 
     nextComponent = afterDelimiter . Char8.dropWhile (\char -> char /= ',' && char /= ']')
 
+-- | Prepare the blob-presence HEAD route for a validated digest.
 prepareBlobHead :: BlobDigest -> PreparedSingle BlobPresence
 prepareBlobHead digest =
   PreparedSingle (RequestHead ConfiguredServer blobCheckMethod (blobPath digest) "" Nothing)
     NoBody (fmap RequireEmpty <$> blobPresenceStatuses)
 
+-- | Prepare the blob-upload metadata; the executor must verify and transmit the
+-- actual source bytes.
 prepareBlobUpload :: BlobDigest -> PreparedUpload BlobUpload
 prepareBlobUpload digest =
   PreparedUpload (RequestHead ConfiguredServer blobUploadMethod (blobPath digest) "" (Just blobContentType))
@@ -552,9 +576,11 @@ prepareStatus = prepareGet ConfiguredServer (getJSON "/api/status") "" (provider
     parseCloud cloud = CloudStatus <$> cloud .: "disabled" <*> cloud .: "source"
     fields = Reply.FixedFields [] [("cloud", Reply.FixedFields ["disabled", "source"] [])]
 
+-- | Prepare a model-catalog request for the selected destination.
 prepareTags :: Destination -> PreparedSingle (Reply [AvailableModel])
 prepareTags destination = prepareGet destination Models.modelsEndpoint "" (providerResult Models.decodeModels)
 
+-- | Prepare model-detail discovery using the supplied validated ShowInput.
 prepareShow :: ShowInput -> PreparedSingle (Reply ShowResult)
 prepareShow input = prepareJSON ConfiguredServer Models.showEndpoint (encodeShowInput input)
   (RequiredBody (providerResult (decodeShowResult input)))
@@ -581,6 +607,7 @@ discoverySingle request bytes decode =
   where
     body = RequiredBody (providerResult decode)
 
+-- | Prepare a request for models currently loaded on the configured server.
 preparePS :: PreparedSingle (Reply [RunningModel])
 preparePS = prepareGet ConfiguredServer Models.runningEndpoint "" (providerResult Models.decodeRunning)
 
@@ -594,20 +621,27 @@ prepareNativePS :: PreparedSingle (Reply [NativeRunningModel])
 prepareNativePS =
   prepareGet ConfiguredServer Models.runningEndpoint "" (providerResult decodeNativePS)
 
+-- | Prepare GET /api/version and decode the server version response.
 prepareVersion :: PreparedSingle (Reply ServerVersion)
 prepareVersion = prepareGet ConfiguredServer Native.versionEndpoint "" (providerResult Native.decodeVersion)
 
+-- | Prepare a single model-create response, with the supplied model and checked
+-- configuration.
 prepareCreate :: Model -> CreateConfig -> PreparedSingle (Reply Progress)
 prepareCreate model config =
   lifecycleSingle Native.createEndpoint (Native.encodeCreate model (Just False) config)
 
+-- | Prepare streamed create progress and its terminal status.
 prepareCreateStream :: Model -> CreateConfig -> PreparedStream (Reply Progress) (Reply Progress)
 prepareCreateStream model config =
   lifecycleStream Native.createEndpoint (Native.encodeCreate model (Just True) config)
 
+-- | Prepare a single pull progress response for the given model and runner policy.
 preparePull :: PullInput -> PreparedSingle (Reply Progress)
 preparePull input = lifecycleSingle (Native.transferEndpoint Native.Pull) (encodePull False input)
 
+-- | Prepare streaming pull progress; only the terminal record completes the
+-- operation.
 preparePullStream :: PullInput -> PreparedStream (Reply Progress) (Reply Progress)
 preparePullStream input = lifecycleStream (Native.transferEndpoint Native.Pull) (encodePull True input)
 
@@ -618,10 +652,13 @@ encodePull streaming (PullInput model runner insecure) = case runner of
     optional "insecure" (if insecure then Just True else Nothing)
       <> field "model" (modelText model) <> field "runner" (nonEmptyTextValue value) <> field "stream" streaming
 
+-- | Prepare a single push progress response for the selected model.
 preparePush :: PushInput -> PreparedSingle (Reply Progress)
 preparePush (PushInput model insecure) =
   lifecycleSingle (Native.transferEndpoint Native.Push) (Native.encodeTransfer model (Just False) insecure)
 
+-- | Prepare streaming push progress; only the terminal record completes the
+-- operation.
 preparePushStream :: PushInput -> PreparedStream (Reply Progress) (Reply Progress)
 preparePushStream (PushInput model insecure) =
   lifecycleStream (Native.transferEndpoint Native.Push) (Native.encodeTransfer model (Just True) insecure)
@@ -638,15 +675,18 @@ decodeLifecycle raw = do
   reply <- providerResult Native.decodeProgress raw
   pure (if Native.completeProgress (Reply.replyValue reply) then Terminal reply else Progress reply)
 
+-- | Prepare the model-copy route with its documented empty-or-JSON success response.
 prepareCopy :: CopyRequest -> PreparedSingle (Maybe (Reply CopyStatus))
 prepareCopy request = prepareJSON ConfiguredServer Native.copyEndpoint (Native.encodeCopy request)
   (OptionalBody Nothing (providerResult Native.decodeCopy))
 
+-- | Prepare a model deletion that requires an empty successful response body.
 prepareDelete :: DeleteRequest -> PreparedSingle ()
 prepareDelete request = PreparedSingle
   (RequestHead ConfiguredServer Delete.deleteMethod Delete.deletePath "" (Just Delete.deleteContentType))
   (JSONBytes (Delete.encodeDeleteRequest request)) [(Delete.deleteSuccessStatus, RequireEmpty ())]
 
+-- | Prepare an independently validated System One decision request.
 prepareSystemOne :: Destination -> SystemOneRequest -> PreparedSingle SystemOneResponse
 prepareSystemOne destination request = prepareJSON destination SystemOne.systemOneEndpoint
   (SystemOne.encodeSystemOneRequest request) (RequiredBody (providerResult (SystemOne.decodeSystemOneResponse request)))
@@ -659,6 +699,7 @@ prepareNativeSystemOne runner request = prepareJSON ConfiguredServer SystemOne.s
   (encodeNativeSystemOne (nonEmptyTextValue <$> runner) request)
   (RequiredBody (providerResult (decodeNativeSystemOne request)))
 
+-- | Prepare the account-usage query, including its already encoded query parameters.
 prepareUsage :: Destination -> UsageQuery -> PreparedSingle (Reply Usage)
 prepareUsage destination query = prepareGet destination Account.usageEndpoint encodedQuery
   (providerResult (decodePreparedUsage query))
@@ -749,14 +790,18 @@ omitNullUsageMetrics bytes =
     prefix start suffix = BS.take (BS.length start - BS.length suffix) start
     skipSpace = Char8.dropWhile jsonSpace
 
+-- | Prepare account balance discovery with the configured-server or cloud identity
+-- requirement.
 prepareBalance :: Destination -> PreparedSingle (Reply Balance)
 prepareBalance destination =
   prepareGet destination Account.balanceEndpoint "" (providerResult Account.decodeBalance)
 
+-- | Prepare a native web-search request without performing the network operation.
 prepareWebSearch :: SearchRequest -> PreparedSingle (Reply [SearchResult])
 prepareWebSearch request = prepareJSON OllamaCloud Web.searchEndpoint (Web.encodeSearch request)
   (RequiredBody (providerResult Web.decodeSearch))
 
+-- | Prepare native web-page fetch without performing network access.
 prepareWebFetch :: FetchRequest -> PreparedSingle (Reply FetchResult)
 prepareWebFetch request = prepareJSON OllamaCloud Web.fetchEndpoint (Web.encodeFetch request)
   (RequiredBody (providerResult Web.decodeFetch))
