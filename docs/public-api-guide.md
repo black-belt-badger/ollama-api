@@ -40,15 +40,21 @@ send an API key.
 ```haskell
 {-# LANGUAGE OverloadedStrings #-}
 
+module QuickstartCheck (prepareHello) where
+
+import Data.ByteString (ByteString)
 import Ollama.Native.Contracts
-  ( Destination (ConfiguredServer), chatInput
+  ( Destination (ConfiguredServer), RequestIdentity, chatInput
   , defaultChatOptions, mkModel, userMessage
   )
 import Ollama.Native.Operations
-  ( prepareChat, requestContentType, requestDestination
+  ( BodyBytes, prepareChat, requestContentType, requestDestination
   , requestIdentity, requestMethod, requestPath, requestQuery, singleRequest
   )
 
+prepareHello
+  :: Maybe (ByteString, ByteString, ByteString, Maybe ByteString,
+            Destination, RequestIdentity, BodyBytes)
 prepareHello = do
   model <- mkModel "fixture"
   let input = chatInput model [userMessage "Hello"] defaultChatOptions
