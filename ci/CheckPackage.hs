@@ -3,7 +3,8 @@
 -- | Verification of the pure public package and its installed distribution.
 -- This is intentionally a tooling executable, not an ollama-api library module.
 -- It needs only GHC's globally bundled libraries plus GNU tar/sha256sum,
--- both already required by the existing Linux release verification harness.
+-- used by the existing Linux release verification harness. The regular-file
+-- check additionally uses the unix library bundled with policy GHC 9.10.3.
 module Main (main) where
 
 import Control.Exception (SomeException, finally, throwIO, try)
@@ -31,6 +32,7 @@ import System.Process
   ( CreateProcess (..), StdStream (..), createProcess, proc
   , readProcess, readProcessWithExitCode, waitForProcess
   )
+import System.Posix.Files (getFileStatus, isRegularFile)
 
 packageVersion, packageName, cabalFile :: String
 packageVersion = "0.1.2.0"
@@ -85,7 +87,9 @@ isRegular :: FilePath -> IO Bool
 isRegular path = do
   file <- doesFileExist path
   link <- pathIsSymbolicLink path
-  pure (file && not link)
+  if not file || link
+    then pure False
+    else isRegularFile <$> getFileStatus path
 
 manifest :: FilePath -> IO (Map.Map FilePath String)
 manifest root = do
@@ -115,7 +119,7 @@ walkFiles root directory = do
     if isDir
       then walkFiles root path
       else do
-        valid <- doesFileExist path
+        valid <- isRegular path
         require valid ("Non-regular source file: " ++ path)
         pure (Set.singleton (normalizeFile (makeRelative root path)))
   pure (Set.unions children)
@@ -179,49 +183,73 @@ ancestors path = go (takeDirectory path)
       | parent == path = []
       | otherwise = parent : go (takeDirectory parent)
 
--- tar -tvzf produces an explicit type character for each member.
--- Names with whitespace cannot belong to this checked archive inventory.
--- Check raw TAR typeflags before trusting GNU tar's verbose listing.
--- GNU tar prints a GNU sparse file (type S) as a regular file, and can
--- extract the exact bytes. The old Python tarfile checker rejected it.
--- Reject sparse, links, metadata extensions and special device entries.
--- Stream decompressed bytes with strict limits and no whole-archive copy.
-checkRawTarTypes :: FilePath -> IO ()
-checkRawTarTypes archive = do
+-- Examine the raw typeflag and unmodified raw member name from each
+-- 512-byte TAR header. GNU tar's verbose listing may conceal a leading
+-- space or render a sparse file (type S) as regular, so its text must not
+-- serve as the trusted member inventory. Only basic regular files and
+-- directories are permitted; reject PAX/GNU sparse/link/device extensions.
+-- Bound streaming gzip decompression to avoid whole-archive allocations.
+rawArchiveEntries :: FilePath -> IO [(Char, FilePath)]
+rawArchiveEntries archive = do
   (_, output, _, process) <- createProcess
     (proc "gzip" ["-cd", "--", archive]) { std_out = CreatePipe }
   handle <- maybe (die "Cannot read decompressed TAR headers") pure output
-  inspected <- try (scanRawTar handle 0 False 0) :: IO (Either SomeException ())
+  inspected <- try (scanRawTar handle 0 0 0 []) ::
+    IO (Either SomeException [(Char, FilePath)])
   hClose handle
   result <- waitForProcess process
   case inspected of
     Left exception -> throwIO exception
-    Right () -> require (result == ExitSuccess) "Decompression failed while validating TAR headers"
+    Right members -> do
+      require (result == ExitSuccess) "Decompression failed while validating TAR headers"
+      pure members
 
-scanRawTar :: Handle -> Int -> Bool -> Integer -> IO ()
-scanRawTar handle count sawEnd total = do
+scanRawTar
+  :: Handle -> Int -> Int -> Integer -> [(Char, FilePath)]
+  -> IO [(Char, FilePath)]
+scanRawTar handle count endBlocks total members = do
   header <- BS.hGet handle 512
   if BS.null header
-    then require (count > 0 && sawEnd) "TAR archive missing end-of-archive terminator"
+    then do
+      require (count > 0 && endBlocks >= 2)
+        "TAR archive missing two end-of-archive zero blocks"
+      pure (reverse members)
     else do
       require (BS.length header == 512) "Truncated TAR header block"
       let nextTotal = total + 512
       require (nextTotal <= 32 * 1024 * 1024) "Oversized TAR archive"
       if BS.all (== 0) header
-        then scanRawTar handle count True nextTotal
+        then scanRawTar handle count (endBlocks + 1) nextTotal members
         else do
-          require (not sawEnd) "Unexpected member after TAR end-of-archive marker"
+          require (endBlocks == 0) "Unexpected member after TAR end-of-archive marker"
           require (count < 128) "Too many TAR archive members"
           let kind = BS.index header 156
           require (kind == 0 || kind == 48 || kind == 53)
             ("Unexpected TAR member typeflag: " ++ show kind)
+          name <- rawTarMemberName header
           size <- tarMemberSize (BS.take 12 (BS.drop 124 header))
           require (size <= 16 * 1024 * 1024) "Oversized TAR member"
           when (kind == 53) $ require (size == 0) "TAR directory has data"
           let padded = div (size + 511) 512 * 512
+              normalizedName = if kind == 53 then dropWhileEnd (== '/') name else name
+              entryType = if kind == 53 then 'd' else '-'
           require (nextTotal + padded <= 32 * 1024 * 1024) "Oversized TAR archive"
           skipTarBytes handle padded
-          scanRawTar handle (count + 1) False (nextTotal + padded)
+          scanRawTar handle (count + 1) 0 (nextTotal + padded)
+            ((entryType, normalizedName) : members)
+
+rawTarMemberName :: BS.ByteString -> IO FilePath
+rawTarMemberName header = do
+  let name = BS.takeWhile (/= 0) (BS.take 100 header)
+      ustarMagic = BS.take 6 (BS.drop 257 header) == BS8.pack "ustar\0"
+      prefix = BS.takeWhile (/= 0) (BS.take 155 (BS.drop 345 header))
+  require (not (BS.null name)) "Empty TAR member name"
+  -- Every permitted path in this source manifest fits within the 100-byte
+  -- name field. A POSIX USTAR prefix could otherwise hide an extra pathname.
+  when ustarMagic $ require (BS.null prefix) "Unexpected TAR path prefix"
+  require (BS.all (\byte -> byte >= 32 && byte <= 126) name)
+    "Unexpected non-ASCII/control TAR member name"
+  pure (BS8.unpack name)
 
 tarMemberSize :: BS.ByteString -> IO Integer
 tarMemberSize raw = do
@@ -236,19 +264,6 @@ skipTarBytes handle remaining = do
   bytes <- BS.hGet handle (fromIntegral (min remaining 65536))
   require (not (BS.null bytes)) "Truncated TAR member payload"
   skipTarBytes handle (remaining - fromIntegral (BS.length bytes))
-
-archiveEntries :: FilePath -> IO [(Char, FilePath)]
-archiveEntries archive = do
-  listing <- readProcess "tar" ["-tvzf", archive] ""
-  forM (lines listing) $ \line -> do
-    let columns = words line
-    require (length columns >= 6) ("Malformed tar member listing: " ++ line)
-    let kind = case line of
-          code : _ -> code
-          [] -> '?'
-        rawName = unwords (drop 5 columns)
-    require (not (null rawName)) ("Empty tar member: " ++ line)
-    pure (kind, dropWhileEnd (== '/') rawName)
 
 archiveMemberBytes :: FilePath -> FilePath -> IO BS.ByteString
 archiveMemberBytes archive member = do
@@ -269,8 +284,7 @@ archiveMemberBytes archive member = do
 
 checkArchive :: FilePath -> FilePath -> IO ()
 checkArchive root archive = do
-  checkRawTarTypes archive
-  members <- archiveEntries archive
+  members <- rawArchiveEntries archive
   let allowedFiles = Set.map (\name -> packageName ++ "/" ++ name) packageFiles
       allowedDirs = Set.insert packageName
         (Set.fromList [packageName </> parent | name <- Set.toList packageFiles
@@ -321,11 +335,15 @@ readUtf8 file = do
 
 isExternalLink :: String -> Bool
 isExternalLink target =
-  "//" `isPrefixOf` target ||
+  protocolRelative target ||
   case span schemeChar target of
     (first : _, ':' : _) -> asciiLetter first
     _ -> False
   where
+    protocolRelative uri =
+      case stripPrefix "//" uri of
+        Just (first : _) -> first /= '/' && first /= '?' && first /= '#'
+        _ -> False
     asciiLetter c = ('A' <= c && c <= 'Z') || ('a' <= c && c <= 'z')
     asciiDigit c = '0' <= c && c <= '9'
     schemeChar c = asciiLetter c || asciiDigit c || c `elem` "+.-"
@@ -440,7 +458,7 @@ shellWords = go [] [] False Nothing
               [] -> Left "Trailing double-quoted escape"
               x : xs
                 | x == '\n' -> go done curr True quote xs
-                | x `elem` ['\\', '"', '$', '`'] -> go done (x : curr) True quote xs
+                | x `elem` ['\\', '"'] -> go done (x : curr) True quote xs
                 | otherwise -> go done (c : curr) True quote rest
           | otherwise -> go done (c : curr) True quote rest
         _ -> Left "Invalid shell quote state"
