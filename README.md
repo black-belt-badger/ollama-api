@@ -89,7 +89,7 @@ Run the complete package verification with the default compiler and ICU's
 `uconv` tool (`icu-devtools` on Debian and Ubuntu).
 
 ```sh
-TMPDIR=/var/tmp bash ci/verify.sh
+TMPDIR=/var/tmp runghc ci/Verify.hs
 ```
 
 For another matrix entry, put that compiler and its Haddock first on `PATH`
@@ -98,7 +98,7 @@ uses GHC's parser API and shares its pinned compiler across the matrix.
 
 ```sh
 TMPDIR=/var/tmp OLLAMA_VERIFY_POLICY_GHC_BIN=/path/to/ghc-9.10.3/bin \
-  bash ci/verify.sh 9.4.8
+  runghc ci/Verify.hs 9.4.8
 ```
 
 Set `OLLAMA_VERIFY_SDIST` to the absolute path of a single source archive to
