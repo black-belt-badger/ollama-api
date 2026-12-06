@@ -39,6 +39,19 @@ The six-compiler CI matrix covers GHC 9.2.8 through 9.12.4. Individual
 dependencies are locked in CI profiles. Treat the GHC versions and dependency
 bounds as distinct claims; check any newly supported combination.
 
+## Package boundary
+
+The main Cabal library lists public modules in `exposed-modules`. Start with
+`Ollama.Native.Contracts`, `Ollama.Native.Operations` and `Ollama.Native.Framing`
+for the prepared API. Existing public compatibility modules remain available.
+The implementation under `Ollama.Internal` is hidden.
+
+Shared examples in `examples/` use public imports and supply reply bytes and
+status values directly. Hspec runs the same recipes. The library has no Cabal
+executable component. `examples/Offline.hs` is an example entry point built
+against the installed package by the verifier, which also checks that external
+imports of hidden modules fail.
+
 ## Design conventions
 
 - Reuse smart constructors and typed prepared operations; preserve
