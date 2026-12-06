@@ -27,7 +27,7 @@ Source of authority: [BBB issue #23](https://github.com/black-belt-badger/ollama
 - [x] Source distribution includes public API guide, contribution instructions, security report instructions, original prepared contracts guide and offline example. Both Stack and independent Cabal source archives passed the exact 39-file source inventory check.
 - [x] Prepared-operation Haddock coverage after the first strict local rehearsal: Native.Operations 100% (70/70), Native.Framing 100% (9/9), Native.Contracts 50% (78/156). Frozen legacy modules remain at 0% per-declaration Haddock; the shipped authored API guide is a deliberate compatibility-preserving workaround and remaining publication tradeoff.
 - [ ] **Exact rehearsal head green on every hosted compiler**; record actual PR and post-merge receipts when available, never infer from old green builds.
-- [ ] **Fresh-version release candidate checks**: update the eventual version in `package.yaml`, generated `ollama-api.cabal`, `ci/CheckPackage.hs` (`packageVersion`) and `ci/verify.sh` (archive name), update changelog. Do not silently change the original legacy-hash filename or protected bytes. Review every hardcoded `0.1.2.0` reference by meaning: history vs current version.
+- [ ] **Fresh-version release candidate checks**: update the eventual version in `package.yaml`, generated `ollama-api.cabal`, `ci/CheckPackage.hs` (`packageVersion`) and `ci/Verify.hs` (archive name), update changelog. Do not silently change the original legacy-hash filename or protected bytes. Review every hardcoded `0.1.2.0` reference by meaning: history vs current version.
 - [x] **Patched Aeson minimum:** the former library and both test-suite bounds allowed Aeson versions before 2.2.5.1, affected by HSEC-2026-0007 (large-negative-exponent denial of service). Tighten all three declarations to >=2.2.5.1 && <3; this is the version already used in the verified six-compiler matrix. Confirm source archive and solver before publication. Source: https://haskell.github.io/security-advisories/advisory/HSEC-2026-0007.html and https://hdiff.luite.com/file/aeson/2.2.5.1/changelog.md. Review transitive text-iso8601 separately.
 - [ ] **Transitive time parser review:** Aeson 2.2.5.1 Cabal metadata still allows text-iso8601 0.1.1 through its ^>=0.1.1 constraint. The tested locked plan uses patched 0.1.1.2, but a different Hackage consumer solver might choose 0.1.1.1. HSEC-2026-0007 lists older versions in its affected range; the upstream discussion has also revisited the time-parser impact. Before any release, confirm current advisories and secure the resulting dependency plan without adding a speculative dependency to the pure library.
 - [ ] **Other dependency bounds:** QuickCheck ==2.15.0.1 is only in the test suite but its exact pin may limit independent source builds; validate a broader tested range rather than simply removing the pin. Other package minimums are not a claim that every solver combination was tested.
@@ -48,25 +48,22 @@ its own isolated scratch directory. Keep large temporary paths on disk.
 # From the cloned release-candidate checkout, not from the owner's Hackage account.
 stack --system-ghc --no-install-ghc --lock-file error-on-write sdist
 runghc -f "$(command -v ghc)" -package=Cabal -Wall -Wcompat -Werror ci/CheckPackage.hs source .
-TMPDIR=/var/tmp bash ci/verify.sh 9.10.3
+TMPDIR=/var/tmp runghc ci/Verify.hs 9.10.3
 # The verifier performs cabal check, Haddock, both suites and external consumer.
 cabal sdist
 TMPDIR=/var/tmp OLLAMA_VERIFY_SDIST="$PWD/dist-newstyle/sdist/ollama-api-0.1.2.0.tar.gz" \
-  bash ci/verify.sh 9.10.3
+  runghc ci/Verify.hs 9.10.3
 ```
 
 For the optional multi-compiler exercise, use each checked `ci/stack/<ghc>.yaml` and supply its compiler and Haddock, keeping the import-policy GHC 9.10.3 on `PATH` through `OLLAMA_VERIFY_POLICY_GHC_BIN`. In CI, confirm the exact Git tree being reviewed. No command in this document contacts an Ollama server, Hackage upload endpoint, market-data service or trading account.
 
-The Haskell-based `ci/CheckPackage.hs` supersedes the older Python
-package verifier; the strict Bash `ci/verify.sh` is retained as a focused
-coordinator for compiler, Stack, Cabal, tar and subprocess checks. This is
-a measured tooling migration, not an assertion of Windows/macOS CI support.
+The Haskell driver `ci/Verify.hs` coordinates compiler, Stack, Cabal and archive checks. It builds `ci/CheckPackage.hs` with the pinned policy compiler.
 Continue to verify GHC 9.10.3 policy checks on every locked compiler profile.
 
 ## Release-manifest invariants
 
 - `ci/CheckPackage.hs` defines the exact public/hidden library modules and checked source archive contents. Every shipped source or Markdown file needs explicit manifest/packaging verification; adding a helpful README link alone does not ship a guide.
-- `ci/verify.sh` reconstructs the source archive from a whitelist of package inputs. Before any archive build, the verifier checks raw TAR headers, then checks the inventory, types and regular file bytes of the entire private extraction. Keep the staging copy in sync with `package.yaml` and `ci/CheckPackage.hs`.
+- `ci/Verify.hs` reconstructs the source archive from a whitelist of package inputs. Before any archive build, the verifier checks raw TAR headers, then checks the inventory, types and regular file bytes of the entire private extraction. Keep the staging copy in sync with `package.yaml` and `ci/CheckPackage.hs`.
 - Freeze checksums represent the original public protocol baseline, not a disposable formatting preference. Do not rewrite those files just to raise Haddock percentages; the pure prepared-operation facade and the shipped public API guide are the preferred documented entry points.
 - The already-published **GitHub** release is not a Hackage release. Avoid moving it to later compatibility commits or reusing its version for different source bytes.
 - `Haddock` counts declarations documented in the source; a Markdown guide alone cannot raise frozen modules' percentages. The tradeoff requires explicit acceptance if the initial Hackage release retains it.

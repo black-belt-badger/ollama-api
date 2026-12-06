@@ -18,7 +18,7 @@ Use Stack 3.11.1, GHC 9.10.3, cabal-install 3.16.1.0 and ICU's `uconv`
 ```sh
 stack --system-ghc --lock-file error-on-write test \
   --ghc-options="-Wall -Wcompat -Werror"
-TMPDIR=/var/tmp bash ci/verify.sh 9.10.3
+TMPDIR=/var/tmp runghc ci/Verify.hs 9.10.3
 ```
 
 The package integrity, source-archive, documentation and registration
