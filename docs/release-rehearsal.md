@@ -1,6 +1,11 @@
 # ollama-api — first Hackage release rehearsal
 
-**Status: rehearsal only, 5 December 2026. No Hackage upload (including a candidate), release tag, version bump or Hackage credentials authorized.** The owner intends to release both the pure `ollama-api` and a separately designed `ollama-client` as a coordinated pair **after the client has been implemented and validated**. This document evaluates what would be required to ship the pure package on its own today, to learn from the exercise before client design.
+This records the offline rehearsal completed on 5 December 2026 under
+[#23](https://github.com/black-belt-badger/ollama-api/issues/23).
+[ollama-client](https://github.com/black-belt-badger/ollama-client) has since
+implemented the managed executor and installed-example checks. Follow
+[#25](https://github.com/black-belt-badger/ollama-api/issues/25) for current
+paired release decisions, including separate candidate and publication approvals.
 
 Source of authority: [BBB issue #23](https://github.com/black-belt-badger/ollama-api/issues/23). The present development package is `0.1.2.0`. The existing immutable GitHub `v0.1.2.0` tag points to pre-compatibility commit `7ae3f696`; it must never be reassigned to the future release head.
 
@@ -21,7 +26,7 @@ Source of authority: [BBB issue #23](https://github.com/black-belt-badger/ollama
 
 - [x] Public origin moved to Black Belt Badger. Source Git remote, Hpack `github` and generated Cabal homepage, bug report and source-repository URLs match.
 - [x] Verified historical tag is preserved (published GitHub `v0.1.2.0`, pre-compiler-compatibility).
-- [x] MIT license and individual maintainer are explicit, without 9rove proprietary code or credential configuration.
+- [x] MIT license and individual maintainer are explicit, with only the public library and offline fixtures.
 - [x] Source regression gate freezes 20 legacy files (19 modules and original test suite) byte-for-byte; introductory docs are supplied outside these files rather than weakening that gate.
 - [x] Strict GHC 9.10.3 verification passed after setting the patched Aeson minimum: generated Cabal/Hpack agreement, 39-file archive, 79 native and 28 legacy examples with zero failures, standalone installed consumer, negative compilation boundaries, protocol fixtures, Haddock cross-links and no Cabal errors/warnings. The public guide quickstart is independently compiled against the installed package to keep external onboarding accurate.
 - [x] Source distribution includes public API guide, contribution instructions, security report instructions, original prepared contracts guide and offline example. Both Stack and independent Cabal source archives passed the exact 39-file source inventory check.
@@ -29,11 +34,15 @@ Source of authority: [BBB issue #23](https://github.com/black-belt-badger/ollama
 - [ ] **Exact rehearsal head green on every hosted compiler**; record actual PR and post-merge receipts when available, never infer from old green builds.
 - [ ] **Fresh-version release candidate checks**: update the eventual version in `package.yaml`, generated `ollama-api.cabal`, `ci/CheckPackage.hs` (`packageVersion`) and `ci/Verify.hs` (archive name), update changelog. Do not silently change the original legacy-hash filename or protected bytes. Review every hardcoded `0.1.2.0` reference by meaning: history vs current version.
 - [x] **Patched Aeson minimum:** the former library and both test-suite bounds allowed Aeson versions before 2.2.5.1, affected by HSEC-2026-0007 (large-negative-exponent denial of service). Tighten all three declarations to >=2.2.5.1 && <3; this is the version already used in the verified six-compiler matrix. Confirm source archive and solver before publication. Source: https://haskell.github.io/security-advisories/advisory/HSEC-2026-0007.html and https://hdiff.luite.com/file/aeson/2.2.5.1/changelog.md. Review transitive text-iso8601 separately.
-- [ ] **Transitive time parser review:** Aeson 2.2.5.1 Cabal metadata still allows text-iso8601 0.1.1 through its ^>=0.1.1 constraint. The tested locked plan uses patched 0.1.1.2, but a different Hackage consumer solver might choose 0.1.1.1. HSEC-2026-0007 lists older versions in its affected range; the upstream discussion has also revisited the time-parser impact. Before any release, confirm current advisories and secure the resulting dependency plan without adding a speculative dependency to the pure library.
-- [ ] **Other dependency bounds:** QuickCheck ==2.15.0.1 is only in the test suite but its exact pin may limit independent source builds; validate a broader tested range rather than simply removing the pin. Other package minimums are not a claim that every solver combination was tested.
-- [ ] **Publication layout and documentation presentation**: inspect local Haddock output, package synopsis, category, links, README and source archive as an outsider would. Do not imply `ollama-client` already exists.
+- [ ] **Final Cabal plans:** Aeson 2.2.5.1 permits older `text-iso8601`
+  versions. Use `text-iso8601 >= 0.1.1.2` when solving candidate plans and
+  review current advisories and allowed resolutions before publication.
+  The checked Stack plan uses 0.1.1.2.
+- [ ] **Dependency bounds and presentation:** review tested and allowed
+  versions, Haddock, package metadata and the shipped README at the chosen
+  release revision. The test lock uses QuickCheck 2.15.0.1.
 - [ ] **Independent final audit** of the exact *future* release version and sdist: security/credential boundary, API maturity and frozen legacy compatibility, historical source attribution and off-by-one/failure checks.
-- [ ] **Owner visual/API acceptance** of two-package user path: fresh Haskell project installs and compiles `ollama-api` plus the completed `ollama-client`, performs a local offline/synthetic end-to-end single and streaming exercise, and can reproduce the tests without proprietary 9rove repos.
+- [ ] **Owner visual/API acceptance** of two-package user path: fresh Haskell project installs and compiles `ollama-api` plus the completed `ollama-client`, performs a local offline/synthetic end-to-end single and streaming exercise, and can reproduce the tests from the candidate source archives.
 - [ ] **Owner authorization for an external Hackage candidate**, then separately for publication; only after those approvals choose new tag/release and upload.
 
 ## Reproducible *offline* release rehearsal
@@ -68,9 +77,9 @@ Continue to verify GHC 9.10.3 policy checks on every locked compiler profile.
 - The already-published **GitHub** release is not a Hackage release. Avoid moving it to later compatibility commits or reusing its version for different source bytes.
 - `Haddock` counts declarations documented in the source; a Markdown guide alone cannot raise frozen modules' percentages. The tradeoff requires explicit acceptance if the initial Hackage release retains it.
 
-## Concrete design feedback for ollama-client
+## Historical client design notes
 
-The rehearsal exposed obligations that the eventual effectful package must make easy for third-party users:
+The rehearsal informed these design requirements. See the [implemented client guide](https://github.com/black-belt-badger/ollama-client) for current signatures and usage.
 
 1. **One obvious three-step quickstart:** configure a client with explicit destination and credentials, call a typed operation, handle typed result/errors. Avoid forcing newcomers to reimplement transport from a `PreparedSingle` example.
 2. **Preserve the protocol's two-stage errors:** `UnexpectedStatus` comes before `ProtocolError`; add separate transport, timeout, cancellation and authorization errors, with deliberately bounded/redacted diagnostics.
@@ -85,8 +94,9 @@ The rehearsal exposed obligations that the eventual effectful package must make 
 
 As of the December 2026 review, [ollama-haskell 0.4.3.0](https://hackage-content.haskell.org/package/ollama-haskell-0.4.3.0) already advertises managed HTTP clients, Conduit streaming, JSON Schema derivation, typed structured outputs, automatic tool loops, MCP integration and a conversation store. Its API has modules under Ollama.Client. These capabilities are competitors' own feature claims, not independently verified implementation guarantees. The new ollama-client must distinguish itself through *reliable prepared contract reuse*, honest effects and errors, and a smaller callback-first interface, not by claiming that other libraries lack features.
 
-This confirms the advantage of documenting the pure library separately: it offers a verified protocol contract that can be used without adopting any particular HTTP adapter, conversation abstraction, schema DSL or tool runtime. The two packages should show a simple joint onboarding path after client M1–M3 are complete.
+This confirms the advantage of documenting the pure library separately: it offers a verified protocol contract that can be used without adopting any particular HTTP adapter, conversation abstraction, schema DSL or tool runtime. The client README now demonstrates joint onboarding with prepared Chat.
 
-## Stop conditions
+## Release decisions
 
-This rehearsal must end with a verifiable public PR and source-distribution evidence, not a tag, external package candidate, Hackage package, token request or autonomous follow-on run. Keep BBB issue #23 open until the approved dependency on `ollama-client` is satisfied. Historical 9rove code, the old private Ollama predecessor and application credentials are not release inputs.
+The rehearsal was local-only. Record final versions, archive hashes, owner
+approvals and release receipts in [#25](https://github.com/black-belt-badger/ollama-api/issues/25).

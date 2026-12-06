@@ -2,6 +2,13 @@
 
 These versions record development history before the first Hackage upload.
 
+## Unreleased
+
+- Updated distribution documentation for the implemented `ollama-client`
+  and the coordinated first Hackage release.
+- Allowed compatible QuickCheck 2.15 updates in the test suites. The
+  checked Stack plans continue to use QuickCheck 2.15.0.1.
+
 ## 0.1.2.0
 
 - Audited the 29-route native v0.40.19 profile. Added opt-in runner
@@ -22,8 +29,11 @@ These versions record development history before the first Hackage upload.
   details, running models, version, create, pull, push, copy and delete.
 - Added prepared System One, account usage and balance, and web search and
   fetch. Reused the request views and framer from 0.1.1.0.
-- Added reader documentation and a compiled offline example to the checked
-  source distribution.
+- Added an offline Chat quickstart and an endpoint cookbook with compiled
+  public examples, including prepared Chat request controls and Tags discovery.
+- Added Linux builds for GHC 9.2.8 through 9.12.4, Haskell package verification,
+  and checks of Haddock, the source distribution and installed consumers.
+- Raised the Aeson minimum to 2.2.5.1 for HSEC-2026-0007.
 
 ## 0.1.1.0
 
