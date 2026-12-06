@@ -1,6 +1,6 @@
 {-# LANGUAGE OverloadedStrings #-}
 
-module ExampleSpec (exampleSpec) where
+module ExampleSpec (spec) where
 
 import Control.Monad (forM_)
 import Data.ByteString (ByteString)
@@ -20,8 +20,8 @@ import Test.Hspec
 import Test.Hspec.QuickCheck (prop)
 import qualified Test.QuickCheck as QC
 
-exampleSpec :: Spec
-exampleSpec = describe "shipped offline examples" $ do
+spec :: Spec
+spec = describe "shipped offline examples" $ do
   forM_ (endpointRecipes ++ moduleRecipes) $ \(name, recipe) ->
     it name $ either expectationFailure (const (pure ())) recipe
 

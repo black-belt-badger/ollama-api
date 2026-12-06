@@ -124,3 +124,8 @@ Embed exports `legacyEmbeddingsEndpoint` for `/api/embeddings`. Both modules
 retain their existing public signatures and codec implementations. The
 System One checksum reflects the import of `foldl'` from `Data.Foldable`,
 which is available on the older compilers.
+The regression suite checksum reflects the move from `test/Spec.hs` to
+`test/legacy/LegacySpec.hs` and the change from an executable `main` to a
+discovered `spec`. Its previous SHA-256 was
+`87bff0ba65cd8a7d4dbf8679f98df4b04e8a89f12e04bc7c203e5bee7bfc0f31`.
+The examples, completion property and QuickCheck settings are the same.

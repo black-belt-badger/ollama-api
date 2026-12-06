@@ -209,7 +209,7 @@ consumerChecks checker root work = do
       visibility = ["-hide-all-packages","-Wall","-Wcompat","-Werror"]
       packages = concatMap (\p -> ["-package",p])
   copyFile (consumer "Main.hs") "consumer/Main.hs"
-  copyFile (package </> "test/DiscoveryChecks.hs") "consumer/DiscoveryChecks.hs"
+  copyFile (package </> "test/native/DiscoveryChecks.hs") "consumer/DiscoveryChecks.hs"
   copyFile (consumer "consumer.cabal.in") "consumer/ollama-api-consumer.cabal"
   stack (["test","--run-tests","--rerun-tests","ollama-api","ollama-api-consumer"] ++ strict)
   stack ["exec","ollama-api-consumer"]
