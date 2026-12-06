@@ -23,8 +23,22 @@ TMPDIR=/var/tmp runghc ci/Verify.hs 9.10.3
 
 The package integrity, source-archive, documentation and registration
 checks now run in Haskell via `ci/CheckPackage.hs`, using the GHC 9.10.3
-policy compiler and its bundled Cabal parser. The Bash coordinator runs Stack,
-Cabal, Haddock, tar and the installed-consumer workflow without Python.
+policy compiler and its bundled Cabal parser. The Haskell driver runs Stack,
+Cabal, Haddock and the installed-consumer workflow. The locked Stack
+snapshot supplies the Haskell zlib package for gzip-only decoding through
+end of input. The verifier then compares exact tar members and file bytes
+to the source manifest before staging. Install the system zlib development
+headers and GNU gzip to build the verifier and generate its fixtures.
+
+The API and client each carry their own copy of `SourceArchive.hs` and
+`SourceArchiveFixtures.hs`. They can verify their archives independently.
+When changing either file, replay the archive fixtures in all four Ollama
+and SEC EDGAR packages. To run these fixtures alone, use
+```sh
+stack --system-ghc --no-install-ghc --lock-file error-on-write \
+  exec --package zlib -- runghc -ici -package=Cabal -package=zlib \
+  ci/CheckPackage.hs archive-fixtures
+```
 
 The strict verifier checks frozen legacy source bytes, exact JSON and error
 semantics, request/response framing, negative import policies, both test

@@ -105,7 +105,9 @@ main = do
           check = callProcess checker
       withVar "PATH" policyPath $ do
         output "ghc" ["--numeric-version"] >>= \v -> require (v == "9.10.3") "Wrong policy compiler"
-        callProcess "ghc" ["-package","Cabal","-Wall","-Wcompat","-Werror","-outputdir",work,"-o",checker,"ci/CheckPackage.hs"]
+        stack ["--stack-yaml",root </> "stack.yaml","exec","--package","zlib","--",
+               "ghc","-ici","-package","Cabal","-package","zlib","-Wall","-Wcompat","-Werror",
+               "-outputdir",work,"-o",checker,"ci/CheckPackage.hs"]
         check ["source",root]
         importFixtures checker work
       let stage = work </> "staging"
@@ -126,6 +128,7 @@ main = do
       copyTree stage backslash
       copyTree "ci" (backslash </> "ci")
       withVar "PATH" policyPath (check ["source",backslash])
+      check ["archive-fixtures"]
       let candidates = [("stack", work </> package <.> "tar.gz"),
                         ("cabal", cabalDist </> package <.> "tar.gz")]
       stack (["--stack-yaml",project] ++ tests ++ ["ollama-api"])
@@ -137,7 +140,7 @@ main = do
         copyFile input archive
         check ["archive",root,archive,external]
         callProcess "sha256sum" ["--",archive]
-        when (label == "stack") (archiveFixtures checker root work archive external)
+        when (label == "stack") (packageArchiveFixtures checker root work archive external)
         linkFixtures checker archives (external </> package)
         withCurrentDirectory external $ do
           configure "." [package,"consumer"]
@@ -159,8 +162,8 @@ importFixtures checker work = do
          ("ExternalWildcard","import Prelude: name is outside the pure import allowlist: Maybe(..)")] $ \(f,msg) ->
     expectFailure (work </> f <.> "log") [msg] checker (args f)
 
-archiveFixtures :: FilePath -> FilePath -> FilePath -> FilePath -> FilePath -> IO ()
-archiveFixtures checker root work archive fresh = do
+packageArchiveFixtures :: FilePath -> FilePath -> FilePath -> FilePath -> FilePath -> IO ()
+packageArchiveFixtures checker root work archive fresh = do
   let tar = work </> "fixture.tar"
       bad = work </> "invalid-size.tar.gz"
       dest = work </> "invalid-extraction"
@@ -184,7 +187,7 @@ archiveFixtures checker root work archive fresh = do
                ("wrong-type","Wrong extracted archive type: " ++ package ++ "/LICENSE",\t -> do
                   let f = t </> package </> "LICENSE"
                   removeFile f
-                  createFileLink (root </> "LICENSE") f)]
+                  createFileLink (fresh </> package </> "LICENSE") f)]
   forM_ cases $ \(name,msg,change) -> do
     let tree = work </> ("extracted-" ++ name)
     copyTree fresh tree

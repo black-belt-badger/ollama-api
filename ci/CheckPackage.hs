@@ -6,7 +6,6 @@
 -- It uses the policy GHC's bundled libraries and Linux verification tools.
 module Main (main) where
 
-import Control.Exception (SomeException, throwIO, try)
 import Control.Monad (forM, forM_, unless, when)
 import qualified Data.ByteString as BS
 import qualified Data.ByteString.Char8 as BS8
@@ -27,6 +26,8 @@ import Foreign.C.Types (CInt (..))
 import Foreign.Marshal.Alloc (allocaBytes)
 import Foreign.Ptr (Ptr)
 import GHC.IO.Encoding (setFileSystemEncoding, setLocaleEncoding, utf8)
+import SourceArchive (againstSource, stageArchive)
+import SourceArchiveFixtures (archiveFixtures)
 import System.Directory
   ( canonicalizePath, doesDirectoryExist, doesFileExist, findExecutable, getCurrentDirectory
   , listDirectory, pathIsSymbolicLink
@@ -37,11 +38,8 @@ import System.FilePath
   ( (</>), isAbsolute, makeRelative, splitDirectories, takeDirectory
   , pathSeparator, takeExtension
   )
-import System.IO (Handle, hClose, hPutStr, stderr)
-import System.Process
-  ( CreateProcess (..), StdStream (..), callProcess, createProcess, proc
-  , readProcess, readProcessWithExitCode, waitForProcess
-  )
+import System.IO (hPutStr, stderr)
+import System.Process (readProcess, readProcessWithExitCode)
 import System.Posix.Files (getSymbolicLinkStatus, isDirectory, isRegularFile)
 
 packageVersion, packageName, cabalFile :: String
@@ -206,92 +204,6 @@ ancestors path = go (takeDirectory path)
       | parent == path = []
       | otherwise = parent : go (takeDirectory parent)
 
--- Examine the raw typeflag and unmodified raw member name from each
--- 512-byte TAR header. GNU tar's verbose listing may conceal a leading
--- space or render a sparse file (type S) as regular, so its text must not
--- serve as the trusted member inventory. Only basic regular files and
--- directories are permitted; reject PAX/GNU sparse/link/device extensions.
--- Bound streaming gzip decompression to avoid whole-archive allocations.
-rawArchiveEntries :: FilePath -> IO [(Char, FilePath)]
-rawArchiveEntries archive = do
-  (_, output, _, process) <- createProcess
-    (proc "gzip" ["-cd", "--", archive]) { std_out = CreatePipe }
-  handle <- maybe (die "Cannot read decompressed TAR headers") pure output
-  inspected <- try (scanRawTar handle 0 0 0 []) ::
-    IO (Either SomeException [(Char, FilePath)])
-  hClose handle
-  result <- waitForProcess process
-  case inspected of
-    Left exception -> throwIO exception
-    Right members -> do
-      require (result == ExitSuccess) "Decompression failed while validating TAR headers"
-      pure members
-
-scanRawTar
-  :: Handle -> Int -> Int -> Integer -> [(Char, FilePath)]
-  -> IO [(Char, FilePath)]
-scanRawTar handle count endBlocks total members = do
-  header <- BS.hGet handle 512
-  if BS.null header
-    then do
-      require (count > 0 && endBlocks >= 2)
-        "TAR archive missing two end-of-archive zero blocks"
-      pure (reverse members)
-    else do
-      require (BS.length header == 512) "Truncated TAR header block"
-      let nextTotal = total + 512
-      require (nextTotal <= 32 * 1024 * 1024) "Oversized TAR archive"
-      if BS.all (== 0) header
-        then scanRawTar handle count (endBlocks + 1) nextTotal members
-        else do
-          require (endBlocks == 0) "Unexpected member after TAR end-of-archive marker"
-          require (count < 128) "Too many TAR archive members"
-          let kind = BS.index header 156
-          require (kind == 0 || kind == 48 || kind == 53)
-            ("Unexpected TAR member typeflag: " ++ show kind)
-          name <- rawTarMemberName header
-          size <- tarMemberSize (BS.take 12 (BS.drop 124 header))
-          require (size <= 16 * 1024 * 1024) "Oversized TAR member"
-          when (kind == 53) $ require (size == 0) "TAR directory has data"
-          let padded = div (size + 511) 512 * 512
-              normalizedName = if kind == 53 then dropWhileEnd (== '/') name else name
-              entryType = if kind == 53 then 'd' else '-'
-          require (nextTotal + padded <= 32 * 1024 * 1024) "Oversized TAR archive"
-          skipTarBytes handle padded
-          scanRawTar handle (count + 1) 0 (nextTotal + padded)
-            ((entryType, normalizedName) : members)
-
-rawTarMemberName :: BS.ByteString -> IO FilePath
-rawTarMemberName header = do
-  let name = BS.takeWhile (/= 0) (BS.take 100 header)
-      ustarMagic = BS.take 6 (BS.drop 257 header) == BS8.pack "ustar\0"
-      prefix = BS.takeWhile (/= 0) (BS.take 155 (BS.drop 345 header))
-  require (not (BS.null name)) "Empty TAR member name"
-  -- Every permitted path in this source manifest fits within the 100-byte
-  -- name field. A POSIX USTAR prefix could otherwise hide an extra pathname.
-  when ustarMagic $ require (BS.null prefix) "Unexpected TAR path prefix"
-  require (BS.all (\byte -> byte >= 32 && byte <= 126) name)
-    "Unexpected non-ASCII/control TAR member name"
-  pure (BS8.unpack name)
-
-tarMemberSize :: BS.ByteString -> IO Integer
-tarMemberSize raw = do
-  let (digits, padding) = span (\c -> c >= '0' && c <= '7')
-        (dropWhile (== ' ') (BS8.unpack raw))
-  -- Accept space or zero padding before the digits and require a terminator.
-  -- NUL and space after the digit run are padding only.
-  require (not (null digits) && not (null padding) &&
-           all (\c -> c == '\0' || c == ' ') padding)
-    "Invalid TAR octal member size"
-  pure (foldl (\acc ch -> 8 * acc + toInteger (digitToInt ch)) 0 digits)
-
-skipTarBytes :: Handle -> Integer -> IO ()
-skipTarBytes _ 0 = pure ()
-skipTarBytes handle remaining = do
-  bytes <- BS.hGet handle (fromIntegral (min remaining 65536))
-  require (not (BS.null bytes)) "Truncated TAR member payload"
-  skipTarBytes handle (remaining - fromIntegral (BS.length bytes))
-
 archiveFiles, archiveDirectories :: Set.Set FilePath
 archiveFiles = Set.map (packageName </>) packageFiles
 archiveDirectories = Set.insert packageName
@@ -300,23 +212,8 @@ archiveDirectories = Set.insert packageName
 
 checkArchive :: FilePath -> FilePath -> FilePath -> IO ()
 checkArchive root archive staging = do
-  members <- rawArchiveEntries archive
-  let names = map snd members
-  require (length names == Set.size (Set.fromList names))
-    "Duplicate archive member"
-  forM_ members $ \(kind, name) ->
-    if kind == 'd'
-      then require (Set.member name archiveDirectories)
-             ("Unexpected archive directory: " ++ name)
-      else require (kind == '-' && Set.member name archiveFiles)
-             ("Unexpected archive member or type: " ++ name)
-  let actualFiles = Set.fromList [name | (kind, name) <- members, kind == '-']
-  require (actualFiles == archiveFiles)
-    ("Missing archive files: " ++ showSet (Set.difference archiveFiles actualFiles))
-  requireDirectory staging
-  entries <- listDirectory staging
-  require (null entries) ("Expected empty archive staging directory: " ++ staging)
-  callProcess "tar" ["-xzf", archive, "-C", staging, "--no-same-owner", "--no-same-permissions"]
+  verified <- againstSource root packageName (Set.toList packageFiles) archive
+  _ <- stageArchive staging verified
   checkExtracted root staging
 
 requireDirectory :: FilePath -> IO ()
@@ -605,8 +502,9 @@ main = do
       here <- getCurrentDirectory
       checkImports (here </> "ci/check-imports.hs") paths
     ["archive", root, archive, staging] -> checkArchive root archive staging
+    ["archive-fixtures"] -> archiveFixtures
     ["extracted", root, staging] -> checkExtracted root staging
     ["doc-links", root] -> checkDocLinks root
     ["registration", dump, installRoot] -> checkRegistration dump installRoot
     ["quickstart", source, output] -> checkQuickstart source output
-    _ -> die "Usage: CheckPackage.hs source ROOT | imports FILE... | archive ROOT TAR.GZ STAGING | extracted ROOT STAGING | doc-links ROOT | registration GHC-PKG-DUMP INSTALL-ROOT | quickstart MARKDOWN OUTFILE"
+    _ -> die "Usage: CheckPackage.hs source ROOT | imports FILE... | archive ROOT TAR.GZ STAGING | archive-fixtures | extracted ROOT STAGING | doc-links ROOT | registration GHC-PKG-DUMP INSTALL-ROOT | quickstart MARKDOWN OUTFILE"
