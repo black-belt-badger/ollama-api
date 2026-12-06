@@ -1,0 +1,298 @@
+# Offline endpoint cookbook
+
+[Build the example runner and get Hello!](public-api-guide.md#run-the-chat-example)
+before trying these recipes. The commands below use the Stack output path.
+If you built with Cabal, substitute `dist-newstyle/offline/ollama-offline`.
+
+```sh
+.stack-work/offline/ollama-offline list
+.stack-work/offline/ollama-offline prepareChat prepareChat/cloud
+.stack-work/offline/ollama-offline prepareEmbed prepareEmbedWithRunner
+.stack-work/offline/ollama-offline all
+```
+
+Pass any recipe name in the tables to the same executable. Each endpoint
+recipe checks and prints the prepared method, path and query, destination,
+identity, content type, request body, supplied HTTP status and reply bytes,
+and the projected result. The model, upload and session recipes replay synthetic responses entirely offline.
+[Source for all endpoint recipes](../examples/EndpointRecipes.hs).
+
+The default destination in these tables is the configured server. A GET or
+HEAD has no request body. POST bodies are JSON except for bodyless session
+routes and the caller-provided blob upload. The fixture status is HTTP 200
+unless the row gives another status.
+
+## Chat and Generate
+
+| Route | Recipe name | Input, prepared request and result | If it fails |
+| --- | --- | --- | --- |
+| `POST /api/chat` | `prepareChat` | Send a user message “Say hello” to model `fixture` with `stream:false`. The done reply gives `Hello!`. | [Select the status first](#status-and-body-rules) |
+| | `prepareChat/cloud` | Select `OllamaCloud` with `DirectCloudBearer` for the same single request. Decode the same `Hello!`. | [Read the route metadata](#destination-and-identity) |
+| | `prepareChatStream` | Set `stream:true` on the same input. Two records give `Hel` and `lo!` with terminal evaluation count 2. Run `stream` to see the pieces displayed on one line. | [Handle a truncated stream](#stream-completion) |
+| | `prepareNativeChat` | Add `runner:"mlx"` and select single mode. Extract `Hello!` from the native inference wrapper. | [Read the route metadata](#destination-and-identity) |
+| | `prepareNativeChatStream` | Set `stream:true` with the same runner. Unwrap both progress and completion and display the same two deltas once. | [Handle a truncated stream](#stream-completion) |
+| `POST /api/generate` | `prepareGenerate` | Send “Describe the sky” and an empty system prompt with `stream:false`. The completed `response` is `Blue sky.`. | [Select the status first](#status-and-body-rules) |
+| | `prepareGenerate/cloud` | Select `OllamaCloud` with `DirectCloudBearer` for the same single request. Decode the same `Blue sky.`. | [Read the route metadata](#destination-and-identity) |
+| | `prepareGenerateStream` | Set `stream:true`. Progress emits `Blue ` and completion emits `sky.`. | [Handle a truncated stream](#stream-completion) |
+| | `prepareNativeGenerate` | Add a `{{ .Prompt }}` template override. The single reply gives `Blue sky.` and continuation context `[7,9]`. | [Read the route metadata](#destination-and-identity) |
+| | `prepareNativeGenerateStream` | Use the same template with `stream:true`. Read both deltas and recover context `[7,9]` on completion. | [Handle a truncated stream](#stream-completion) |
+
+## Embeddings and decisions
+
+| Route | Recipe name | Input, prepared request and result | If it fails |
+| --- | --- | --- | --- |
+| `POST /api/embed` | `prepareEmbed` | Prepare the portable text batch `["red","blue"]` for `fixture`. The two vectors are `[[1,0],[0,1]]` in input order. | [Check the reply against its request](#request-bound-validation) |
+| | `prepareEmbed/cloud` | Select `PortableEmbed OllamaCloud` for the same batch. The request requires `DirectCloudBearer` and the fixture gives the same ordered vectors. | [Read the route metadata](#destination-and-identity) |
+| | `prepareEmbedWithRunner` | Add the configured-server runner `mlx`. The same ordered vectors come back. | [Read the route metadata](#destination-and-identity) |
+| `POST /api/embeddings` | `prepareLegacyEmbeddings` | Prepare a single `prompt:"red"` with `options:null`. The legacy `embedding` field gives `[1,0]`. | [Check the reply against its request](#request-bound-validation) |
+| `POST /v1/systemone` | `prepareSystemOne` | Send state “Draft reviewed” and the question `ready`. The validated answer is `NoulAnswer 0.75`. | [Check the reply against its request](#request-bound-validation) |
+| | `prepareSystemOne/cloud` | Select `OllamaCloud` with `DirectCloudBearer` for the same question. Decode the same validated `ready` answer. | [Read the route metadata](#destination-and-identity) |
+| | `prepareNativeSystemOne` | Adapt the same request to the native builder. The extended reply gives `NativeNoulAnswer 0.75` and 2 cached prompt tokens. | [Check the reply against its request](#request-bound-validation) |
+
+## Readiness and model inventory
+
+| Route | Recipe name | Input, prepared request and result | If it fails |
+| --- | --- | --- | --- |
+| `GET /` | `prepareRoot` | Read the exact plain-text body `Ollama is running`. | [Select the status first](#status-and-body-rules) |
+| `HEAD /` | `prepareRootHead` | An empty body and 200 produce `()`. | [Keep HEAD bodies empty](#status-and-body-rules) |
+| `GET /api/version` | `prepareVersion` | Extract `ServerVersion "0.1.2"` from the version object. | [Select the status first](#status-and-body-rules) |
+| `HEAD /api/version` | `prepareVersionHead` | Check the version route with 200 and zero bytes. | [Keep HEAD bodies empty](#status-and-body-rules) |
+| `GET /api/tags` | `prepareTags` | Read the model name `fixture` through the ordinary summary on the common catalog fixture. | [Use the intended inventory projection](#discovery-projections) |
+| | `prepareTags/cloud` | Select `OllamaCloud` for the same catalog, which requires `PublicCloudCatalog`. | [Read the route metadata](#destination-and-identity) |
+| | `prepareNativeTags` | Read the same fixture with manifest runner `mlx` and advertised `completion` capability. | [Use the intended inventory projection](#discovery-projections) |
+| | `prepareTagsDiscovery` | Read the name and the remote host as `DiscoveryPresent "https://example.com"` on the same fixture. | [Use the intended inventory projection](#discovery-projections) |
+| `HEAD /api/tags` | `prepareTagsHead` | Check the catalog route with 200 and zero bytes on the configured server. | [Keep HEAD bodies empty](#status-and-body-rules) |
+| `GET /api/status` | `prepareStatus` | Read `disabled:true` with cloud setting source `env`. | [Select the status first](#status-and-body-rules) |
+| `POST /api/show` | `prepareShow` | Ask for `fixture` with `verbose:false`. The model description includes `FROM fixture`. | [Use the intended inventory projection](#discovery-projections) |
+| | `prepareShowDiscovery` | Use the same input and response. Read `DiscoveryPresent ["completion"]` from its discovery projection. | [Use the intended inventory projection](#discovery-projections) |
+| `GET /api/ps` | `preparePS` | Read loaded model `fixture` and context length 8192. | [Use the intended inventory projection](#discovery-projections) |
+| | `prepareNativePS` | Read `fixture` and reported runner `mlx` from the same running row. | [Use the intended inventory projection](#discovery-projections) |
+
+## Model lifecycle and blobs
+
+| Route | Recipe name | Input, prepared request and result | If it fails |
+| --- | --- | --- | --- |
+| `POST /api/pull` | `preparePull` | Send model `fixture` with `stream:false` and decode status `success`. | [Check lifecycle completion](#stream-completion) |
+| | `preparePullStream` | Use `stream:true` and read `downloading` at 2 of 4, then `success`. | [Check lifecycle completion](#stream-completion) |
+| `POST /api/create` | `prepareCreate` | Prepare model `fixture` with a checked configuration from `base-fixture`. The single reply reports `success`. | [Check lifecycle completion](#stream-completion) |
+| | `prepareCreateStream` | Stream the same creation. Read `writing manifest` followed by `success`. | [Check lifecycle completion](#stream-completion) |
+| `POST /api/push` | `preparePush` | Prepare publishing `fixture` with `stream:false`. The synthetic terminal reply is `success`. | [Check lifecycle completion](#stream-completion) |
+| | `preparePushStream` | Switch to `stream:true` and read `uploading` at 2 of 4, followed by `success`. | [Check lifecycle completion](#stream-completion) |
+| `POST /api/copy` | `prepareCopy` | Copy source `fixture` to `fixture-copy`. Empty 200 selects `Nothing` for the optional copy reply. | [Select the status first](#status-and-body-rules) |
+| `DELETE /api/delete` | `prepareDelete` | Supply `fixture-copy`. A successful 200 has zero body bytes and gives `()`. | [Require an empty body](#status-and-body-rules) |
+| `HEAD /api/blobs/:digest` | `prepareBlobHead` | Use the SHA-256 digest of `abc` as a canonical path segment. Empty 200 gives `BlobPresent`. | [Distinguish the digest and the source](#blob-digest-and-upload) |
+| `POST /api/blobs/:digest` | `prepareBlobUpload` | Prepare the same digest and `application/octet-stream` for the bytes supplied by the executor. Empty 201 gives `BlobCreated`. | [Distinguish the digest and the source](#blob-digest-and-upload) |
+
+## Accounts and web
+
+| Route | Recipe name | Input, prepared request and result | If it fails |
+| --- | --- | --- | --- |
+| `GET /api/usage` | `prepareUsage` | Ask for `?range=7d&scope=self` with `SignedInServerAccount`. Read eight matching daily buckets, including the final partial day. | [Check the reply against its request](#request-bound-validation) |
+| | `prepareUsage/cloud` | Select `OllamaCloud` with `DirectCloudBearer` for the same query. Decode the same eight daily buckets. | [Read the route metadata](#destination-and-identity) |
+| `GET /api/balance` | `prepareBalance` | Use the configured server’s signed-in account. The purchased-balance fixture gives USD 2.50. | [Read the route metadata](#destination-and-identity) |
+| | `prepareBalance/cloud` | Select `OllamaCloud` and observe `DirectCloudBearer`. Decode the same USD 2.50. | [Read the route metadata](#destination-and-identity) |
+| `POST /api/me` | `prepareMe` | With no request body, read signed-in user `Reader` with plan `free`. | [Read the route metadata](#destination-and-identity) |
+| `POST /api/signout` | `prepareSignout` | Prepare sign-out without a request body. JSON `null` at 200 gives `()`. | [Select the status first](#status-and-body-rules) |
+| `DELETE /api/user/keys/:encodedKey` | `prepareDisconnect` | Prepare the deprecated sign-out alias with synthetic segment `Zml4dHVyZQ`. The pinned server ignores the segment and signs out its own account. JSON `null` gives `()`. | [Read the route metadata](#destination-and-identity) |
+| `POST /api/web_search` | `prepareWebSearch` | Send query `fixture` with `max_results:2` to direct cloud. The ordered titles are `First hit` and `Second hit`. | [Read the route metadata](#destination-and-identity) |
+| `POST /api/web_fetch` | `prepareWebFetch` | Prepare direct-cloud fetch for `https://example.com/hello`. Read title `Hello page`, content `Hello!` and an empty link list. | [Read the route metadata](#destination-and-identity) |
+| `POST /api/experimental/web_search` | `prepareWebSearchExperimental` | Send the same search through the configured server with identity requirement `SignedInServerAccount`. Read the same ordered hits. | [Read the route metadata](#destination-and-identity) |
+| `POST /api/experimental/web_fetch` | `prepareWebFetchExperimental` | Send the same URL through the configured server and decode the same fixture. | [Read the route metadata](#destination-and-identity) |
+| `GET /api/experimental/model-recommendations` | `prepareModelRecommendations` | Read the configured server’s recommendations in order, `fixture-local` then `fixture:cloud`. | [Use the intended inventory projection](#discovery-projections) |
+
+## Public module index
+
+The first two entries use the Chat quickstart. Every other entry has a
+runner command and a worked snippet in
+[ModuleExamples.hs](../examples/ModuleExamples.hs). These snippets use the
+module directly, including capabilities also provided by
+`Ollama.Native.Contracts`.
+
+| Import | Worked example |
+| --- | --- |
+| `Ollama.Native.Contracts` | Validate a model with `mkModel`, then build Chat input with `chatInput` and `userMessage`. [Chat input walkthrough](public-api-guide.md#from-input-to-answer) |
+| `Ollama.Native.Operations` | Prepare the request with `prepareChat`, select its status rule and interpret the assistant reply. [Chat reply walkthrough](public-api-guide.md#from-input-to-answer) |
+| `Ollama.Native.Framing` | [Keep a split record and inspect its remainder](#native-framing) |
+| `Ollama.Account` | [Encode usage parameters and decode the matching account reply](#account) |
+| `Ollama.BlobDigest` | [Canonicalize a blob digest path](#blobdigest) |
+| `Ollama.Chat` | [Encode Chat and read a legacy chunk](#chat) |
+| `Ollama.Delete` | [Encode deletion and decode its empty response](#delete) |
+| `Ollama.Embed` | [Encode embedding input and decode its vector](#embed) |
+| `Ollama.Endpoint` | [Inspect a Chat endpoint descriptor](#endpoint) |
+| `Ollama.Generate` | [Read text from a legacy Generate response](#generate) |
+| `Ollama.GenerationFields` | [Serialize a keep-alive field](#generationfields) |
+| `Ollama.Image` | [Collect frames from a compatible image fixture](#image) |
+| `Ollama.JSON` | [Validate a JSON options object](#json) |
+| `Ollama.Model` | [Validate the same model through both imports](#model) |
+| `Ollama.Models` | [Decode the lower-level catalog projection](#models) |
+| `Ollama.Native` | [Decode a legacy transfer progress record](#native) |
+| `Ollama.Reply` | [Recover a value and its original bytes](#reply) |
+| `Ollama.SystemOne` | [Validate a decision reply with its request](#systemone) |
+| `Ollama.Web` | [Use the web search encoder and decoder directly](#web) |
+
+### Native Framing
+
+Run `ollama-offline Native.Framing`. Feed `{"n":` to `frameNext` and
+retain `NeedInput pending`. Feed `1}\n{"n":2}` to `pending`. The first
+record is `{"n":1}` and the untouched remainder is `{"n":2}`.
+
+### Account
+
+Run `ollama-offline Account`. `encodeUsageQuery` gives
+`?range=7d&scope=self` including the question mark. Pass the same query to
+`decodeUsage` and count eight buckets in the decoded value.
+
+### BlobDigest
+
+Run `ollama-offline BlobDigest`. `parseBlobDigest` accepts a `sha256:`
+digest with 64 uppercase hex digits. `blobPath` builds an origin-relative
+`/api/blobs/sha256:…` path whose hex digits are lowercase.
+The contracts facade also exports the parser and the canonical digest text.
+
+### Chat
+
+Run `ollama-offline Chat`. `encodeChatRequest` encodes a legacy
+`UserMessage`. `decodeChatResponse False False` returns a `ChatReply`
+whose text is `Hello!` and whose `chatDone` is true.
+
+### Delete
+
+Run `ollama-offline Delete`. Build the deletion with `mkDeleteRequest`
+(also in `Native.Contracts`), then `encodeDeleteRequest` gives
+`{"model":"fixture-copy"}`. After accepting the HTTP status, call
+`decodeDeleteSuccessBody` on zero bytes to obtain `()`.
+
+### Embed
+
+Run `ollama-offline Embed`. `encodeEmbed` writes input `red` with
+`truncate:true`. Pass the same `SingleInput "red"` to `decodeEmbed`
+and read one vector, `[1,0]`.
+
+### Endpoint
+
+Run `ollama-offline Endpoint`. Apply `endpointMethod` and `endpointPath`
+to `Ollama.Chat.chatEndpoint` to see `POST` and `/api/chat`.
+
+### Generate
+
+Run `ollama-offline Generate`. Apply `decodeGenerateResponse` to the
+fixture and read `responseText` from `Generated chunk` to get `Blue sky.`.
+
+### GenerationFields
+
+Run `ollama-offline GenerationFields`. Use `keepAliveField` to encode
+`UnloadImmediately` as `{"keep_alive":0}`. Prepared generation options
+take the same `KeepAlive` from `Native.Contracts`.
+
+### Image
+
+Run `ollama-offline Image`. Decode the legacy frames with
+`decodeImageFrame`, keep the image from the first frame with `gatherImage`,
+and pass the final `done:true` frame to `completeImage`. The result is the
+three fixture bytes `abc`. This codec is for compatible server profiles.
+
+### JSON
+
+Run `ollama-offline JSON`. Check `{ "temperature":0 }` with
+`validateObject` and use `objectEncoding` to see the original whitespace
+and number spelling. The same validator is available through
+`Native.Contracts` for prepared options and schemas.
+
+### Model
+
+Run `ollama-offline Model`. Validate `fixture` through `Ollama.Model`,
+recover its spelling with `modelText` and compare the value with
+`Ollama.Native.Contracts.mkModel "fixture"`. Both imports give the same
+opaque `Model` type.
+
+### Models
+
+Run `ollama-offline Models`. Decode the common catalog fixture with
+`decodeModels` and map `availableName` over the reply to get `fixture`.
+
+### Native
+
+Run `ollama-offline Native`. Decode a transfer record using
+`decodeProgress`, then read status `downloading` and counts 2 of 4.
+The result accessors also work when imported through `Native.Contracts`.
+
+### Reply
+
+Run `ollama-offline Reply`. From a single decoded version reply,
+`replyValue` gives `ServerVersion "0.1.2"` and `replyBytes` gives the
+original JSON including surrounding spaces. Both accessors are also
+available through `Native.Contracts`.
+
+### SystemOne
+
+Run `ollama-offline SystemOne`. Supply the prepared recipe’s original
+decision input to the lower-level `decodeSystemOneResponse` and read the
+validated `ready` answer, `NoulAnswer 0.75`.
+
+### Web
+
+Run `ollama-offline Web`. Build the search input with `mkSearchRequest`,
+encode with `encodeSearch` and decode with `decodeSearch` to read the
+same titles in order. `Native.Contracts` also exports the input constructor
+and result types.
+
+## Troubleshooting
+
+### Status and body rules
+
+Pass the actual status to `singleResponse` before calling `interpretBody`.
+For example, `prepareVersion` rejects 404 with `UnexpectedStatus 404`.
+An accepted 200 with no bytes for that same operation gives `MissingBody`.
+HEAD and prepared Delete require zero bytes, so even one space gives
+`UnexpectedBody`. Copy accepts an empty success body. Sign-out expects
+the four JSON bytes `null`. An accepted status may select an error-body
+decoder on routes that describe their error statuses.
+
+### Stream completion
+
+An EOF after a record with `done:false` is premature. At EOF,
+`finishFraming` can offer one buffered record. Decode it once and accept
+it only as completion if it is terminal. A record beyond the configured
+budget fails with `RecordTooLarge`. Stop immediately after terminal
+completion, even when the same chunk contains further bytes. For pull,
+create and push, status `success` identifies the terminal record. A progress
+record alone gives `IncompleteSingle` in single mode.
+
+### Request bound validation
+
+Keep the prepared operation paired with the transport response. Dropping
+one of two vectors causes an embedding cardinality failure. A System One
+answer with an unasked name or unsubmitted choice fails validation.
+A usage reply with a different range, scope, grouping or bucket window
+fails validation even when its JSON parses.
+
+### Discovery projections
+
+Pick the projection based on the fields the caller needs. Ordinary Tags
+reads model summaries. Native Tags includes manifest details and
+capabilities. Discovery reports selected malformed metadata as
+`DiscoveryMalformed` and absent or null metadata as `DiscoveryUnknown`.
+Check those cases before basing an application decision on the wire value.
+
+### Destination and identity
+
+Read both `requestDestination` and `requestIdentity` from the prepared
+request. `DirectCloudBearer` calls for a bearer credential supplied by the
+executor when it sends the request. The paired Chat recipes show the
+change from `ConfiguredByExecutor` to `DirectCloudBearer` with the same
+JSON and reply. Configured-server Usage and experimental search use that
+server’s signed-in account. The cloud catalog is public. Inspect the configured
+server profile when a native control or configured-server route is
+unavailable. The deprecated disconnect route requires a nonempty,
+unpadded base64url segment.
+
+### Blob digest and upload
+
+A digest must have `sha256:` and exactly 64 hex digits. Empty 404 on the
+blob HEAD selects `BlobAbsent`. Upload metadata carries the expected
+digest and content type. Supply and verify the actual blob separately,
+then interpret the upload status. Empty 201 selects `BlobCreated`.
+
+See the [prepared-operations reference](prepared-operations.md) for wire
+rules and the [pinned coverage profile](native-coverage.md) for server and
+hosted qualifications.

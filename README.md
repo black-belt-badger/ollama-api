@@ -16,11 +16,12 @@ This version has not yet been published to Hackage.
 - `Ollama.Native.Framing` splits NDJSON one record at a time with a caller-set
   byte limit.
 
-**New to the library?** Start with the [public API guide](docs/public-api-guide.md),
-the [prepared-operations reference](docs/prepared-operations.md) and the
-[offline example](examples/Offline.hs). The [contribution guide](CONTRIBUTING.md)
-explains our verification and compatibility rules; the [security policy](SECURITY.md)
-provides a private reporting path. The current GitHub release tag v0.1.2.0
+**New to the library?** Use the [offline Chat quickstart](docs/public-api-guide.md)
+to prepare a request and get `Hello!` from a supplied fixture. Then display
+the same reply incrementally and try the [endpoint cookbook and public
+module examples](docs/cookbook.md). The [contribution guide](CONTRIBUTING.md)
+explains verification and compatibility. Use the private reporting path
+in the [security policy](SECURITY.md). The current GitHub release tag v0.1.2.0
 precedes the verified compiler-matrix update. The first Hackage upload is
 deliberately deferred, and no new upload/tag is implied by these guides.
 
@@ -40,7 +41,7 @@ own GHC and Haddock, Stack 3.11.1 with Hpack 0.39.6, and cabal-install 3.16.1.0.
 | 9.12.4 | 4.21.2.0 | 0.12.2.0 | 2.1.4 | 1.14 | Pass | Pass | Pass |
 
 The distribution checks include archive contents, `cabal check`, Haddock,
-and tests, an example and a consumer built from an independent extraction.
+and tests, shipped examples and a consumer built from an independent extraction.
 They also check the installed package's exports, hidden modules and opaque
 constructors. The tests cover exact JSON bytes and numeric tokens, malformed
 input and error precedence, and NDJSON framing, completion and EOF.
@@ -62,61 +63,17 @@ The optional local GHC 9.14.2 trial passed the same checks with `base` 4.22.1.0,
 `tagged` and `unordered-containers` versions that accommodate the compiler's
 bundled `template-haskell`. The trial is outside the release CI matrix.
 
-## Minimal offline example
+## Try the shipped examples
 
-Save this as `Main.hs` in a temporary directory with `ollama-api` available
-to your build. It inspects a prepared request and interprets a synthetic
-`GET /api/version` reply. The real response status belongs in the same
-position as `receivedStatus`.
+The [Chat walkthrough](docs/public-api-guide.md) includes build commands for
+both a Git checkout and an extracted source archive. The example runner
+accepts one or more recipe names, `list` to print the choices, `stream` to
+display Chat one delta at a time, and `all` to run the full set.
 
-```haskell
-{-# LANGUAGE OverloadedStrings #-}
-
-module Main (main) where
-
-import Ollama.Native.Contracts (ServerVersion (..), replyValue)
-import Ollama.Native.Operations
-  ( interpretBody, prepareVersion, requestMethod, requestPath
-  , singleRequest, singleResponse
-  )
-import System.Exit (die)
-
-main :: IO ()
-main = do
-  let (headFields, body) = singleRequest prepareVersion
-      receivedStatus = 200
-      receivedBody = "{\"version\":\"0.1.2\"}"
-  print (requestMethod headFields, requestPath headFields, body)
-  case singleResponse prepareVersion receivedStatus of
-    Left status -> die ("HTTP status: " ++ show status)
-    Right rule -> case interpretBody rule receivedBody of
-      Left problem -> die ("Response: " ++ show problem)
-      Right reply -> case replyValue reply of
-        ServerVersion version -> print version
-```
-
-## Try the shipped example
-
-From an extracted source archive, use GHC 9.10.3 and cabal-install 3.16.1.0.
-Cabal needs access to the dependencies in the package manifest on the first
-build. The executable reads only the supplied fixtures.
-
-```sh
-cabal build lib:ollama-api
-cabal exec -- ghc -i -hide-all-packages \
-  -package base -package bytestring -package text -package ollama-api-0.1.2.0 \
-  -outputdir dist-newstyle/offline-example -o dist-newstyle/ollama-offline \
-  examples/Offline.hs
-./dist-newstyle/ollama-offline
-```
-
-The [example source](examples/Offline.hs) checks that streamed Chat appends
-the terminal delta once, stops before trailing bytes, and reports premature
-EOF when only a progress record arrives. It also interprets a typed single
-version result. See the [prepared operations guide](docs/prepared-operations.md)
-for body rules and streaming semantics, the [coverage profile](docs/native-coverage.md)
-for the pinned server and hosted qualifications, and the
-[development changelog](CHANGELOG.md) for version history.
+- [Endpoint cookbook and module index](docs/cookbook.md)
+- [Prepared-operations reference](docs/prepared-operations.md)
+- [Pinned server coverage](docs/native-coverage.md)
+- [Public API recommendations and compatibility implications](docs/public-surface-recommendations.md)
 
 For maintenance enquiries, contact [Marek Dudek](mailto:marek.dudek@gmail.com).
 

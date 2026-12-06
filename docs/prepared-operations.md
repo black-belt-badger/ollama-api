@@ -3,8 +3,8 @@
 The available pure API covers inference, embedding and blobs from 0.1.1.0
 and adds discovery, management, System One, account and web operations in
 0.1.2.0. The [development history](../CHANGELOG.md) records the reconciled
-legacy baseline. The [offline example](../examples/Offline.hs) uses only
-public modules and synthetic bytes.
+legacy baseline. Start with the [offline Chat quickstart](public-api-guide.md)
+and use the [cookbook](cookbook.md) for executable fixture recipes by route.
 
 ## Available pure API
 

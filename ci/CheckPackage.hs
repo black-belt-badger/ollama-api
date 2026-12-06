@@ -69,17 +69,22 @@ hiddenModules = Set.union legacyHidden (Set.fromList
 moduleFile :: String -> FilePath
 moduleFile modName = "src/" ++ map (\c -> if c == '.' then '/' else c) modName ++ ".hs"
 
-libraryFiles, testFiles, docs, packageFiles, legacyFiles, libraryDeps :: Set.Set FilePath
+libraryFiles, testFiles, exampleFiles, docs, packageFiles, legacyFiles, libraryDeps :: Set.Set FilePath
 libraryFiles = Set.map moduleFile (Set.union publicModules hiddenModules)
-testFiles = Set.fromList ["test/Spec.hs", "test/NativeSpec.hs", "test/DiscoveryChecks.hs"]
+testFiles = Set.fromList
+  [ "test/Spec.hs", "test/NativeSpec.hs", "test/DiscoveryChecks.hs", "test/ExampleSpec.hs" ]
+exampleFiles = Set.fromList
+  [ "examples/Offline.hs", "examples/EndpointRecipes.hs", "examples/ModuleExamples.hs"
+  , "examples/QuickstartCheck.hs", "examples/Recipe.hs", "examples/StreamExample.hs"
+  ]
 docs = Set.fromList
   [ "README.md", "CHANGELOG.md", "CONTRIBUTING.md", "SECURITY.md"
   , "docs/native-coverage.md", "docs/prepared-operations.md"
-  , "docs/public-api-guide.md"
+  , "docs/public-api-guide.md", "docs/cookbook.md", "docs/public-surface-recommendations.md"
   ]
 packageFiles = Set.unions
-  [ libraryFiles, testFiles, docs
-  , Set.fromList ["LICENSE", "package.yaml", cabalFile, "examples/Offline.hs"]
+  [ libraryFiles, testFiles, exampleFiles, docs
+  , Set.fromList ["LICENSE", "package.yaml", cabalFile]
   ]
 legacyFiles = Set.insert "test/Spec.hs" (Set.map moduleFile (Set.union legacyPublic legacyHidden))
 libraryDeps = Set.fromList
