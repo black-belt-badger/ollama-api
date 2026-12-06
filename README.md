@@ -101,14 +101,22 @@ TMPDIR=/var/tmp OLLAMA_VERIFY_POLICY_GHC_BIN=/path/to/ghc-9.10.3/bin \
   runghc ci/Verify.hs 9.4.8
 ```
 
-Set `OLLAMA_VERIFY_SDIST` to the absolute path of a single source archive to
-replay that exact archive across compilers. Each run also builds a fresh
-Stack archive. For each archive the verifier checks member headers before
-extraction and compares the complete private staging tree and file contents
-against the checkout before building the external consumer. The verifier
-removes its scratch directory on exit. Use a disk-backed `TMPDIR` with room for a
-second package build and a separate `STACK_ROOT` per compiler for concurrent runs.
-The `ci/` scripts are available from the Git checkout.
+CI on Ubuntu 24.04 runs all six Linux plans on the exact PR head and
+on GitHub's proposed merge commit. Push jobs check the triggering
+commit. To reproduce a job, check out its SHA, use the matching plan
+and tools, and set `EXPECTED_SHA="$(git rev-parse HEAD)"` for the verifier.
+
+The verifier builds fresh Stack and Cabal archives and tests both using
+the same locked Stack plan. It checks member headers before extraction
+and compares the complete private staging tree and file contents against
+the checkout. Each archive gets seeded tests, Haddock, and a fresh installed
+consumer. Set `OLLAMA_VERIFY_SDIST` to an absolute archive path to check a
+third, supplied archive through the same gate.
+
+By default the verifier removes its scratch directory on exit. To retain
+the archives, Haddocks and consumer binaries, set `OLLAMA_VERIFY_ARTIFACTS`
+to an existing disk-backed directory outside the checkout. Use a separate
+`STACK_ROOT` per compiler if needed to isolate concurrent runs.
 
 Some GHC 9.4.8 binary distributions configure `hsc2hs` for GNU gold. Use a
 toolchain with that linker installed or configure the distribution for the

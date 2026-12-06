@@ -15,30 +15,19 @@ concurrency:
 
 jobs:
   verify:
-    name: ${{ matrix.name }}
+    name: GHC ${{ matrix.ghc }} (${{ matrix.revision }})
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - ghc: '9.10.3'
-            name: Strict package and external consumer
-          - ghc: '9.2.8'
-            name: Strict package and external consumer (GHC 9.2.8)
-          - ghc: '9.4.8'
-            name: Strict package and external consumer (GHC 9.4.8)
-          - ghc: '9.6.7'
-            name: Strict package and external consumer (GHC 9.6.7)
-          - ghc: '9.8.4'
-            name: Strict package and external consumer (GHC 9.8.4)
-          - ghc: '9.12.4'
-            name: Strict package and external consumer (GHC 9.12.4)
+        ghc: ['9.2.8', '9.4.8', '9.6.7', '9.8.4', '9.10.3', '9.12.4']
+        revision: ${{ fromJSON(github.event_name == 'pull_request' && '["head","merge"]' || '["head"]') }}
     steps:
       - name: Check out source
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ matrix.revision == 'head' && github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - name: Install the pinned tools and import-policy compiler
         uses: haskell-actions/setup@0f8e8c99d88aeb3fbfd523f1ef2c6f762d10d64d # v2.12.1
@@ -68,5 +57,5 @@ jobs:
           key: stack-snapshots-v1-${{ runner.os }}-${{ runner.arch }}-ghc-${{ matrix.ghc }}-stack-3.11.1-${{ hashFiles('stack.yaml', 'stack.yaml.lock', format('ci/stack/{0}.yaml', matrix.ghc), format('ci/stack/{0}.yaml.lock', matrix.ghc)) }}
       - name: Verify source, archive and consumer
         env:
-          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          EXPECTED_SHA: ${{ matrix.revision == 'head' && github.event.pull_request.head.sha || github.sha }}
         run: runghc ci/Verify.hs ${{ matrix.ghc }}

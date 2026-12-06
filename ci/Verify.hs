@@ -2,7 +2,7 @@
 module Main (main) where
 
 import Control.Exception (bracket, bracket_)
-import Control.Monad (forM_, unless)
+import Control.Monad (forM_, unless, when)
 import qualified Data.ByteString as BS
 import qualified Data.ByteString.Char8 as B8
 import Data.Char (isSpace)
@@ -20,9 +20,10 @@ import Text.Printf (printf)
 package :: String
 package = "ollama-api-0.1.2.0"
 
-stackFlags, strict :: [String]
+stackFlags, strict, tests :: [String]
 stackFlags = ["--system-ghc","--no-install-ghc","--lock-file","error-on-write"]
 strict = ["--ghc-options=-Wall -Wcompat -Werror"]
+tests = ["test","--run-tests","--rerun-tests","--ta","--seed=9124"] ++ strict
 
 stack :: [String] -> IO ()
 stack = callProcess "stack" . (stackFlags ++)
@@ -78,7 +79,12 @@ main = do
     output cmd ["--numeric-version"] >>= \actual -> require (actual == v) ("Expected " ++ cmd ++ " " ++ v ++ ", found " ++ actual)
   findExecutable "uconv" >>= maybe (die "ICU uconv is required") (const (pure ()))
   expected <- lookupEnv "EXPECTED_SHA"
-  forM_ expected $ \sha -> output "git" ["rev-parse","HEAD"] >>= \actual -> require (actual == sha) "Unexpected checkout SHA"
+  revision <- output "git" ["rev-parse","HEAD"]
+  forM_ expected $ \sha -> do
+    require (revision == sha) ("Expected Git revision " ++ sha ++ ", found " ++ revision)
+    dirty <- output "git" ["status","--porcelain"]
+    require (null dirty) "Exact revision verification requires a clean checkout"
+  putStrLn ("Verifying Ollama API " ++ revision ++ " with GHC " ++ compiler)
   path <- getEnv "PATH"
   policyBin <- setting "OLLAMA_VERIFY_POLICY_GHC_BIN"
   let policyPath = maybe path (\d -> d ++ [searchPathSeparator] ++ path) policyBin
@@ -90,7 +96,9 @@ main = do
   runner <- setting "RUNNER_TEMP"
   parent <- fromMaybe (fromMaybe temp runner) <$> setting "OLLAMA_VERIFY_TMPDIR"
   absolute <- canonicalizePath parent
-  bracket (mkdtemp (absolute </> "ollama-api.verify.")) removePathForcibly $ \work ->
+  retained <- traverse canonicalizePath =<< setting "OLLAMA_VERIFY_ARTIFACTS"
+  let cleanup = maybe removePathForcibly (const (const (pure ()))) retained
+  bracket (mkdtemp (fromMaybe absolute retained </> "ollama-api.verify.")) cleanup $ \work ->
     withVar "TMPDIR" work $ do
       putStrLn ("Verification files in " ++ work)
       let checker = work </> "check-package"
@@ -101,9 +109,8 @@ main = do
         check ["source",root]
         importFixtures checker work
       let stage = work </> "staging"
-          external = work </> "external"
-          fresh = maybe external (const (work </> "fresh-sdist")) supplied
-      mapM_ (createDirectoryIfMissing True) [stage,external,fresh,stage </> "docs"]
+          cabalDist = work </> "cabal-sdist"
+      mapM_ (createDirectoryIfMissing True) [stage, cabalDist, stage </> "docs"]
       forM_ (words "LICENSE package.yaml README.md CHANGELOG.md CONTRIBUTING.md SECURITY.md src test examples") $ \f -> copyTree f (stage </> f)
       forM_ (words "native-coverage.md prepared-operations.md public-api-guide.md cookbook.md public-surface-recommendations.md") $ \f ->
         copyFile ("docs" </> f) (stage </> "docs" </> f)
@@ -111,28 +118,31 @@ main = do
             writeFile (dir </> "stack.yaml") (unlines (settings ++ ["packages:"] ++ map ("  - " ++) pkgs))
             copyFile (project ++ ".lock") (dir </> "stack.yaml.lock")
       configure stage ["."]
-      withCurrentDirectory stage (stack ["sdist","--tar-dir",work])
+      withCurrentDirectory stage $ do
+        stack ["sdist","--tar-dir",work]
+        callProcess "cabal" ["sdist","--output-directory=" ++ cabalDist]
       callProcess "cmp" ["ollama-api.cabal",stage </> "ollama-api.cabal"]
       let backslash = work </> "source\\with-backslash"
       copyTree stage backslash
       copyTree "ci" (backslash </> "ci")
       withVar "PATH" policyPath (check ["source",backslash])
-      let generated = work </> package <.> "tar.gz"
-      check ["archive",root,generated,fresh]
-      archiveFixtures checker root work generated fresh
-      archive <- case supplied of
-        Nothing -> pure generated
-        Just source -> do
-          let private = work </> ("supplied-" ++ package ++ ".tar.gz")
-          copyFile source private
-          check ["archive",root,private,external]
-          pure private
-      callProcess "sha256sum" ["--",archive]
-      linkFixtures checker work (external </> package)
-      stack (["--stack-yaml",project,"test","--run-tests","--rerun-tests","ollama-api"] ++ strict)
-      withCurrentDirectory external $ do
-        configure "." [package,"consumer"]
-        consumerChecks checker root work
+      let candidates = [("stack", work </> package <.> "tar.gz"),
+                        ("cabal", cabalDist </> package <.> "tar.gz")]
+      stack (["--stack-yaml",project] ++ tests ++ ["ollama-api"])
+      forM_ (candidates ++ [("supplied", archive) | archive <- maybe [] pure supplied]) $ \(label, input) -> do
+        let archives = work </> label
+            external = archives </> "external"
+            archive = archives </> package <.> "tar.gz"
+        createDirectoryIfMissing True external
+        copyFile input archive
+        check ["archive",root,archive,external]
+        callProcess "sha256sum" ["--",archive]
+        when (label == "stack") (archiveFixtures checker root work archive external)
+        linkFixtures checker archives (external </> package)
+        withCurrentDirectory external $ do
+          configure "." [package,"consumer"]
+          consumerChecks checker root archives
+      putStrLn ("Verified both archive consumers at Git revision " ++ revision)
   where
     validVersion v = length parts == 3 && intercalate "." parts == v && all (all digit) parts
       where parts = words [if c == '.' then ' ' else c | c <- v]
@@ -211,7 +221,7 @@ consumerChecks checker root work = do
   copyFile (consumer "Main.hs") "consumer/Main.hs"
   copyFile (package </> "test/native/DiscoveryChecks.hs") "consumer/DiscoveryChecks.hs"
   copyFile (consumer "consumer.cabal.in") "consumer/ollama-api-consumer.cabal"
-  stack (["test","--run-tests","--rerun-tests","ollama-api","ollama-api-consumer"] ++ strict)
+  stack (tests ++ ["ollama-api","ollama-api-consumer"])
   stack ["exec","ollama-api-consumer"]
   let binary = "example-build/ollama-offline"
   stack (ghcArgs ++ ["--make","-i","-i" ++ example ""] ++ visibility ++ packages ["base","aeson","bytestring","text",package]
