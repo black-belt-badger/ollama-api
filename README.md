@@ -13,13 +13,12 @@ This version has not yet been published to Hackage.
   types and protocol errors.
 - `Ollama.Native.Operations` prepares single, streaming and blob-upload
   operations and exposes their request and response views.
-- `Ollama.Native.Framing` splits NDJSON one record at a time with a caller-set
-  byte limit.
 
 **New to the library?** Use the [offline Chat quickstart](docs/public-api-guide.md)
-to prepare a request and get `Hello!` from a supplied fixture. Then display
-the same reply incrementally and try the [endpoint cookbook and public
-module examples](docs/cookbook.md). The [contribution guide](CONTRIBUTING.md)
+to prepare a request and get `Hello!` from a supplied fixture. Then use
+`Ollama.Native.Framing` to [display the same reply incrementally](docs/public-api-guide.md#display-the-same-answer-a-piece-at-a-time)
+and try the [endpoint cookbook and public module examples](docs/cookbook.md).
+The [contribution guide](CONTRIBUTING.md)
 explains verification and compatibility. Use the private reporting path
 in the [security policy](SECURITY.md). The current GitHub release tag v0.1.2.0
 precedes the verified compiler-matrix update. The first Hackage upload is

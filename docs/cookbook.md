@@ -24,6 +24,10 @@ unless the row gives another status.
 
 ## Chat and Generate
 
+Start with `prepareChat` or `prepareGenerate` for a buffered reply and their
+streaming counterparts for incremental output. Use the native variants
+when you need extensions such as runner selection or continuation context.
+
 | Route | Recipe name | Input, prepared request and result | If it fails |
 | --- | --- | --- | --- |
 | `POST /api/chat` | `prepareChat` | Send a user message “Say hello” to model `fixture` with `stream:false`. The done reply gives `Hello!`. | [Select the status first](#status-and-body-rules) |
@@ -51,6 +55,26 @@ unless the row gives another status.
 
 ## Readiness and model inventory
 
+### Discovery projections
+
+Choose the least demanding projection that supplies the fields you need.
+For a fixed destination, all three prepare the same bodyless `GET /api/tags`
+request. Run the three recipe names on the common fixture to compare their
+results, or append `/cloud` to each name for the public cloud catalog.
+
+| Choose | When you need | Reply at an accepted status |
+| --- | --- | --- |
+| `prepareTags` | Ordinary model summaries, such as a picker that lists names | HTTP 200, `Reply [AvailableModel]`. Validates summary fields and ignores capability extensions. |
+| `prepareNativeTags` | Typed capabilities or manifest details, such as a capability filter or runner display | HTTP 200, `Reply [NativeTag]`. Also validates capabilities and manifest details. |
+| `prepareTagsDiscovery` | A best-effort inventory when optional metadata can be malformed | HTTP 200–299, `Reply [TagDiscovery]`. Projects usable fields independently and distinguishes remote marker states. |
+
+Run `ollama-offline prepareTagsDiscovery/partial-metadata` to see discovery
+keep the name `fixture`, report the boolean `remote_model` as
+`DiscoveryMalformed`, and report the absent `remote_host` as
+`DiscoveryUnknown`. Discovery still requires a JSON body and a valid
+catalog structure with a `models` array of objects. An empty HTTP 204
+yields `MissingBody`. [Runnable inventory fixtures](../examples/EndpointRecipes.hs) · [Projection reference](prepared-operations.md#opt-in-discovery-projections)
+
 | Route | Recipe name | Input, prepared request and result | If it fails |
 | --- | --- | --- | --- |
 | `GET /` | `prepareRoot` | Read the exact plain-text body `Ollama is running`. | [Select the status first](#status-and-body-rules) |
@@ -59,8 +83,8 @@ unless the row gives another status.
 | `HEAD /api/version` | `prepareVersionHead` | Check the version route with 200 and zero bytes. | [Keep HEAD bodies empty](#status-and-body-rules) |
 | `GET /api/tags` | `prepareTags` | Read the model name `fixture` through the ordinary summary on the common catalog fixture. | [Use the intended inventory projection](#discovery-projections) |
 | | `prepareTags/cloud` | Select `OllamaCloud` for the same catalog, which requires `PublicCloudCatalog`. | [Read the route metadata](#destination-and-identity) |
-| | `prepareNativeTags` | Read the same fixture with manifest runner `mlx` and advertised `completion` capability. | [Use the intended inventory projection](#discovery-projections) |
-| | `prepareTagsDiscovery` | Read the name and the remote host as `DiscoveryPresent "https://example.com"` on the same fixture. | [Use the intended inventory projection](#discovery-projections) |
+| | `prepareNativeTags`, `prepareNativeTags/cloud` | Read the same fixture with manifest runner `mlx` and advertised `completion` capability. | [Use the intended inventory projection](#discovery-projections) |
+| | `prepareTagsDiscovery`, `prepareTagsDiscovery/cloud` | Read the name and the remote host as `DiscoveryPresent "https://example.com"` on the same fixture. | [Use the intended inventory projection](#discovery-projections) |
 | `HEAD /api/tags` | `prepareTagsHead` | Check the catalog route with 200 and zero bytes on the configured server. | [Keep HEAD bodies empty](#status-and-body-rules) |
 | `GET /api/status` | `prepareStatus` | Read `disabled:true` with cloud setting source `env`. | [Select the status first](#status-and-body-rules) |
 | `POST /api/show` | `prepareShow` | Ask for `fixture` with `verbose:false`. The model description includes `FROM fixture`. | [Use the intended inventory projection](#discovery-projections) |
@@ -85,6 +109,11 @@ unless the row gives another status.
 
 ## Accounts and web
 
+Use `prepareSignout` for session sign-out. It sends `POST /api/signout`
+with no path argument. The deprecated `prepareDisconnect` route sends
+`DELETE /api/user/keys/:encodedKey` and requires an already encoded segment.
+Both expect JSON `null` at HTTP 200. [Session route details](prepared-operations.md#local-account-session-and-experimental-operations)
+
 | Route | Recipe name | Input, prepared request and result | If it fails |
 | --- | --- | --- | --- |
 | `GET /api/usage` | `prepareUsage` | Ask for `?range=7d&scope=self` with `SignedInServerAccount`. Read eight matching daily buckets, including the final partial day. | [Check the reply against its request](#request-bound-validation) |
@@ -104,9 +133,12 @@ unless the row gives another status.
 
 The first two entries use the Chat quickstart. Every other entry has a
 runner command and a worked snippet in
-[ModuleExamples.hs](../examples/ModuleExamples.hs). These snippets use the
-module directly, including capabilities also provided by
-`Ollama.Native.Contracts`.
+[ModuleExamples.hs](../examples/ModuleExamples.hs). For prepared work,
+import shared names such as `mkModel` and `validateObject` from
+`Ollama.Native.Contracts`. These are identical re-exports of the original
+definitions. Import a module directly when you need an additional
+capability, such as `Ollama.BlobDigest.blobPath` for building a blob path
+or `Ollama.GenerationFields.keepAliveField` for serializing a field.
 
 | Import | Worked example |
 | --- | --- |
@@ -118,7 +150,7 @@ module directly, including capabilities also provided by
 | `Ollama.Chat` | [Encode Chat and read a legacy chunk](#chat) |
 | `Ollama.Delete` | [Encode deletion and decode its empty response](#delete) |
 | `Ollama.Embed` | [Encode embedding input and decode its vector](#embed) |
-| `Ollama.Endpoint` | [Inspect a Chat endpoint descriptor](#endpoint) |
+| `Ollama.Endpoint` | [Inspect the Chat and Generate endpoint descriptors](#endpoint) |
 | `Ollama.Generate` | [Read text from a legacy Generate response](#generate) |
 | `Ollama.GenerationFields` | [Serialize a keep-alive field](#generationfields) |
 | `Ollama.Image` | [Collect frames from a compatible image fixture](#image) |
@@ -171,7 +203,12 @@ and read one vector, `[1,0]`.
 ### Endpoint
 
 Run `ollama-offline Endpoint`. Apply `endpointMethod` and `endpointPath`
-to `Ollama.Chat.chatEndpoint` to see `POST` and `/api/chat`.
+to `Ollama.Chat.chatEndpoint` and `Ollama.Generate.generateEndpoint` to see
+`POST /api/chat` and `POST /api/generate`. The original modules still
+export these legacy constants.
+
+- `Ollama.Chat` exports `chatMethod`, `chatPath`, `chatContentType` and `chatSuccessStatus`.
+- `Ollama.Generate` exports `generateMethod`, `generatePath`, `generateContentType` and `generateSuccessStatus`.
 
 ### Generate
 
@@ -266,14 +303,6 @@ answer with an unasked name or unsubmitted choice fails validation.
 A usage reply with a different range, scope, grouping or bucket window
 fails validation even when its JSON parses.
 
-### Discovery projections
-
-Pick the projection based on the fields the caller needs. Ordinary Tags
-reads model summaries. Native Tags includes manifest details and
-capabilities. Discovery reports selected malformed metadata as
-`DiscoveryMalformed` and absent or null metadata as `DiscoveryUnknown`.
-Check those cases before basing an application decision on the wire value.
-
 ### Destination and identity
 
 Read both `requestDestination` and `requestIdentity` from the prepared
@@ -283,8 +312,7 @@ change from `ConfiguredByExecutor` to `DirectCloudBearer` with the same
 JSON and reply. Configured-server Usage and experimental search use that
 server’s signed-in account. The cloud catalog is public. Inspect the configured
 server profile when a native control or configured-server route is
-unavailable. The deprecated disconnect route requires a nonempty,
-unpadded base64url segment.
+unavailable.
 
 ### Blob digest and upload
 

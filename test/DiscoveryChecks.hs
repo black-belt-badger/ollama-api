@@ -11,7 +11,8 @@ import Ollama.Reply (fixedMember)
 
 discoveryChecks :: [(String, IO ())]
 discoveryChecks =
-  [ ("retains ordered inventory entries and independent metadata", inventory)
+  [ ("compares the three Tags projections at both destinations", tagsProjections)
+  , ("retains ordered inventory entries and independent metadata", inventory)
   , ("accepts the full Word64 size range and drops invalid sizes", sizes)
   , ("keeps independent Show facts and checks capability and thinking types", showFacts)
   , ("preserves exact Show request identity and effective manifest selection", manifestSelection)
@@ -20,11 +21,38 @@ discoveryChecks =
   , ("retains the independent strict Tags and Show checks", strictCompatibility)
   ]
 
+tagsProjections :: IO ()
+tagsProjections = forM_ [ConfiguredServer, OllamaCloud] $ \destination -> do
+  let ordinary = prepareTags destination
+      native = prepareNativeTags destination
+      discovery = prepareTagsDiscovery destination
+      badCapabilities = "{\"models\":[{\"name\":\"fixture\",\"capabilities\":[7]}]}"
+      largeSize = "{\"models\":[{\"name\":\"fixture\",\"size\":9223372036854775808}]}"
+      emptyCatalog = "{\"models\":[]}"
+  equal "Native Tags request head and body" (singleRequest ordinary) (singleRequest native)
+  equal "Discovery Tags request head and body" (singleRequest ordinary) (singleRequest discovery)
+  ordinaryBody <- body ordinary
+  nativeBody <- body native
+  discoveryBody <- body discovery
+  equal "ordinary name with unknown capabilities" (Right [Just "fixture"]) $
+    map availableName . replyValue <$> interpretBody ordinaryBody badCapabilities
+  equal "discovery name with unknown capabilities" (Right [Just "fixture"]) $
+    map tagDiscoveryName . replyValue <$> interpretBody discoveryBody badCapabilities
+  malformed nativeBody badCapabilities
+  malformed ordinaryBody largeSize
+  malformed nativeBody largeSize
+  equal "discovery size beyond signed 64-bit range" (Right [Just 9223372036854775808]) $
+    map tagDiscoverySize . replyValue <$> interpretBody discoveryBody largeSize
+  equal "ordinary Tags rejects 201" (Left (UnexpectedStatus 201)) (() <$ singleResponse ordinary 201)
+  equal "native Tags rejects 201" (Left (UnexpectedStatus 201)) (() <$ singleResponse native 201)
+  accepted <- checked (singleResponse discovery 201)
+  equal "discovery Tags accepts a catalog at 201" (Right []) $
+    replyValue <$> interpretBody accepted emptyCatalog
+  required <- checked (singleResponse discovery 204)
+  equal "discovery Tags still requires a body at 204" (Left MissingBody) (interpretBody required "")
+
 inventory :: IO ()
 inventory = do
-  forM_ [ConfiguredServer, OllamaCloud] $ \destination ->
-    equal "Tags request identity" (singleRequest (prepareTags destination))
-      (singleRequest (prepareTagsDiscovery destination))
   decode <- body (prepareTagsDiscovery OllamaCloud)
   let wire = " { \"models\":[{\"name\":\" Fixture:Q4 \",\"model\":\"Source:Q4\",\"size\":\"large\","
         <> "\"digest\":\"sha256:fixture\",\"modified_at\":\"2026-01-02T03:04:05Z\","
@@ -207,13 +235,12 @@ strictCompatibility = do
   input <- showInput
   let tags = prepareTags ConfiguredServer
       shown = prepareShow input
-  equal "strict Tags status" (Left (UnexpectedStatus 201)) (() <$ singleResponse tags 201)
   equal "strict Show status" (Left (UnexpectedStatus 201)) (() <$ singleResponse shown 201)
   tagsBody <- body tags
   showBody <- body shown
   mapM_ (malformed tagsBody)
     [ "{\"models\":[{\"size\":null}]}", "{\"models\":[{\"size\":\"42\"}]}"
-    , "{\"models\":[{\"size\":9223372036854775808}]}", "{\"models\":[{\"details\":{\"family\":false}}]}"
+    , "{\"models\":[{\"details\":{\"family\":false}}]}"
     , "{\"models\":[{\"remote_host\":[]}]}"
     ]
   mapM_ (malformed showBody)

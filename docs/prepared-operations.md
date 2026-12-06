@@ -538,8 +538,9 @@ use GET with no body or request content type. Show and management send JSON.
 | Preparation | Method and path | Destination | Result |
 | --- | --- | --- | --- |
 | `prepareTags` | `GET /api/tags` | Configured server or public Ollama Cloud catalog | `Reply [AvailableModel]` |
-| `prepareShow` | `POST /api/show` | Configured server | `Reply ShowResult` |
+| `prepareNativeTags` | `GET /api/tags` | Configured server or public Ollama Cloud catalog | `Reply [NativeTag]` |
 | `prepareTagsDiscovery` | `GET /api/tags` | Configured server or public Ollama Cloud catalog | `Reply [TagDiscovery]` |
+| `prepareShow` | `POST /api/show` | Configured server | `Reply ShowResult` |
 | `prepareShowDiscovery` | `POST /api/show` | Configured server | `Reply ShowDiscoveryResult` |
 | `preparePS` | `GET /api/ps` | Configured server | `Reply [RunningModel]` |
 | `prepareVersion` | `GET /api/version` | Configured server | `Reply ServerVersion` |
@@ -561,10 +562,11 @@ explicit cloud reference, so those requests return `ShowModel`.
 ### Opt-in discovery projections
 
 Use `prepareTagsDiscovery` and `prepareShowDiscovery` for best-effort
-catalogues. They use the same request metadata and exact body bytes as
-`prepareTags` and `prepareShow`, including the full model reference and
-explicit `verbose:false` when selected. The strict operations accept HTTP
-200. The discovery operations select a required JSON body for statuses
+catalogues. At each destination, all three Tags projections send the same
+bodyless GET. Both Show projections send the same request metadata and body
+bytes, including the full model reference and explicit `verbose:false`
+when selected. The strict operations accept HTTP 200. The discovery
+operations select a required JSON body for statuses
 200 through 299. Zero bytes yield `MissingBody`, a provider error envelope
 yields `ProviderError`, and statuses outside that range yield
 `UnexpectedStatus`.
