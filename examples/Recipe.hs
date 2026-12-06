@@ -12,6 +12,7 @@ import qualified Data.ByteString.Lazy.Char8 as LBS8
 import Ollama.Native.Contracts
 import Ollama.Native.Framing (positiveByteCount)
 import Ollama.Native.Operations
+import QuickstartCheck (SingleFailure (..), interpretSingle)
 import StreamExample (collectStream, readStream)
 
 type Recipe = (String, Either String [String])
@@ -58,9 +59,11 @@ showHead request =
     query = if BS.null (requestQuery request) then "" else "?" <> requestQuery request
 
 runSingle :: PreparedSingle a -> Int -> ByteString -> Either String a
-runSingle prepared status raw = do
-  rule <- checked "HTTP status" (singleResponse prepared status)
-  checked "Response body" (interpretBody rule raw)
+runSingle prepared status raw =
+  case interpretSingle prepared status raw of
+    Left (StatusRejected problem) -> Left ("HTTP status: " ++ show problem)
+    Left (BodyRejected problem) -> Left ("Response body: " ++ show problem)
+    Right value -> Right value
 
 single :: (Eq b, Show b) => ExpectedRequest -> PreparedSingle a -> Int -> ByteString
   -> (a -> b) -> b -> Either String [String]

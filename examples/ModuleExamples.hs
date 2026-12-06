@@ -108,8 +108,10 @@ embed = do
     (Embed.encodeEmbed request, Embed.vectors (Reply.replyValue result))
 
 endpoint :: Either String [String]
-endpoint = verified ("POST", "/api/chat")
-  (Endpoint.endpointMethod Chat.chatEndpoint, Endpoint.endpointPath Chat.chatEndpoint)
+endpoint = verified [("POST", "/api/chat"), ("POST", "/api/generate")]
+  (map methodAndPath [Chat.chatEndpoint, Generate.generateEndpoint])
+  where
+    methodAndPath descriptor = (Endpoint.endpointMethod descriptor, Endpoint.endpointPath descriptor)
 
 generate :: Either String [String]
 generate = do

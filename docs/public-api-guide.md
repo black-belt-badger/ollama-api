@@ -1,9 +1,11 @@
 # Get Hello! offline
 
 Prepare a Chat request and decode a supplied reply using `ollama-api`.
-The example uses a made-up model name and synthetic response bytes. You
-need a Haskell build and the package dependencies. The example runs without
-an Ollama server, a model download or credentials.
+Start with `Ollama.Native.Contracts` for validated inputs and typed results
+and `Ollama.Native.Operations` for request preparation and reply
+interpretation. The example uses a made-up model name and synthetic
+response bytes. You need a Haskell build and the package dependencies.
+The example runs without an Ollama server, a model download or credentials.
 
 ## Run the Chat example
 
@@ -60,25 +62,27 @@ Result "Hello!"
                      Hello!
 ```
 
-In words, validate the model name, add a user message and call
-`prepareChat`. Use `singleRequest` to inspect the method, path and exact
-JSON bytes. On the reply side, use the same prepared value and the
-received status to select a body rule. Apply that rule to the received
-bytes and read the assistant message from the resulting `ChatFinal`.
+Validate the model name, add a user message and call `prepareChat`.
+Use `singleRequest` to inspect the method, path and exact JSON bytes.
+With the reply bytes already buffered, pass the prepared value, HTTP
+status and bytes to `interpretSingle`, then read the assistant message
+from the resulting `ChatFinal`.
 
-The input constructor and the reply interpretation are in the shipped
-[Chat quickstart source](../examples/QuickstartCheck.hs).
+The helper and its failure type live in the shipped
+[Chat quickstart source](../examples/QuickstartCheck.hs). The runner's
+[single-response recipes](../examples/Recipe.hs) use the same helper.
 
 ```haskell
 {-# LANGUAGE OverloadedStrings #-}
 
-module QuickstartCheck (helloInput, helloRequest, helloReply, helloFixture) where
+module QuickstartCheck (helloInput, helloRequest, helloReply, helloFixture,
+                        SingleFailure (..), interpretSingle) where
 
 import Data.ByteString (ByteString)
 import Data.Text (Text)
 import Ollama.Native.Contracts
-  (ChatFinal, ChatInput, Model, Destination (ConfiguredServer), chatContent, chatInput, defaultChatOptions,
-   finalMessage, mkModel, userMessage)
+  (ChatFinal, ChatInput, Destination (ConfiguredServer), Model, ProtocolError, UnexpectedStatus,
+   chatContent, chatInput, defaultChatOptions, finalMessage, mkModel, userMessage)
 import Ollama.Native.Operations
   (PreparedSingle, interpretBody, prepareChat, singleResponse)
 
@@ -90,17 +94,39 @@ helloRequest = do
   model <- mkModel "fixture"
   pure (prepareChat ConfiguredServer (helloInput model))
 
-helloReply :: PreparedSingle ChatFinal -> Int -> ByteString -> Either String Text
-helloReply prepared status bytes = do
-  rule <- either (Left . show) Right (singleResponse prepared status)
-  final <- either (Left . show) Right (interpretBody rule bytes)
-  pure (chatContent (finalMessage final))
+data SingleFailure
+  = StatusRejected UnexpectedStatus
+  | BodyRejected ProtocolError
+  deriving (Eq, Show)
+
+interpretSingle :: PreparedSingle a -> Int -> ByteString -> Either SingleFailure a
+interpretSingle prepared status bytes = do
+  rule <- either (Left . StatusRejected) Right (singleResponse prepared status)
+  either (Left . BodyRejected) Right (interpretBody rule bytes)
+
+helloReply :: PreparedSingle ChatFinal -> Int -> ByteString -> Either SingleFailure Text
+helloReply prepared status bytes =
+  chatContent . finalMessage <$> interpretSingle prepared status bytes
 
 helloFixture :: ByteString
 helloFixture = "{\"message\":{\"role\":\"assistant\",\"content\":\"Hello!\"},\"done\":true}"
 ```
 
+Chat 404 yields `StatusRejected (UnexpectedStatus 404)` before the body is
+examined. Some operations accept a status specifically to read an error
+envelope. A valid error envelope at 401 from `prepareMe` yields
+`BodyRejected (ProviderError "local Ollama returned an error")`.
+
+An HTTP executor can call `singleResponse prepared status` as soon as the
+response headers arrive. On success it can collect the bytes under its own
+limit and pass them to `interpretBody rule bytes`. See the [body
+rules](cookbook.md#status-and-body-rules) for required, optional and
+zero-byte replies.
+
 ## Display the same answer a piece at a time
+
+Add `Ollama.Native.Framing` for bounded record splitting when you read
+the streaming response in chunks.
 
 ```sh
 .stack-work/offline/ollama-offline stream
@@ -162,14 +188,13 @@ the [endpoint cookbook](cookbook.md). The cookbook also has a
 | `Ollama.Native.Framing` | Bounded incremental NDJSON record splitting | Stream completion policy and deciding whether to read more |
 | `Ollama.Chat`, `Ollama.Generate` and other legacy `Ollama.*` modules | Compatibility with the original exact-byte protocol encoders and decoders | Using their older lower-level interfaces correctly |
 
-For a new integration, **prefer the three `Ollama.Native.*` modules**. Older
-modules remain available for source compatibility and deliberately preserve
-their historical codec behavior. In particular, do not assume every legacy
-decoder enforces the same response rules as a prepared native operation.
+The prepared-operation rules are paired with the specific request and
+response profile. The lower-level modules preserve their historical codec
+behavior for callers using those interfaces.
 
 The public `Ollama.Native.Contracts` facade re-exports relevant types from
-legacy and internal modules. The existing detailed [prepared-operation
-guide](prepared-operations.md) records the route and error decisions. The
+legacy and internal modules. The [prepared-operations reference](prepared-operations.md)
+records the route and error decisions. The
 [coverage profile](native-coverage.md) identifies precisely which behaviors
 were verified against the pinned server source, and where hosting/model
 capabilities remain conditional.

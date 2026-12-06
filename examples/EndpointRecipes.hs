@@ -12,8 +12,8 @@ import Data.List.NonEmpty (NonEmpty ((:|)))
 import qualified Data.Text as Text
 import Ollama.Native.Contracts
 import Ollama.Native.Operations
-import QuickstartCheck (helloFixture, helloInput, helloReply, helloRequest)
-import Recipe (ExpectedRequest, Recipe, checked, expect, json, local, noBody, require, single, streamed, upload)
+import QuickstartCheck (helloFixture, helloInput, helloRequest)
+import Recipe (ExpectedRequest, Recipe, checked, json, local, noBody, require, single, streamed, upload)
 import StreamExample (chatChunks, chatStreamRequest)
 
 endpointRecipes :: [Recipe]
@@ -27,8 +27,6 @@ inference :: [Recipe]
 inference =
   [ ("prepareChat", do
         prepared <- require "model name" helloRequest
-        answer <- helloReply prepared 200 helloFixture
-        expect "Answer from the quickstart" "Hello!" answer
         single (chatRequest "false" "") prepared 200 helloFixture chatText "Hello!")
   , ("prepareChat/cloud", do
         input <- helloInput <$> fixtureModel
@@ -190,15 +188,18 @@ catalogFixture =
 
 inventory :: [Recipe]
 inventory =
-  [ ("prepareTags", single tags (prepareTags ConfiguredServer) 200 catalogFixture
-        (map availableName . replyValue) [Just "fixture"])
-  , ("prepareTags/cloud", single (noBody "GET" "/api/tags" OllamaCloud PublicCloudCatalog "")
-        (prepareTags OllamaCloud) 200 catalogFixture (map availableName . replyValue) [Just "fixture"])
-  , ("prepareNativeTags", single tags (prepareNativeTags ConfiguredServer) 200 catalogFixture
-        (map nativeTag . replyValue) [(Just "fixture", Just ["completion"], Just (Just "mlx"))])
-  , ("prepareTagsDiscovery", single tags (prepareTagsDiscovery ConfiguredServer) 200 catalogFixture
-        (map (\entry -> (tagDiscoveryName entry, tagDiscoveryRemoteHost entry)) . replyValue)
-        [(Just "fixture", DiscoveryPresent "https://example.com")])
+  [ ("prepareTags", summary ConfiguredServer)
+  , ("prepareTags/cloud", summary OllamaCloud)
+  , ("prepareNativeTags", native ConfiguredServer)
+  , ("prepareNativeTags/cloud", native OllamaCloud)
+  , ("prepareTagsDiscovery", discovery ConfiguredServer)
+  , ("prepareTagsDiscovery/cloud", discovery OllamaCloud)
+  , ("prepareTagsDiscovery/partial-metadata", single (tags ConfiguredServer)
+        (prepareTagsDiscovery ConfiguredServer) 200
+        "{\"models\":[{\"name\":\"fixture\",\"remote_model\":false}]}"
+        (map (\entry -> (tagDiscoveryName entry, tagDiscoveryRemoteModel entry, tagDiscoveryRemoteHost entry))
+          . replyValue)
+        [(Just "fixture", DiscoveryMalformed, DiscoveryUnknown)])
   , ("prepareShow", do
         input <- showInput <$> fixtureModel
         single showRequest (prepareShow input) 200 showFixture (description . replyValue) (Just "FROM fixture"))
@@ -214,7 +215,15 @@ inventory =
         [(Just "fixture", Just "mlx")])
   ]
   where
-    tags = localGet "/api/tags"
+    tags ConfiguredServer = localGet "/api/tags"
+    tags OllamaCloud = noBody "GET" "/api/tags" OllamaCloud PublicCloudCatalog ""
+    summary destination = single (tags destination) (prepareTags destination) 200 catalogFixture
+      (map availableName . replyValue) [Just "fixture"]
+    native destination = single (tags destination) (prepareNativeTags destination) 200 catalogFixture
+      (map nativeTag . replyValue) [(Just "fixture", Just ["completion"], Just (Just "mlx"))]
+    discovery destination = single (tags destination) (prepareTagsDiscovery destination) 200 catalogFixture
+      (map (\entry -> (tagDiscoveryName entry, tagDiscoveryRemoteHost entry)) . replyValue)
+      [(Just "fixture", DiscoveryPresent "https://example.com")]
     nativeTag entry = (availableName (nativeTagModel entry), nativeTagCapabilities entry,
       showDetailsRunner <$> nativeTagDetails entry)
     showInput model = defaultShowInput model False
