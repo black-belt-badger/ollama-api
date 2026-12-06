@@ -215,7 +215,7 @@ Do not forward bearer tokens to an arbitrary configured-server origin, to a
 redirected origin, or to a public catalog endpoint just because one exists.
 The pure library neither supplies nor audits credentials. TLS trust, proxy
 rules, redirects, authorization gates and paid-request confirmation belong
-to the calling application or future effectful client.
+to the caller or to the managed transport in `ollama-client`.
 
 ## Model lifecycle and uploads
 
@@ -254,15 +254,15 @@ in `ollama-api`.
   dependency plans, **not a promise that every lower-bound combination was
   tested**, nor a claim of Windows/macOS CI coverage.
 
-## Where the future `ollama-client` fits
+## Execute a prepared operation with ollama-client
 
-The proposed effectful library will execute `PreparedSingle`,
-`PreparedStream` and eventually `PreparedUpload` with a managed HTTP/TLS
-client, typed transport errors and ordered callback streaming. It should
-reuse the exact request/response semantics above, not create another wire
-codec. It may add opt-in structured-output helpers, but it should not
-silently choose a model, retry an uncertain paid request, maintain an agent
-loop, approve charges or own the application UI.
+Use `Ollama.Native.Client` from the separate
+[ollama-client](https://github.com/black-belt-badger/ollama-client) package.
+Configure and scope a client with `withClient`, then pass the prepared
+operation to `runSingle`, `runStream`, `runStreamWithTerminal` or
+`runUpload`. The client supplies HTTP/TLS, credential routing, typed
+failures, ordered callbacks and verified upload sources. The application
+chooses the model, decides whether to send the request and handles the result.
 
-These are design goals, **not exported functions** in this package.
-See the `ollama-client` design review before depending on an API shape.
+The [client quickstart](https://github.com/black-belt-badger/ollama-client#ask-a-local-model)
+uses the same prepared Chat operation shown here.

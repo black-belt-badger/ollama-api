@@ -81,9 +81,9 @@ imports of hidden modules fail.
 
 - Reuse smart constructors and typed prepared operations; preserve
   established public API and error precedence unless change is reviewed.
-- Keep HTTP, filesystem effects, credentials, model-policy decisions, tool
-  execution and UI logic out of this package. The planned effectful
-  `ollama-client` belongs in a separate repository.
+- Keep the library transport-independent. Managed HTTP execution belongs
+  in [ollama-client](https://github.com/black-belt-badger/ollama-client).
+  Model selection, tool execution and UI logic belong in applications.
 - Keep byte-exact legacy compatibility checks. If a necessary change touches
   a frozen file, document the reason and compare the old/new behavior and
   consumer impact explicitly rather than silently updating its checksum.
@@ -97,5 +97,3 @@ imports of hidden modules fail.
 Current package compatibility and API reference:
 [README](README.md) · [Public API guide](docs/public-api-guide.md) ·
 [Cookbook](docs/cookbook.md) · [Prepared operations](docs/prepared-operations.md).
-
-This policy does not grant contributors access to private 9rove applications.

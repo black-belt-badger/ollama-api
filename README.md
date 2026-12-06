@@ -7,7 +7,9 @@ response view paired with that request. Applications supply HTTP transport,
 credentials, streaming reads, file access and resource management.
 
 Development version 0.1.2.0 by Marek Dudek, licensed under the [MIT licence](LICENSE).
-This version has not yet been published to Hackage.
+Use [ollama-client](https://github.com/black-belt-badger/ollama-client) for
+managed HTTP execution. Both packages are preparing for a
+[coordinated first Hackage release](https://github.com/black-belt-badger/ollama-api/issues/25).
 
 - `Ollama.Native.Contracts` provides typed inputs, smart constructors, result
   types and protocol errors.
