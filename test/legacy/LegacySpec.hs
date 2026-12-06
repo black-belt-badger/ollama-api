@@ -1,6 +1,6 @@
 {-# LANGUAGE OverloadedStrings #-}
 
-module Main (main) where
+module LegacySpec (spec) where
 
 import Control.Monad (forM_)
 import Data.Aeson (Value, eitherDecode, encode, object, (.=))
@@ -35,8 +35,8 @@ import Test.Hspec.QuickCheck (modifyArgs)
 import qualified Test.QuickCheck as QC
 import Test.QuickCheck.Random (mkQCGen)
 
-main :: IO ()
-main = hspec $ describe "pure Ollama wire contracts" $ do
+spec :: Spec
+spec = describe "pure Ollama wire contracts" $ do
   it "pins exact HTTP method, path and media type" $ do
     deleteMethod `shouldBe` "DELETE"
     deletePath `shouldBe` "/api/delete"

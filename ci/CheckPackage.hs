@@ -72,7 +72,10 @@ moduleFile modName = "src/" ++ map (\c -> if c == '.' then '/' else c) modName +
 libraryFiles, testFiles, exampleFiles, docs, packageFiles, legacyFiles, libraryDeps :: Set.Set FilePath
 libraryFiles = Set.map moduleFile (Set.union publicModules hiddenModules)
 testFiles = Set.fromList
-  [ "test/Spec.hs", "test/NativeSpec.hs", "test/DiscoveryChecks.hs", "test/ExampleSpec.hs" ]
+  [ "test/legacy/Spec.hs", legacySpec
+  , "test/native/Spec.hs", "test/native/NativeSpec.hs"
+  , "test/native/DiscoveryChecks.hs", "test/native/ExampleSpec.hs"
+  ]
 exampleFiles = Set.fromList
   [ "examples/Offline.hs", "examples/EndpointRecipes.hs", "examples/ModuleExamples.hs"
   , "examples/QuickstartCheck.hs", "examples/Recipe.hs", "examples/StreamExample.hs"
@@ -86,11 +89,14 @@ packageFiles = Set.unions
   [ libraryFiles, testFiles, exampleFiles, docs
   , Set.fromList ["LICENSE", "package.yaml", cabalFile]
   ]
-legacyFiles = Set.insert "test/Spec.hs" (Set.map moduleFile (Set.union legacyPublic legacyHidden))
+legacyFiles = Set.insert legacySpec (Set.map moduleFile (Set.union legacyPublic legacyHidden))
 libraryDeps = Set.fromList
   [ "aeson", "base", "base64-bytestring", "bytestring"
   , "network-uri", "scientific", "text", "time"
   ]
+
+legacySpec :: FilePath
+legacySpec = "test/legacy/LegacySpec.hs"
 
 require :: Bool -> String -> IO ()
 require condition message = unless condition (die message)

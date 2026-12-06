@@ -35,6 +35,17 @@ native Hspec suite runs the same recipes and exercises chunk repartitioning
 with QuickCheck. Please do not weaken a gate merely to make a pull request
 green.
 
+Run either suite independently with `stack test ollama-api:test:ollama-api-test`
+or `stack test ollama-api:test:ollama-api-native-test`. Hspec discovers
+`*Spec.hs` modules exporting `spec` under `test/legacy` or `test/native`,
+respectively. Each suite has its own discovery entry point. Append
+`--test-arguments='--seed=9124'` to replay the review run. The legacy completion
+property explicitly uses QuickCheck seed 10201 and initial size 0, with
+200 successful cases, maximum size 40 and maximum 200 shrinks.
+List new native test modules in `package.yaml` so Cabal ships them in the source
+archive. The explicit list leaves out the standalone `examples/Offline.hs`
+program.
+
 The six-compiler CI matrix covers GHC 9.2.8 through 9.12.4. Individual
 dependencies are locked in CI profiles. Treat the GHC versions and dependency
 bounds as distinct claims; check any newly supported combination.

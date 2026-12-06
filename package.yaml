@@ -77,18 +77,21 @@ library:
     - time >= 1.12 && < 2
 tests:
   ollama-api-native-test:
-    main: NativeSpec.hs
+    main: Spec.hs
     source-dirs:
-      - test
+      - test/native
       - examples
     other-modules:
       - DiscoveryChecks
       - EndpointRecipes
       - ExampleSpec
       - ModuleExamples
+      - NativeSpec
       - QuickstartCheck
       - Recipe
       - StreamExample
+    build-tools:
+      - hspec-discover:hspec-discover
     dependencies:
       - ollama-api
       - aeson >= 2.2.5.1 && < 3
@@ -98,8 +101,9 @@ tests:
       - text >= 2.1 && < 3
   ollama-api-test:
     main: Spec.hs
-    source-dirs: test
-    other-modules: []
+    source-dirs: test/legacy
+    build-tools:
+      - hspec-discover:hspec-discover
     dependencies:
       - ollama-api
       - aeson >= 2.2.5.1 && < 3
