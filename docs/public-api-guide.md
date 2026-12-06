@@ -1,14 +1,157 @@
-# Using the pure Ollama API library
+# Get Hello! offline
 
-`ollama-api` prepares and validates native Ollama protocol operations. It does
-**not** open network connections, choose credentials, retry requests, manage
-models, or render application UI. Its prepared operations expose exact HTTP
-request facts and a matching response interpreter. This separation is
-intentional: applications control their own policy and effects.
+Prepare a Chat request and decode a supplied reply using `ollama-api`.
+The example uses a made-up model name and synthetic response bytes. You
+need a Haskell build and the package dependencies. The example runs without
+an Ollama server, a model download or credentials.
 
-This guide describes the checked-in development package, **not an already
-published Hackage release**. The first Hackage publication is deferred until
-the independently developed `ollama-client` is ready.
+## Run the Chat example
+
+From a Git checkout with Stack 3.11.1 and GHC 9.10.3 on your path, build the
+library using the checked-in dependency lock, then compile the shipped
+example against the registered package.
+
+```sh
+stack --system-ghc --lock-file error-on-write build ollama-api:lib
+mkdir -p .stack-work/offline
+stack --system-ghc --lock-file error-on-write exec ghc -- \
+  --make -i -iexamples -hide-all-packages -Wall -Wcompat -Werror \
+  -package base -package aeson -package bytestring -package text -package ollama-api-0.1.2.0 \
+  -outputdir .stack-work/offline -o .stack-work/offline/ollama-offline examples/Offline.hs
+.stack-work/offline/ollama-offline prepareChat
+```
+
+From an extracted source archive, use GHC 9.10.3 and cabal-install
+3.16.1.0 instead. Cabal may need access to the manifest dependencies on
+the first build.
+
+```sh
+cabal build lib:ollama-api
+mkdir -p dist-newstyle/offline
+cabal exec -- ghc --make -i -iexamples -hide-all-packages -Wall -Wcompat -Werror \
+  -package base -package aeson -package bytestring -package text -package ollama-api-0.1.2.0 \
+  -outputdir dist-newstyle/offline -o dist-newstyle/offline/ollama-offline examples/Offline.hs
+dist-newstyle/offline/ollama-offline prepareChat
+```
+
+The example prints this request and result. The request has an empty query.
+
+```text
+prepareChat
+Request POST /api/chat
+Destination ConfiguredServer, identity ConfiguredByExecutor
+Content-Type application/json
+Body {"model":"fixture","messages":[{"role":"user","content":"Say hello"}],"stream":false}
+Fixture 200 {"message":{"role":"assistant","content":"Hello!"},"done":true}
+Result "Hello!"
+```
+
+## From input to answer
+
+```text
+ model + user message
+          |
+     prepareChat
+       /      \
+ HTTP request   prepared operation + status 200
+                       |
+                    body rule + fixture bytes
+                       |
+                     Hello!
+```
+
+In words, validate the model name, add a user message and call
+`prepareChat`. Use `singleRequest` to inspect the method, path and exact
+JSON bytes. On the reply side, use the same prepared value and the
+received status to select a body rule. Apply that rule to the received
+bytes and read the assistant message from the resulting `ChatFinal`.
+
+The input constructor and the reply interpretation are in the shipped
+[Chat quickstart source](../examples/QuickstartCheck.hs).
+
+```haskell
+{-# LANGUAGE OverloadedStrings #-}
+
+module QuickstartCheck (helloInput, helloRequest, helloReply, helloFixture) where
+
+import Data.ByteString (ByteString)
+import Data.Text (Text)
+import Ollama.Native.Contracts
+  (ChatFinal, ChatInput, Model, Destination (ConfiguredServer), chatContent, chatInput, defaultChatOptions,
+   finalMessage, mkModel, userMessage)
+import Ollama.Native.Operations
+  (PreparedSingle, interpretBody, prepareChat, singleResponse)
+
+helloInput :: Model -> ChatInput
+helloInput model = chatInput model [userMessage "Say hello"] defaultChatOptions
+
+helloRequest :: Maybe (PreparedSingle ChatFinal)
+helloRequest = do
+  model <- mkModel "fixture"
+  pure (prepareChat ConfiguredServer (helloInput model))
+
+helloReply :: PreparedSingle ChatFinal -> Int -> ByteString -> Either String Text
+helloReply prepared status bytes = do
+  rule <- either (Left . show) Right (singleResponse prepared status)
+  final <- either (Left . show) Right (interpretBody rule bytes)
+  pure (chatContent (finalMessage final))
+
+helloFixture :: ByteString
+helloFixture = "{\"message\":{\"role\":\"assistant\",\"content\":\"Hello!\"},\"done\":true}"
+```
+
+## Display the same answer a piece at a time
+
+```sh
+.stack-work/offline/ollama-offline stream
+.stack-work/offline/ollama-offline prepareChatStream
+```
+
+The first command prints the prepared request, then displays `Hel` and
+`lo!` as separate writes on one line. The second prints the supplied
+records and checks both deltas and the terminal metric. For a Cabal
+build, use `dist-newstyle/offline/ollama-offline` in the same commands.
+
+```text
+Request POST /api/chat
+Destination ConfiguredServer, identity ConfiguredByExecutor
+Content-Type application/json
+Body {"model":"fixture","messages":[{"role":"user","content":"Say hello"}],"stream":true}
+Hello!
+```
+
+The supplied HTTP 200 has two NDJSON records with a blank CRLF line between
+them. The first read ends inside the first record.
+
+```json
+{"message":{"role":"assistant","content":"Hel"},"done":false}
+
+{"message":{"role":"assistant","content":"lo!"},"done":true,"eval_count":2}
+```
+
+1. Call `prepareChatStream` with the same input. Inspect its request with
+   `streamRequest`, then use `streamResponse prepared 200` to select the
+   record decoder.
+2. Start a framer with a positive byte limit. In the example the limit is
+   128 bytes per record excluding LF. On `NeedInput pending`, keep that
+   framer and supply the next read. On `Frame record rest`, skip blank
+   records and feed each other record to the selected decoder.
+3. Display each `Progress` delta as it arrives. Process the saved remainder
+   with a fresh framer before reading another chunk. On `Terminal final`,
+   display `finalMessage final` once and stop before reading the rest. The
+   terminal record reports an evaluation count of 2 in this fixture.
+
+The shipped [streaming source](../examples/StreamExample.hs) yields the
+next event on demand, and the [display loop](../examples/Offline.hs) flushes
+each progress delta before asking for the next event. In a transport adapter,
+the same order lets the consumer stop or slow subsequent reads.
+
+## What to try next
+
+Run `ollama-offline all` for the whole example set, or pick a recipe from
+the [endpoint cookbook](cookbook.md). The cookbook also has a
+[worked index of all public modules](cookbook.md#public-module-index) and
+[troubleshooting cases](cookbook.md#troubleshooting).
 
 ## Choose a surface
 
@@ -31,122 +174,7 @@ guide](prepared-operations.md) records the route and error decisions. The
 were verified against the pinned server source, and where hosting/model
 capabilities remain conditional.
 
-## Prepare a request without executing it
-
-The following example is illustrative **pure code**. It constructs a valid
-Chat input and reads an origin-relative request. It does not issue HTTP or
-send an API key.
-
-```haskell
-{-# LANGUAGE OverloadedStrings #-}
-
-module QuickstartCheck (prepareHello) where
-
-import Data.ByteString (ByteString)
-import Ollama.Native.Contracts
-  ( Destination (ConfiguredServer), RequestIdentity, chatInput
-  , defaultChatOptions, mkModel, userMessage
-  )
-import Ollama.Native.Operations
-  ( BodyBytes, prepareChat, requestContentType, requestDestination
-  , requestIdentity, requestMethod, requestPath, requestQuery, singleRequest
-  )
-
-prepareHello
-  :: Maybe (ByteString, ByteString, ByteString, Maybe ByteString,
-            Destination, RequestIdentity, BodyBytes)
-prepareHello = do
-  model <- mkModel "fixture"
-  let input = chatInput model [userMessage "Hello"] defaultChatOptions
-      (headFields, body) = singleRequest (prepareChat ConfiguredServer input)
-  pure ( requestMethod headFields, requestPath headFields
-       , requestQuery headFields, requestContentType headFields
-       , requestDestination headFields, requestIdentity headFields, body)
-```
-
-`mkModel` returns `Nothing` for invalid model names, hence `prepareHello` is
-a `Maybe` result. This is not a network-aware readiness check. The result
-contains method, path, encoded query (without `?`), content type,
-destination and identity metadata, and either an absent body or exact
-prepared JSON bytes.
-
-An executor must send those bytes **unchanged**. It must not infer a base URL
-from the path, silently switch from local to cloud, or attach a credential
-merely because one is configured somewhere in the application.
-
-## Interpret the matching single response
-
-For a prepared single operation, first select a rule with the **actual**
-received HTTP status:
-
-```haskell
-case singleResponse prepared actualStatus of
-  Left unexpected -> -- this operation rejects the status
-    ...
-  Right bodyRule ->
-    case interpretBody bodyRule receivedBody of
-      Left protocolFailure -> ...
-      Right value -> ...
-```
-
-These are separate failure stages. `UnexpectedStatus` says a status is
-unsupported by that particular operation; `ProtocolError` says a selected
-body rule rejected the bytes or the provider's in-band response. Neither
-represents a network failure. The eventual effectful client must expose
-transport, timeouts, cancellation and authorization failures separately.
-
-The three possible selected body rules are:
-
-- `RequiredBody`: truly empty input is `MissingBody`.
-- `OptionalBody`: truly empty input selects a known empty value.
-- `RequireEmpty`: any bytes, **including JSON whitespace**, are `UnexpectedBody`.
-
-An accepted HTTP status is not enough to prove a valid provider response:
-run `interpretBody` and retain its typed result or failure. Do not silently
-treat an incomplete single response as a completed one.
-
-## Consume a stream incrementally
-
-A stream consists of a prepared request, a status-dependent decoder, and an
-independent bounded NDJSON framer. `frameNext` returns either `NeedInput`
-or a single `Frame recordBytes remainingBytes`, preserving untouched bytes.
-A frame excludes LF; an immediately preceding CR remains in the frame.
-
-```haskell
-import Ollama.Native.Framing
-  ( FrameStep (..), frameNext, positiveByteCount, startFraming )
-import Ollama.Native.Operations
-  ( Record (..), prepareChatStream, streamRequest, streamResponse )
-
--- The application picks a positive maximum number of bytes per record.
--- Feed received chunks into the framer; do not assume reads align with lines.
-```
-
-Only **after** accepting the response status with `streamResponse` should
-you decode each nonblank record. A decoded `Progress` is not completion.
-A decoded `Terminal` may include the final text delta: deliver it **exactly
-once**, then stop immediately without interpreting or requesting subsequent
-records. Trailing bytes after a valid terminal record do not revoke success.
-Skip permitted blank NDJSON records before decoding.
-
-At EOF, `finishFraming` yields at most one buffered unterminated record.
-It does **not** prove provider completion. An EOF following progress without
-a terminal record is an **application-level premature EOF**, not success.
-The library intentionally does not invent an `IO`-level cancellation or
-premature-EOF exception type.
-
-Use callbacks or another incremental consumer to avoid storing entire
-streams. Whatever adapter is chosen must specify callback exceptions,
-backpressure, early stop, byte/record/body limits and resource cleanup.
-The future `ollama-client` is intended to provide that adapter, not duplicate
-the pure protocol interpreter.
-
-The shipped [offline executable example](../examples/Offline.hs) covers
-status selection, exact Chat request bytes, stream splitting, the final
-delta, premature EOF, and a synthetic single response. Run it without a
-server or credentials.
-
-## Distinguish destinations from identity
+## Read request metadata
 
 `requestDestination` yields `ConfiguredServer` or `OllamaCloud`.
 `requestIdentity` returns one of four **requirements**, not a credential:

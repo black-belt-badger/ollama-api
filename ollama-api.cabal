@@ -34,6 +34,8 @@ extra-doc-files:
     CHANGELOG.md
     CONTRIBUTING.md
     SECURITY.md
+    docs/cookbook.md
+    docs/public-surface-recommendations.md
     docs/native-coverage.md
     docs/prepared-operations.md
     docs/public-api-guide.md
@@ -89,11 +91,19 @@ test-suite ollama-api-native-test
   main-is: NativeSpec.hs
   other-modules:
       DiscoveryChecks
+      EndpointRecipes
+      ExampleSpec
+      ModuleExamples
+      QuickstartCheck
+      Recipe
+      StreamExample
   hs-source-dirs:
       test
+      examples
   ghc-options: -Wall -Wcompat
   build-depends:
-      aeson >=2.2.5.1 && <3
+      QuickCheck ==2.15.0.1
+    , aeson >=2.2.5.1 && <3
     , base >=4.16.4.0 && <5
     , bytestring >=0.12 && <1
     , hspec ==2.*

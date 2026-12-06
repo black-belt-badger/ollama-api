@@ -104,7 +104,8 @@ cp -R -- LICENSE package.yaml README.md CHANGELOG.md CONTRIBUTING.md SECURITY.md
 printf '%s\npackages:\n  - .\n' "$project_settings" > "$work/staging/stack.yaml"
 cp -- "$project.lock" "$work/staging/stack.yaml.lock"
 mkdir "$work/staging/docs"
-cp -- docs/native-coverage.md docs/prepared-operations.md docs/public-api-guide.md "$work/staging/docs/"
+cp -- docs/native-coverage.md docs/prepared-operations.md docs/public-api-guide.md \
+  docs/cookbook.md docs/public-surface-recommendations.md "$work/staging/docs/"
 (cd "$work/staging" && "${stack_cmd[@]}" sdist --tar-dir "$work")
 cmp -- ollama-api.cabal "$work/staging/ollama-api.cabal"
 
@@ -214,20 +215,24 @@ printf '%s\npackages:\n  - %s\n  - consumer\n' "$project_settings" "$package" > 
 # Compile the shipped source as a downstream module, with only the installed
 # package database and no lookup of library source files.
 mkdir example-build
-"${stack_cmd[@]}" exec ghc -- -i -hide-all-packages -Wall -Wcompat -Werror \
-  -package base -package bytestring -package text -package "$package" \
+"${stack_cmd[@]}" exec ghc -- --make -i -i"$package/examples" -hide-all-packages \
+  -Wall -Wcompat -Werror -package base -package aeson -package bytestring -package text -package "$package" \
   -outputdir example-build -o example-build/ollama-offline "$package/examples/Offline.hs"
-example-build/ollama-offline
+example-build/ollama-offline all
+example-build/ollama-offline stream > "$work/display-stream.log"
+[[ $(tail -n 1 "$work/display-stream.log") == 'Hello!' ]]
+printf 'Verified all shipped recipes and incremental Chat display against the installed package\n'
 
 # Require GHC to resolve the documented module name from a downstream import.
 compile_quickstart() {
   "${stack_cmd[@]}" exec ghc -- --make -fno-code -i -i"$1" -hide-all-packages \
-    -Wall -Wcompat -Werror -package base -package bytestring -package "$package" \
+    -Wall -Wcompat -Werror -package base -package bytestring -package text -package "$package" \
     "$root/ci/consumer/ImportQuickstart.hs"
 }
 mkdir "$work/quickstart" "$work/wrong-quickstart"
 guide="$package/docs/public-api-guide.md"
 "${check_package[@]}" quickstart "$guide" "$work/quickstart/QuickstartCheck.hs"
+cmp -- "$package/examples/QuickstartCheck.hs" "$work/quickstart/QuickstartCheck.hs"
 compile_quickstart "$work/quickstart"
 sed 's/^module QuickstartCheck /-- module QuickstartCheck\nmodule WrongQuickstart /' "$guide" \
   > "$work/wrong-quickstart.md"

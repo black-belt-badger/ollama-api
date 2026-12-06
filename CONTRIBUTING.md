@@ -29,8 +29,11 @@ Cabal, Haddock, tar and the installed-consumer workflow without Python.
 The strict verifier checks frozen legacy source bytes, exact JSON and error
 semantics, request/response framing, negative import policies, both test
 suites, the complete extracted source archive, Haddock cross-links and an
-independent consumer that imports the public quickstart. Please do not weaken
-a gate merely to make a pull request green.
+independent consumer that imports the public quickstart. It also compiles
+and runs every shipped cookbook recipe against the installed package. The
+native Hspec suite runs the same recipes and exercises chunk repartitioning
+with QuickCheck. Please do not weaken a gate merely to make a pull request
+green.
 
 The six-compiler CI matrix covers GHC 9.2.8 through 9.12.4. Individual
 dependencies are locked in CI profiles. Treat the GHC versions and dependency
@@ -55,6 +58,6 @@ bounds as distinct claims; check any newly supported combination.
 
 Current package compatibility and API reference:
 [README](README.md) · [Public API guide](docs/public-api-guide.md) ·
-[Prepared operations](docs/prepared-operations.md).
+[Cookbook](docs/cookbook.md) · [Prepared operations](docs/prepared-operations.md).
 
 This policy does not grant contributors access to private 9rove applications.
