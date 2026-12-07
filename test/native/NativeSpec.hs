@@ -1,6 +1,6 @@
 {-# LANGUAGE OverloadedStrings #-}
 
-module Main (main) where
+module NativeSpec (spec) where
 
 import Control.Exception (bracket_)
 import Control.Monad (forM_)
@@ -16,7 +16,6 @@ import Data.Int (Int64)
 import Data.Text (Text)
 import qualified Data.Text.Encoding as Text (decodeUtf8, encodeUtf8)
 import DiscoveryChecks (discoveryChecks)
-import ExampleSpec (exampleSpec)
 import GHC.Conc (disableAllocationLimit, enableAllocationLimit, setAllocationCounter)
 import qualified Ollama.Chat as LegacyChat
 import Ollama.Native.Contracts
@@ -26,9 +25,8 @@ import Ollama.Reply (fixedMember)
 import qualified Ollama.SystemOne as SystemOne
 import Test.Hspec
 
-main :: IO ()
-main = hspec $ do
-  exampleSpec
+spec :: Spec
+spec = do
   describe "pinned native field conformance" $ do
     it "keeps previous inference bytes and binds runner, truncate, shift and template to both modes" $ do
       model <- fixtureModel

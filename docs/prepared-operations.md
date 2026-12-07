@@ -180,7 +180,7 @@ Server behavior below comes from tracing the pinned source. The fixtures
 exercise the public prepared operations offline at HTTP 200.
 [Ollama pin](https://github.com/ollama/ollama/commit/8ae8acb81afba9c3c67adf08190964eb7d1207ef) ·
 [Python SDK pin](https://github.com/ollama/ollama-python/commit/29b7d09d10df5e46810af4d7f1742ccd6ae0a290) ·
-[Fixtures](../test/NativeSpec.hs)
+[Fixtures](../test/native/NativeSpec.hs)
 
 The compatibility baseline is `5965f650a216f79d350f7cdf71206684891fb6d4`.
 The legacy Generate encoder has its own order. Its response codec requires a
@@ -801,72 +801,23 @@ upstream statuses. The application owns the raw response bytes and any
 diagnostic handling for those responses.
 [Pinned web proxy](https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/cloud_proxy.go#L180-L259),
 [upstream rate-limit fixture](https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes_web_experimental_test.go#L128-L173),
-[offline library fixtures](../test/NativeSpec.hs).
+[offline library fixtures](../test/native/NativeSpec.hs).
 
-## Future design: effectful execution
+## Effectful execution with ollama-client
 
-`Client`, `runSingle`, `runStream`, the raw relay functions and upload
-execution are future design. None are exports of this package. An effectful
-client package could depend on these pure contracts and own transport,
-credentials and resource lifetimes. The signatures below sketch that design.
+The separate [ollama-client](https://github.com/black-belt-badger/ollama-client)
+package executes these contracts through `Ollama.Native.Client`. Its
+`withClient` scope manages HTTP/TLS and resource lifetimes. Use `runSingle`
+for a typed reply, `runStream` or `runStreamWithTerminal` for ordered
+callbacks, and `runUpload` for digest-verified bytes or a file snapshot.
+With `runStream`, read any final delta from `Completed final`.
+The `runStreamWithTerminal` handler receives the terminal value once. A progress
+callback can return `Stop` to end the stream.
 
-```haskell
-data Client
-data StreamControl = Continue | Stop
-data StreamEnd final = ProviderCompleted final | CallerStopped
-data ExecutionError
-  = StatusError UnexpectedStatus
-  | ProtocolFailure ProtocolError
-  | FramingFailure FrameError
-  | PrematureEOF
-  | TransportFailure TransportError
-  | UploadFailure UploadError
-
-runSingle :: Client -> PreparedSingle a -> IO (Either ExecutionError a)
-runStream :: Client -> PreparedStream part final -> (part -> IO StreamControl)
-          -> IO (Either ExecutionError (StreamEnd final))
-
-data UploadSource
-verifiedFileSource :: FilePath -> UploadSource
-runUpload :: Client -> PreparedUpload a -> UploadSource -> IO (Either ExecutionError a)
-
-data RawHead
-rawStatus :: RawHead -> Int
-rawHeaders :: RawHead -> [(ByteString, ByteString)]
-data RawBody
-readRaw :: RawBody -> IO (Either TransportError (Maybe ByteString))
-
-withRawSingle :: Client -> PreparedSingle a -> (RawHead -> RawBody -> IO b)
-              -> IO (Either TransportError b)
-withRawStream :: Client -> PreparedStream part final -> (RawHead -> RawBody -> IO b)
-              -> IO (Either TransportError b)
-```
-
-The proposed executor would wrap the pure `ProtocolError` for malformed
-responses, in-band provider errors, body-rule violations, incomplete single
-responses and embedding shape errors. `TransportError` would distinguish opening and reading
-failures, including timeouts. Callback exceptions and asynchronous
-cancellation unwind the executor's bracket. Explicit `Stop` after a progress
-event returns `CallerStopped` and closes the body. A terminal part is returned
-once as a result, without a progress callback. A typed caller must handle
-that final part. The executor opens and closes each response and its upload
-source within the operation. A verified file source opens a regular file,
-takes a bounded-memory snapshot while hashing, rejects digest mismatch,
-streams the same snapshot with the verified length, and releases the source
-and snapshot on every exit. Errors from reading or verifying the file have
-their own upload failure. A source is consumed inside `runUpload`, so
-the caller never borrows a handle to pass to a later request.
-
-The raw functions hand the callback the actual status, headers and an
-incremental reader, even on an unaccepted status. The response mode and
-prepared bytes still come from the operation. The callback owns status
-mapping and any validation it chooses. Raw reads preserve bytes and signal
-clean EOF with `Right Nothing`. The reader is single-consumer and valid
-only during the callback. Its implementation guards against use after
-the callback with a closed-scope error before touching the HTTP reader.
-The executor closes on return, downstream abort, or exception. A bracket
-must surround actual streaming writes. Returning a deferred response body
-for later execution would violate this lifetime.
+For configuration and typed failure handling, see the
+[client guide](https://github.com/black-belt-badger/ollama-client#choose-a-destination-and-executor).
+Applications supplying their own transport can still inspect the prepared
+request and select its response rule from the actual status.
 
 ## Names and release boundaries
 
@@ -877,8 +828,7 @@ primitives re-export their original definitions. The Native modules provide
 structured errors and the broader inference and embedding contracts.
 Model capability decisions and tool execution remain application code.
 Replacement or removal of legacy exports would require a PVP breaking
-release. Consumer migrations and the separately versioned executor remain
-future work.
+release. The executor is versioned separately in `ollama-client`.
 
 Version 0.1.2.0 leaves the legacy and 0.1.1.0 interfaces intact. The new
 functions reuse the existing prepared representations and public executor

@@ -7,7 +7,9 @@ response view paired with that request. Applications supply HTTP transport,
 credentials, streaming reads, file access and resource management.
 
 Development version 0.1.2.0 by Marek Dudek, licensed under the [MIT licence](LICENSE).
-This version has not yet been published to Hackage.
+Use [ollama-client](https://github.com/black-belt-badger/ollama-client) for
+managed HTTP execution. Both packages are preparing for a
+[coordinated first Hackage release](https://github.com/black-belt-badger/ollama-api/issues/25).
 
 - `Ollama.Native.Contracts` provides typed inputs, smart constructors, result
   types and protocol errors.
@@ -101,14 +103,22 @@ TMPDIR=/var/tmp OLLAMA_VERIFY_POLICY_GHC_BIN=/path/to/ghc-9.10.3/bin \
   runghc ci/Verify.hs 9.4.8
 ```
 
-Set `OLLAMA_VERIFY_SDIST` to the absolute path of a single source archive to
-replay that exact archive across compilers. Each run also builds a fresh
-Stack archive. For each archive the verifier checks member headers before
-extraction and compares the complete private staging tree and file contents
-against the checkout before building the external consumer. The verifier
-removes its scratch directory on exit. Use a disk-backed `TMPDIR` with room for a
-second package build and a separate `STACK_ROOT` per compiler for concurrent runs.
-The `ci/` scripts are available from the Git checkout.
+CI on Ubuntu 24.04 runs all six Linux plans on the exact PR head and
+on GitHub's proposed merge commit. Push jobs check the triggering
+commit. To reproduce a job, check out its SHA, use the matching plan
+and tools, and set `EXPECTED_SHA="$(git rev-parse HEAD)"` for the verifier.
+
+The verifier builds fresh Stack and Cabal archives and tests both using
+the same locked Stack plan. It checks member headers before extraction
+and compares the complete private staging tree and file contents against
+the checkout. Each archive gets seeded tests, Haddock, and a fresh installed
+consumer. Set `OLLAMA_VERIFY_SDIST` to an absolute archive path to check a
+third, supplied archive through the same gate.
+
+By default the verifier removes its scratch directory on exit. To retain
+the archives, Haddocks and consumer binaries, set `OLLAMA_VERIFY_ARTIFACTS`
+to an existing disk-backed directory outside the checkout. Use a separate
+`STACK_ROOT` per compiler if needed to isolate concurrent runs.
 
 Some GHC 9.4.8 binary distributions configure `hsc2hs` for GNU gold. Use a
 toolchain with that linker installed or configure the distribution for the
@@ -124,3 +134,8 @@ Embed exports `legacyEmbeddingsEndpoint` for `/api/embeddings`. Both modules
 retain their existing public signatures and codec implementations. The
 System One checksum reflects the import of `foldl'` from `Data.Foldable`,
 which is available on the older compilers.
+The regression suite checksum reflects the move from `test/Spec.hs` to
+`test/legacy/LegacySpec.hs` and the change from an executable `main` to a
+discovered `spec`. Its previous SHA-256 was
+`87bff0ba65cd8a7d4dbf8679f98df4b04e8a89f12e04bc7c203e5bee7bfc0f31`.
+The examples, completion property and QuickCheck settings are the same.
