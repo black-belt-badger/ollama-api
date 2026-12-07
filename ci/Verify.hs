@@ -112,10 +112,13 @@ main = do
         importFixtures checker work
       let stage = work </> "staging"
           cabalDist = work </> "cabal-sdist"
-      mapM_ (createDirectoryIfMissing True) [stage, cabalDist, stage </> "docs"]
-      forM_ (words "LICENSE package.yaml README.md CHANGELOG.md CONTRIBUTING.md SECURITY.md src test examples") $ \f -> copyTree f (stage </> f)
-      forM_ (words "native-coverage.md prepared-operations.md public-api-guide.md cookbook.md public-surface-recommendations.md") $ \f ->
-        copyFile ("docs" </> f) (stage </> "docs" </> f)
+      mapM_ (createDirectoryIfMissing True) [stage, cabalDist]
+      forM_ (words "LICENSE package.yaml README.md CHANGELOG.md CONTRIBUTING.md SECURITY.md AGENTS.md src test examples") $ \f -> copyTree f (stage </> f)
+      forM_ [ "manual/native-coverage.md", "manual/prepared-operations.md"
+            , "manual/public-api-guide.md", "manual/cookbook.md"
+            , "design/public-surface-recommendations.md", "memory/agent-guide.md" ] $ \f -> do
+        createDirectoryIfMissing True (takeDirectory (stage </> f))
+        copyFile f (stage </> f)
       let configure dir pkgs = do
             writeFile (dir </> "stack.yaml") (unlines (settings ++ ["packages:"] ++ map ("  - " ++) pkgs))
             copyFile (project ++ ".lock") (dir </> "stack.yaml.lock")
@@ -181,7 +184,7 @@ packageArchiveFixtures checker root work archive fresh = do
       expectFailure (work </> "invalid-size.log") ["Invalid TAR octal member size"] checker ["archive",root,bad,dest]
   listDirectory dest >>= \entries -> require (null entries) "Rejected archive left extracted files"
   let cases = [("sibling","Unexpected extracted archive entry: extra",\t -> writeFile (t </> "extra") ""),
-               ("directory","Unexpected extracted archive entry: " ++ package ++ "/docs/extra",\t -> createDirectory (t </> package </> "docs/extra")),
+               ("directory","Unexpected extracted archive entry: " ++ package ++ "/manual/extra",\t -> createDirectory (t </> package </> "manual/extra")),
                ("missing","Missing extracted archive entries:",\t -> removeFile (t </> package </> "LICENSE")),
                ("changed","Extracted archive contents differ from verified source: LICENSE",\t -> appendFile (t </> package </> "LICENSE") "\n"),
                ("wrong-type","Wrong extracted archive type: " ++ package ++ "/LICENSE",\t -> do
@@ -232,7 +235,7 @@ consumerChecks checker root work = do
   callProcess binary ["all"]
   display <- lines <$> output binary ["stream"]
   require (take 1 (reverse display) == ["Hello!"]) "Unexpected streamed example output"
-  let guide = package </> "docs/public-api-guide.md"
+  let guide = package </> "manual/public-api-guide.md"
       quick = work </> "quickstart"
       wrong = work </> "wrong-quickstart"
       extract input dir = callProcess checker ["quickstart",input,dir </> "QuickstartCheck.hs"]

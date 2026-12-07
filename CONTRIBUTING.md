@@ -1,99 +1,124 @@
 # Contributing to ollama-api
 
-Thank you for considering a contribution. This is a deliberately **pure,
-transport-independent** Haskell package. The public home is
-[Black Belt Badger](https://github.com/black-belt-badger/ollama-api).
-
-Please open an issue before a substantial API change. Small documentation,
-test and independently reproduced codec corrections are welcome as focused
-pull requests. Include a short statement of the source/version of the Ollama
-protocol behavior, when applicable, plus positive and negative offline
-fixtures. Do not include private provider credentials or real user data.
+Try the [offline Chat quickstart](manual/public-api-guide.md). Use a focused
+branch, discuss substantial API changes in an issue, and state the
+observable change and how you tested it in the pull request. For protocol
+changes, cite the upstream source or version and include accepted and
+rejected offline fixtures.
 
 ## Local verification
 
-Use Stack 3.11.1, GHC 9.10.3, cabal-install 3.16.1.0 and ICU's `uconv`
-(`icu-devtools` on Debian and Ubuntu) from a clean Linux checkout.
+From the repository root on Linux, put GHC and Haddock 9.10.3,
+Stack 3.11.1 and cabal-install 3.16.1.0 on `PATH`. Install Git, GNU
+coreutils, tar, gzip, zlib development headers (`zlib1g-dev` on Debian or
+Ubuntu), and ICU's `uconv` (`icu-devtools`).
+The first build may fetch dependencies using the checked-in Stack lock.
+Use a writable, executable temporary directory with room for a second
+build. Set `OLLAMA_VERIFY_TMPDIR` to choose that directory if necessary.
 
 ```sh
-stack --system-ghc --lock-file error-on-write test \
-  --ghc-options="-Wall -Wcompat -Werror"
-TMPDIR=/var/tmp runghc ci/Verify.hs 9.10.3
+runghc ci/Verify.hs
 ```
 
-The package integrity, source-archive, documentation and registration
-checks now run in Haskell via `ci/CheckPackage.hs`, using the GHC 9.10.3
-policy compiler and its bundled Cabal parser. The Haskell driver runs Stack,
-Cabal, Haddock and the installed-consumer workflow. The locked Stack
-snapshot supplies the Haskell zlib package for gzip-only decoding through
-end of input. The verifier then compares exact tar members and file bytes
-to the source manifest before staging. Install the system zlib development
-headers and GNU gzip to build the verifier and generate its fixtures.
+The verifier checks frozen legacy source bytes, exact JSON and error
+semantics, request/response framing and the import policy. It runs both
+strict test suites in the checkout and from fresh Stack and Cabal source
+archives. It validates every gzip member through end of input, compares
+exact TAR paths and bytes before staging, and checks the extracted tree.
+Both archives get Markdown link checks, Haddock cross-links, an independent
+installed-package consumer, public and hidden API boundary checks and all
+shipped offline recipes. The native Hspec suite runs the same recipes and
+uses QuickCheck for stream chunk repartitioning.
 
-The API and client each carry their own copy of `SourceArchive.hs` and
-`SourceArchiveFixtures.hs`. They can verify their archives independently.
-When changing either file, replay the archive fixtures in all four Ollama
-and SEC EDGAR packages. To run these fixtures alone, use
+To exercise archive fixtures without a full build, run:
+
 ```sh
 stack --system-ghc --no-install-ghc --lock-file error-on-write \
   exec --package zlib -- runghc -ici -package=Cabal -package=zlib \
   ci/CheckPackage.hs archive-fixtures
 ```
 
-The strict verifier checks frozen legacy source bytes, exact JSON and error
-semantics, request/response framing, negative import policies, both test
-suites, the complete extracted source archive, Haddock cross-links and an
-independent consumer that imports the public quickstart. It also compiles
-and runs every shipped cookbook recipe against the installed package. The
-native Hspec suite runs the same recipes and exercises chunk repartitioning
-with QuickCheck. Please do not weaken a gate merely to make a pull request
-green.
+The API and client each carry their own `SourceArchive.hs` and
+`SourceArchiveFixtures.hs`. Replay the fixtures in all four Ollama and SEC
+EDGAR packages when changing either file.
 
-Run either suite independently with `stack test ollama-api:test:ollama-api-test`
-or `stack test ollama-api:test:ollama-api-native-test`. Hspec discovers
-`*Spec.hs` modules exporting `spec` under `test/legacy` or `test/native`,
-respectively. Each suite has its own discovery entry point. Append
-`--test-arguments='--seed=9124'` to replay the review run. The legacy completion
-property explicitly uses QuickCheck seed 10201 and initial size 0, with
-200 successful cases, maximum size 40 and maximum 200 shrinks.
-List new native test modules in `package.yaml` so Cabal ships them in the source
-archive. The explicit list leaves out the standalone `examples/Offline.hs`
-program.
+Run either test suite with `stack test ollama-api:test:ollama-api-test` or
+`stack test ollama-api:test:ollama-api-native-test`. Each suite discovers
+`*Spec.hs` modules exporting `spec` in its own directory under `test/`.
+Append `--test-arguments='--seed=9124'` to reproduce the verifier's seed.
+List new native test modules in `package.yaml` so Cabal ships them.
 
-The six-compiler CI matrix covers GHC 9.2.8 through 9.12.4. Individual
-dependencies are locked in CI profiles. Treat the GHC versions and dependency
-bounds as distinct claims; check any newly supported combination.
+Change `package.yaml` before editing the generated descriptor. Stack 3.11.1
+bundles Hpack 0.39.6. Regenerate the descriptor with
+`stack --lock-file error-on-write --hpack-force config build-files` and review
+the resulting `ollama-api.cabal` diff. Adding a shipped file also requires
+updating the archive inventory in `ci/CheckPackage.hs` and the staging
+inputs in `ci/Verify.hs`.
 
-## Package boundary
+## Reproduce a CI job
 
-The main Cabal library lists public modules in `exposed-modules`. Start with
-`Ollama.Native.Contracts`, `Ollama.Native.Operations` and `Ollama.Native.Framing`
-for the prepared API. Existing public compatibility modules remain available.
-The implementation under `Ollama.Internal` is hidden.
+CI on Ubuntu 24.04 runs six locked plans on the PR head and GitHub's
+proposed merge commit. Push jobs verify the triggering commit. To reproduce
+a job, check out its SHA, put the matching GHC and Haddock on `PATH`, and
+pass that version to the verifier.
+Keep GHC 9.10.3 available for the source-policy parser. For example, set
+`policy_bin` to the directory containing the GHC 9.10.3 tools before running:
 
-Shared examples in `examples/` use public imports and supply reply bytes and
-status values directly. Hspec runs the same recipes. The library has no Cabal
-executable component. `examples/Offline.hs` is an example entry point built
-against the installed package by the verifier, which also checks that external
-imports of hidden modules fail.
+```sh
+EXPECTED_SHA="$(git rev-parse HEAD)" OLLAMA_VERIFY_POLICY_GHC_BIN="$policy_bin" \
+  runghc ci/Verify.hs 9.4.8
+```
 
-## Design conventions
+Use the top-level lock for 9.10.3 and the checked-in plans under
+`ci/stack/` for the other jobs. Some GHC 9.4.8 bindists require GNU gold
+for `hsc2hs`. Use a separate `STACK_ROOT` per compiler when running jobs
+concurrently.
 
-- Reuse smart constructors and typed prepared operations; preserve
-  established public API and error precedence unless change is reviewed.
-- Keep the library transport-independent. Managed HTTP execution belongs
-  in [ollama-client](https://github.com/black-belt-badger/ollama-client).
-  Model selection, tool execution and UI logic belong in applications.
-- Keep byte-exact legacy compatibility checks. If a necessary change touches
-  a frozen file, document the reason and compare the old/new behavior and
-  consumer impact explicitly rather than silently updating its checksum.
-- Add source-backed regression fixtures for both valid and malformed cases.
-  Report a tested source revision and version; do not claim server behavior
-  from inference alone.
-- Keep reviews scoped, use a feature branch, and require green exact-head CI
-  for integration. Maintainer approval is required for tags, releases,
-  Hackage candidate uploads and final publication.
+## Review a source archive
 
-Current package compatibility and API reference:
-[README](README.md) · [Public API guide](docs/public-api-guide.md) ·
-[Cookbook](docs/cookbook.md) · [Prepared operations](docs/prepared-operations.md).
+From a clean checkout of the proposed release commit, create and review
+a local candidate:
+
+```sh
+cabal sdist
+archive="$PWD/dist-newstyle/sdist/ollama-api-0.1.2.0.tar.gz"
+tar -tzf "$archive"
+OLLAMA_VERIFY_SDIST="$archive" runghc ci/Verify.hs
+```
+
+For a supplied candidate, set `archive` to its absolute path and compare
+its SHA-256 with the submitter's. The verifier checks the archive against
+the checkout before extracting and building an independent consumer.
+It prints the checked archive's digest. Use the archive's README and
+quickstart to review the distributed guides. Run the `ci/` tools from a
+Git checkout. Set `OLLAMA_VERIFY_ARTIFACTS` to an existing disk-backed
+directory outside the checkout to retain the archives, Haddock and consumer
+binaries. Otherwise the verifier removes its scratch directory on exit.
+
+## Review and maintenance
+
+Keep HTTP, filesystem effects and credentials in callers. Preserve
+existing signatures, error precedence and frozen source bytes. Explain
+any intentional compatibility change in the PR and exercise it through
+public imports. Keep provider credentials and user data out of fixtures.
+
+The compatibility checksum file `ci/legacy-0.1.2.0.sha256` records the legacy
+modules and regression suite at the initial public version. Review intentional
+changes to that baseline together with their compatibility consequences.
+The Chat and Embed checksums include a reviewed metadata-only exception from
+the [original baseline at `db2146e`](https://github.com/black-belt-badger/ollama-api/blob/db2146e713229e2f7b31fa1f20c31425c6d04ed4/ci/legacy-0.1.2.0.sha256).
+Chat exports `chatEndpoint` and projects its existing accessors from it.
+Embed exports `legacyEmbeddingsEndpoint` for `/api/embeddings`. Both modules
+retain their existing public signatures and codec implementations. The
+System One checksum reflects the import of `foldl'` from `Data.Foldable`,
+which is available on the older compilers.
+The regression suite checksum reflects the move from `test/Spec.hs` to
+`test/legacy/LegacySpec.hs` and the change from an executable `main` to a
+discovered `spec`. Its previous SHA-256 was
+`87bff0ba65cd8a7d4dbf8679f98df4b04e8a89f12e04bc7c203e5bee7bfc0f31`.
+The examples, completion property and QuickCheck settings are the same.
+
+Contributors can build and inspect the candidate and report the tested
+SHA, checks and failures in the PR. Maintainers check each required job
+on that SHA before integration. Creating tags, uploading candidates
+or publishing a release requires separate maintainer authorization.

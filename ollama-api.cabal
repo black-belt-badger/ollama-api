@@ -30,15 +30,17 @@ extra-source-files:
     package.yaml
     examples/Offline.hs
 extra-doc-files:
+    AGENTS.md
     README.md
     CHANGELOG.md
     CONTRIBUTING.md
     SECURITY.md
-    docs/cookbook.md
-    docs/public-surface-recommendations.md
-    docs/native-coverage.md
-    docs/prepared-operations.md
-    docs/public-api-guide.md
+    manual/cookbook.md
+    manual/native-coverage.md
+    manual/prepared-operations.md
+    manual/public-api-guide.md
+    design/public-surface-recommendations.md
+    memory/agent-guide.md
 
 source-repository head
   type: git
