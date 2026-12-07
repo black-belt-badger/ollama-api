@@ -129,7 +129,8 @@ finishFraming :: Framer -> Maybe ByteString
 executor uses a fresh framer for `rest` only after the protocol consumer
 requests another record. Split records accumulate across reads. Keep CR in the
 frame for exact relay and accept it as JSON whitespace when decoding CRLF.
-Skip whitespace-only records in the interpreter. At EOF consider a nonblank
+The stream consumer skips whitespace-only records before calling the record
+decoder. At EOF consider a nonblank
 unterminated tail once. A malformed tail is a decode failure. A well-formed
 tail without terminal evidence, blank tail, or EOF between records before
 termination yields `PrematureEOF`. A terminal record wins over any remaining
@@ -814,10 +815,10 @@ With `runStream`, read any final delta from `Completed final`.
 The `runStreamWithTerminal` handler receives the terminal value once. A progress
 callback can return `Stop` to end the stream.
 
-For configuration and typed failure handling, see the
-[client guide](https://github.com/black-belt-badger/ollama-client#choose-a-destination-and-executor).
-Applications supplying their own transport can still inspect the prepared
-request and select its response rule from the actual status.
+The [ollama-client README](https://github.com/black-belt-badger/ollama-client)
+leads to configuration and typed failure handling. Applications supplying
+their own transport can still inspect the prepared request and select its
+response rule from the actual status.
 
 ## Names and release boundaries
 

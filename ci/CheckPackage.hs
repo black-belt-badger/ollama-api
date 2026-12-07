@@ -79,9 +79,10 @@ exampleFiles = Set.fromList
   , "examples/QuickstartCheck.hs", "examples/Recipe.hs", "examples/StreamExample.hs"
   ]
 docs = Set.fromList
-  [ "README.md", "CHANGELOG.md", "CONTRIBUTING.md", "SECURITY.md"
-  , "docs/native-coverage.md", "docs/prepared-operations.md"
-  , "docs/public-api-guide.md", "docs/cookbook.md", "docs/public-surface-recommendations.md"
+  [ "README.md", "CHANGELOG.md", "CONTRIBUTING.md", "SECURITY.md", "AGENTS.md"
+  , "manual/native-coverage.md", "manual/prepared-operations.md"
+  , "manual/public-api-guide.md", "manual/cookbook.md"
+  , "design/public-surface-recommendations.md", "memory/agent-guide.md"
   ]
 packageFiles = Set.unions
   [ libraryFiles, testFiles, exampleFiles, docs
@@ -162,9 +163,8 @@ checkSource root = do
     let expected = Set.filter ((dir ++ "/") `isPrefixOf`) packageFiles
     require (actual == expected)
       ("Unexpected source file inventory in " ++ dir ++ ": " ++ showSet actual)
-  -- A symlinked docs directory can contain individually regular files; do
-  -- not allow the source archive to follow that directory outside checkout.
-  forM_ ["docs", "ci"] $ \dir -> do
+  -- Regular files under a symlinked directory could sit outside the checkout.
+  forM_ (Set.insert "ci" (Set.fromList (concatMap ancestors (Set.toList docs)))) $ \dir -> do
     linked <- pathIsSymbolicLink (root </> dir)
     require (not linked) ("Symlink in package sources: " ++ root </> dir)
   forM_ (Set.toList (Set.union packageFiles

@@ -1,7 +1,7 @@
 # Recommendations for the public API
 
-These decisions follow from the [offline quickstart](public-api-guide.md)
-and [cookbook](cookbook.md).
+These decisions follow from the [offline quickstart](../manual/public-api-guide.md)
+and [cookbook](../manual/cookbook.md).
 
 | Recommendation | Disposition | Public API implications |
 | --- | --- | --- |

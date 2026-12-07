@@ -67,7 +67,9 @@ TMPDIR=/var/tmp OLLAMA_VERIFY_SDIST="$PWD/dist-newstyle/sdist/ollama-api-0.1.2.0
   runghc ci/Verify.hs 9.10.3
 ```
 
-For the optional multi-compiler exercise, use each checked `ci/stack/<ghc>.yaml` and supply its compiler and Haddock, keeping the import-policy GHC 9.10.3 on `PATH` through `OLLAMA_VERIFY_POLICY_GHC_BIN`. In CI, confirm the exact Git tree being reviewed. No command in this document contacts an Ollama server, Hackage upload endpoint, market-data service or trading account.
+See the [contributor workflow](../CONTRIBUTING.md#reproduce-a-ci-job) for the
+locked compiler plans and exact-revision CI checks. The rehearsal uses
+offline Ollama fixtures. Stack may fetch build dependencies.
 
 The Haskell driver `ci/Verify.hs` coordinates compiler, Stack, Cabal and archive checks. It builds `ci/CheckPackage.hs` with the pinned policy compiler.
 Continue to verify GHC 9.10.3 policy checks on every locked compiler profile.

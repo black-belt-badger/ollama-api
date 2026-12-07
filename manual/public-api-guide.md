@@ -24,14 +24,15 @@ stack --system-ghc --lock-file error-on-write exec ghc -- \
 ```
 
 From an extracted source archive, use GHC 9.10.3 and cabal-install
-3.16.1.0 instead. Cabal may need access to the manifest dependencies on
-the first build.
+3.16.1.0 instead. Cabal may fetch dependencies on the first build. Use the
+dependency unit IDs selected by `cabal exec` and explicitly select the
+library unit built from this archive.
 
 ```sh
 cabal build lib:ollama-api
 mkdir -p dist-newstyle/offline
-cabal exec -- ghc --make -i -iexamples -hide-all-packages -Wall -Wcompat -Werror \
-  -package base -package aeson -package bytestring -package text -package ollama-api-0.1.2.0 \
+cabal exec -- ghc --make -i -iexamples -Wall -Wcompat -Werror \
+  -package-id ollama-api-0.1.2.0-inplace \
   -outputdir dist-newstyle/offline -o dist-newstyle/offline/ollama-offline examples/Offline.hs
 dist-newstyle/offline/ollama-offline prepareChat
 ```
@@ -264,5 +265,5 @@ operation to `runSingle`, `runStream`, `runStreamWithTerminal` or
 failures, ordered callbacks and verified upload sources. The application
 chooses the model, decides whether to send the request and handles the result.
 
-The [client quickstart](https://github.com/black-belt-badger/ollama-client#ask-a-local-model)
+The client quickstart linked from the [ollama-client README](https://github.com/black-belt-badger/ollama-client)
 uses the same prepared Chat operation shown here.
