@@ -1,0 +1,757 @@
+<!doctype html>
+<!-- Generated from the matching Markdown by ci/RenderManual.py. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Native coverage profile · ollama-api</title>
+<style>
+  body { color: #202124; background: #fff; font: 1rem/1.6 system-ui, sans-serif;
+          max-width: 76rem; margin: auto; padding: 1.5rem; }
+  a { color: #174b93; }
+  code { background: #f3f5f7; overflow-wrap: anywhere; }
+  pre { background: #f3f5f7; overflow: auto; padding: .8rem; }
+  table { display: block; overflow: auto; border-collapse: collapse; }
+  th, td { border: 1px solid #c8cdd3; padding: .4rem .65rem; vertical-align: top; }
+  th { background: #f3f5f7; text-align: left; }
+</style>
+</head>
+<body>
+<main>
+<h1 id="native-coverage-profile">Native coverage profile</h1>
+<p>The design uses the upstream Ollama server, bundled API reference and Go SDK
+at <a href="https://github.com/ollama/ollama/commit/8ae8acb81afba9c3c67adf08190964eb7d1207ef"><code>8ae8acb81afba9c3c67adf08190964eb7d1207ef</code></a>.
+The pinned <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L2400-L2459">route table</a>,
+<a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/api/types.go">request types</a>,
+<a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/api/client.go">Go client</a>
+and <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/docs/api.md">bundled docs</a>
+define the local profile. Separately, the hosted API references describe
+<code>ollama.com</code> and may change independently of the local server. Use the
+published contract for the named cloud destination. Both profiles depend
+on model capabilities. Version 0.1.2.0 extends the prepared inference,
+embedding and blob operations introduced in 0.1.1.0. The table distinguishes
+prepared operations, a legacy codec and surfaces outside this package's
+implemented contracts. Evidence is static.</p>
+<table>
+<thead>
+<tr>
+<th>Classification</th>
+<th>Surface</th>
+<th>Coverage decision</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Prepared since 0.1.1.0</td>
+<td><code>POST /api/chat</code>, <code>POST /api/generate</code></td>
+<td>JSON and NDJSON, native completion and metrics. Supports schema/options, thinking, tools, logprobs, image inputs, suffix/raw and keep-alive. See the inference profiles below.</td>
+</tr>
+<tr>
+<td>Prepared since 0.1.1.0</td>
+<td><code>POST /api/embed</code></td>
+<td>Scalar/batch inputs, ordered vectors and shape checks. The pinned local profile adds model-dependent media.</td>
+</tr>
+<tr>
+<td>Prepared since 0.1.1.0</td>
+<td><code>HEAD/POST /api/blobs/:digest</code></td>
+<td>Local existence and upload. Pinned handlers distinguish 200/404 and 200/201 respectively. <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L2223-L2273">Blob handlers</a>.</td>
+</tr>
+<tr>
+<td>Prepared since 0.1.2.0</td>
+<td><code>GET /api/tags</code>, <code>POST /api/show</code>, <code>GET /api/ps</code>, <code>GET /api/version</code></td>
+<td>Catalog, model details, loaded models and version. Catalog supports both destinations. Show, runtime and version use the configured server.</td>
+</tr>
+<tr>
+<td>Prepared since 0.1.2.0</td>
+<td><code>POST /api/create</code>, <code>POST /api/copy</code>, <code>DELETE /api/delete</code>, <code>POST /api/pull</code>, <code>POST /api/push</code></td>
+<td>Local management. Create, pull and push bind single or NDJSON lifecycle decoding. Copy accepts status text or an empty 200. Delete requires an empty 200. <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L2173-L2220">Copy handler</a>.</td>
+</tr>
+<tr>
+<td>Prepared since 0.1.2.0</td>
+<td><code>POST /v1/systemone</code></td>
+<td>Native decision API with request-bound answer validation. Configured-server and direct-cloud profiles have distinct model and size limits.</td>
+</tr>
+<tr>
+<td>Prepared since 0.1.2.0</td>
+<td><code>POST /api/web_search</code>, <code>POST /api/web_fetch</code>, <code>GET /api/balance</code>, <code>GET /api/usage</code></td>
+<td>Direct-cloud web services, and local account proxies or direct-cloud account requests.</td>
+</tr>
+<tr>
+<td>Legacy codec only</td>
+<td>Image-producing <code>POST /api/generate</code> records with <code>image</code> and optional progress</td>
+<td>The legacy image-output contract remains server-specific. The pinned local generate handler rejects image-generation models. <a href="../src/Ollama/Image.hs">Image contract</a>, <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L493">pinned handler</a>.</td>
+</tr>
+<tr>
+<td>Prepared in 0.1.2.0 development</td>
+<td><code>HEAD /</code>, <code>GET /</code>, <code>HEAD /api/version</code>, <code>HEAD /api/tags</code>, <code>GET /api/status</code></td>
+<td>Configured-server readiness and status. HEAD replies deliver zero body bytes. The GETs return the root message and the server's current cloud settings. <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L2400-L2415">Route table</a>, <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L2684-L2692">status handler</a>, <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/api/types.go#L1082-L1090">status types</a>.</td>
+</tr>
+<tr>
+<td>Prepared in 0.1.2.0 development</td>
+<td><code>POST /api/me</code>, <code>POST /api/signout</code>, <code>DELETE /api/user/keys/:encodedKey</code>, <code>POST /api/experimental/web_search</code>, <code>POST /api/experimental/web_fetch</code>, <code>GET /api/experimental/model-recommendations</code></td>
+<td>Configured-server account, session, web proxy and recommendation contracts. <a href="prepared-operations.html#local-account-session-and-experimental-operations">Request and response rules</a>.</td>
+</tr>
+<tr>
+<td>Prepared in 0.1.2.0 development</td>
+<td><code>POST /api/embeddings</code></td>
+<td>Configured-server legacy route with one prompt and one double-precision vector. <a href="prepared-operations.html#legacy-embeddings">Request and response rules</a>.</td>
+</tr>
+<tr>
+<td>Deprecated and supported</td>
+<td>Generate <code>context</code></td>
+<td><code>prepareNativeGenerate</code> and <code>prepareNativeGenerateStream</code> send the optional continuation vector and expose it in terminal replies. <a href="prepared-operations.html#pinned-native-field-options">Prepared operations guide</a>.</td>
+</tr>
+<tr>
+<td>Absent</td>
+<td>OpenAI <code>/v1/chat/completions</code>, <code>/v1/completions</code>, <code>/v1/embeddings</code>, <code>/v1/models</code> and <code>/v1/models/:model</code>, <code>/v1/responses</code> and compact, audio transcriptions/translations/speech. Anthropic <code>/v1/messages</code>.</td>
+<td>External schemas and streaming protocols belong to separate adapters. <a href="https://docs.ollama.com/api/openai-compatibility">OpenAI compatibility</a>, <a href="https://docs.ollama.com/api/anthropic-compatibility">Anthropic compatibility</a>.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="discovery-and-lifecycle-fields">Discovery and lifecycle fields</h2>
+<ul>
+<li>The documented direct-cloud catalog is public <code>GET /api/tags</code>. Prepared
+  tags and runtime preserve the typed <code>AvailableModel</code> and <code>RunningModel</code>
+  projections. Catalog capabilities and runner/length fields added to
+  catalog/runtime details remain available in the full <code>Reply</code> document.
+  The published show API describes the configured-server route. The pinned
+  handler itself can proxy a cloud model reference and clears local runner
+  and all-manifest options before proxying. <a href="https://docs.ollama.com/cloud/models#model-names">Hosted catalog</a>,
+  <a href="https://docs.ollama.com/api-reference/show-model-details">show reference</a>,
+  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L1761-L1857">pinned show handler</a>.</li>
+<li>Prepared show writes <code>model</code> and <code>verbose</code>, and optionally <code>runner</code>
+  or <code>all_manifests</code>, <code>system</code> and checked <code>options</code>. The pinned handler
+  uses a nonempty system override and applies options to the generated
+  Modelfile. The deprecated request fields <code>name</code> and <code>template</code> are
+  excluded. Legacy <code>encodeShow</code> still writes only model and verbose.
+  <code>DefaultManifest</code> and <code>SelectRunner</code> return <code>ShowModel</code> with one
+  <code>ShowDescription</code>. Its optional <code>manifests</code> array contains summaries with
+  digest, runner, format and selected. For local models, <code>AllManifests</code>
+  returns <code>ShowAllManifests</code> with an optional aggregate license and a
+  <code>manifests</code> array of per-runner descriptions. Each entry has an optional
+  runner and a full <code>ShowDescription</code> decoded from the same JSON object,
+  including any nested manifest summaries. Explicit cloud references use
+  <code>ShowModel</code> because the configured server clears the manifest option when
+  proxying them. <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/api/types.go">Pinned types</a>,
+  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/show_manifest.go">all-manifests handler</a>,
+  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/internal/modelref/modelref.go">cloud reference syntax</a>.</li>
+</ul>
+<p>A <code>ShowDescription</code> includes modelfile, system, messages, remote
+  model/host, projector info, capabilities, voices and minimum version.
+  Its details add runner, context length and embedding length to the common
+  model details. Model/projector metadata, messages, tensors and thinking
+  retain JSON objects. A missing or null <code>model_info</code> maps to <code>Nothing</code>.
+  The original response bytes and document retain all fields.
+  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L1931-L2053">pinned model info generation</a>.
+- Create binds model and mode to the checked configuration. Accepted
+  configuration keys are <code>from</code>, <code>list</code>, <code>remote_host</code>, <code>files</code>,
+  <code>draft_files</code>, <code>quantize</code>, <code>draft_quantize</code>, <code>template</code>, <code>system</code>,
+  <code>license</code>, <code>parameters</code>, <code>messages</code>, <code>renderer</code>, <code>parser</code>,
+  <code>requires</code>, <code>capabilities</code> and <code>info</code>. File references use canonical
+  blob digests. Other validated fragments keep their wire representation.
+  The pinned handler limits creation quantization to safetensors imports
+  and rejects LoRA adapters. The deprecated aliases <code>name</code> and
+  <code>quantization</code> are excluded. Provider-specific combinations and
+  parameter semantics, including rejection of <code>typical_p</code>, are checked
+  by the server. <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/create.go">Pinned create handler</a>.
+- Pull writes <code>model</code>, <code>stream</code>, and an optional <code>runner</code>. Push uses
+  <code>model</code> and <code>stream</code>. Both can send <code>insecure:true</code> for compatibility
+  with the pinned handlers, which still pass the field to their registry
+  options even though the SDK deprecates it for pull. A false flag omits
+  the key. Deprecated model-name aliases and ignored embedded credentials
+  are excluded. <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L1496-L1620">Pinned transfer handlers</a>.</p>
+<h2 id="decision-account-and-web-profiles">Decision, account and web profiles</h2>
+<ul>
+<li>System One uses a configured server to run a supported local decision
+  model. Newer servers may also proxy a cloud model using server sign-in.
+  Direct cloud uses the hosted model name and executor-provided bearer
+  identity. The pinned local handler applies a 32 MiB body limit and a
+  renderer-dependent text/schema cap. Hosted rules include up to 64
+  questions, restricted question names and model-specific context and
+  media limits. The common request codec preserves the questions in their
+  submitted form and uses them to validate the answers in both profiles.
+  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L958">Pinned handler</a>,
+  <a href="https://docs.ollama.com/capabilities/decision#use-a-cloud-model">hosted decision profile</a>.</li>
+<li>The pinned account and experimental web proxies use the configured server's
+  signed-in identity. Direct account and web requests use the executor's API
+  key. The local web handlers discard the caller's Authorization header and
+  sign their own requests to the hosted web paths. <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L2694-L2734">Local proxies</a>,
+  <a href="https://docs.ollama.com/api/cloud-usage">hosted usage</a>, <a href="https://docs.ollama.com/api/balance">hosted balance</a>,
+  <a href="https://docs.ollama.com/capabilities/web-search">hosted web APIs</a>.</li>
+</ul>
+<h2 id="embedding-input-profiles">Embedding input profiles</h2>
+<ul>
+<li>The <a href="https://docs.ollama.com/api/embed">hosted API reference</a> lists text or
+  arrays of text. The pinned <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/docs/api.md#generate-embeddings">bundled docs</a>
+  also describe local <code>text</code>, <code>image</code> and <code>audio</code> objects, alone or mixed
+  with strings in a batch. The pinned handler base64-decodes media and
+  forwards it to the selected runner, which determines model capability.
+  It rejects <code>video</code>, unknown object keys and invalid field types.</li>
+<li>The pinned local server treats omitted or null input, an empty scalar
+  string and an empty array as zero items. Once model resolution and
+  scheduling succeed, it emits a 200 with an empty embedding array. A
+  string inside an array occupies a slot even when empty. An object
+  without text or media is rejected. The handler proxies a cloud model
+  reference before local input interpretation, so the local rules give
+  no guarantee for remote execution. <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L1037-L1164">Pinned embedding handler</a>.</li>
+<li><code>PortableEmbed</code> accepts a nonempty text scalar or a nonempty batch of
+  text entries. <code>LocalEmbedExtensions</code> adds media and the explicit empty
+  array, assuming a model served by the configured server under the pinned
+  profile. The prepared decoder checks one vector per submitted item.
+  The legacy module remains text-only and expects nonempty vectors.
+  <a href="prepared-operations.html#embeddings">Embedding design and fixtures</a>.</li>
+</ul>
+<h2 id="inference-destination-and-model-support">Inference destination and model support</h2>
+<ul>
+<li>The hosted capability reference states that Ollama Cloud does not support
+  structured outputs. The prepared request retains the supplied <code>format</code>
+  bytes for either destination. Use a compatible configured server and
+  model when depending on JSON or schema output. <a href="https://docs.ollama.com/capabilities/structured-outputs">Hosted structured outputs</a>.</li>
+<li>The pinned server selects thinking behavior and input modalities based
+  on the model. Tools, images, logprobs, thinking levels and insert/suffix
+  generation depend on provider and model support. Explicit JSON null for
+  thinking requests the provider default. Raw generation omits the system
+  field because the pinned server rejects a nonempty system override in raw
+  mode. <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L444-L530">Pinned Generate handler</a>,
+  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L2910">pinned Chat handler</a>,
+  <a href="https://docs.ollama.com/capabilities/thinking">hosted thinking capability</a>.</li>
+<li>The prepared Generate response rules and their offline fixtures are
+  recorded in the <a href="prepared-operations.html#native-generate-contract-decisions">native Generate contract decisions</a>.</li>
+</ul>
+<h2 id="field-inventory-at-v04019">Field inventory at v0.40.19</h2>
+<p>This audit compares the pin with Haskell revision
+<code>eb50001412819cee32631dfce5add62167796e6a</code>. There are <strong>29 native method/path
+pairs</strong> registered by the configured server. The two direct-cloud web
+targets called by its experimental proxies have separate entries below.
+The Codex desktop wildcard, CORS middleware and compatibility adapters
+represent separate interfaces.
+<a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L2400-L2459">Route registrations</a>,
+<a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L2708-L2734">web proxy targets</a>.</p>
+<p>In the tables, request fields are writable and success fields have a
+public projection unless otherwise noted. A document projection retains
+the original JSON for inspection. For most operations the executor gets
+<code>UnexpectedStatus</code> for non-success statuses and owns the delivered error
+body. Me, session and experimental web additionally decode the listed
+error statuses with the established redacted local error contract. Statuses
+below describe handler branches, plus forwarded statuses where applicable,
+independently of Gin middleware.</p>
+<table>
+<thead>
+<tr>
+<th>Native method and path</th>
+<th>Request fields</th>
+<th>Status and response fields</th>
+<th>Public prepared operation at the review base</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>HEAD /</code></td>
+<td>—</td>
+<td>200, no wire body</td>
+<td><code>prepareRootHead</code></td>
+</tr>
+<tr>
+<td><code>GET /</code></td>
+<td>—</td>
+<td>200, plain text <code>Ollama is running</code></td>
+<td><code>prepareRoot</code></td>
+</tr>
+<tr>
+<td><code>HEAD /api/version</code></td>
+<td>—</td>
+<td>200, no wire body</td>
+<td><code>prepareVersionHead</code></td>
+</tr>
+<tr>
+<td><code>GET /api/version</code></td>
+<td>—</td>
+<td>200, <code>version</code></td>
+<td><code>prepareVersion</code></td>
+</tr>
+<tr>
+<td><code>GET /api/status</code></td>
+<td>—</td>
+<td>200, <code>cloud</code> with <code>disabled</code>, <code>source</code></td>
+<td><code>prepareStatus</code></td>
+</tr>
+<tr>
+<td><code>HEAD /api/tags</code></td>
+<td>—</td>
+<td>200 or list failure 500, no wire body</td>
+<td><code>prepareTagsHead</code></td>
+</tr>
+<tr>
+<td><code>GET /api/tags</code></td>
+<td>—</td>
+<td>200, <code>models[]</code> with <code>name</code>, <code>model</code>, <code>remote_model</code>, <code>remote_host</code>, <code>modified_at</code>, <code>size</code>, <code>digest</code>, <code>details</code>, <code>capabilities</code>. 500 on list failure with JSON string <code>error</code></td>
+<td><code>prepareTags</code> / <code>prepareTagsDiscovery</code>. <code>capabilities</code> and the extra detail fields below are retained in the document</td>
+</tr>
+<tr>
+<td><code>POST /api/show</code></td>
+<td><code>model</code>, <code>runner</code> or <code>all_manifests</code>, <code>verbose</code>, <code>system</code>, <code>options</code>. Deprecated <code>name</code> alias excluded. Deprecated <code>template</code> has no local effect</td>
+<td>200 description or manifest aggregate below. 400/404/500 or a model-lookup status, with <code>error</code>. When cloud access is disabled, both the cloud cache branch and lookup of a remote-backed manifest return 403 with <code>error</code>. Explicit cloud proxying uses the <a href="#configured-server-cloud-proxy-statuses">shared proxy statuses</a> and can forward provider statuses and bodies</td>
+<td><code>prepareShow</code> / <code>prepareShowDiscovery</code>; effective branch is request-bound</td>
+</tr>
+<tr>
+<td><code>GET /api/ps</code></td>
+<td>—</td>
+<td>200, <code>models[]</code> with <code>name</code>, <code>model</code>, <code>size</code>, <code>digest</code>, <code>details</code>, <code>expires_at</code>, <code>size_vram</code>, <code>context_length</code>, <code>runner</code></td>
+<td><code>preparePS</code>. <code>runner</code> and extra detail fields are retained in the document</td>
+</tr>
+<tr>
+<td><code>POST /api/create</code></td>
+<td><code>model</code>, <code>stream</code>, <code>quantize</code>, <code>draft_quantize</code>, <code>from</code>, <code>list</code>, <code>remote_host</code>, <code>files</code>, <code>draft_files</code>, <code>template</code>, <code>license</code>, <code>system</code>, <code>parameters</code>, <code>messages</code>, <code>renderer</code>, <code>parser</code>, <code>requires</code>, <code>capabilities</code>, <code>info</code>. Deprecated <code>name</code> and <code>quantization</code> excluded; nonempty <code>adapters</code> rejected upstream</td>
+<td>200 terminal JSON or NDJSON progress with a terminal success or error record. 400/500/503 JSON failures in single mode or before the first progress record in stream mode. Early 503 can come from MLX runtime validation</td>
+<td><code>prepareCreate</code> / <code>prepareCreateStream</code></td>
+</tr>
+<tr>
+<td><code>POST /api/pull</code></td>
+<td><code>model</code>, <code>runner</code>, <code>stream</code>, <code>insecure</code>. Deprecated <code>name</code> alias and unused <code>username</code>, <code>password</code> excluded. Handler passes <code>insecure</code> to registry options</td>
+<td>200 terminal JSON or NDJSON progress with a terminal success or error record. 400 JSON validation errors. 500 JSON worker errors in single mode or before the first progress record in stream mode</td>
+<td><code>preparePull</code> / <code>preparePullStream</code></td>
+</tr>
+<tr>
+<td><code>POST /api/push</code></td>
+<td><code>model</code>, <code>stream</code>, <code>insecure</code>. Deprecated <code>name</code> alias and unused <code>username</code>, <code>password</code> excluded</td>
+<td>200 terminal JSON or NDJSON progress with a terminal success or error record. 400 JSON validation errors. 500 JSON worker errors in single mode or before the first progress record in stream mode</td>
+<td><code>preparePush</code> / <code>preparePushStream</code></td>
+</tr>
+<tr>
+<td><code>POST /api/copy</code></td>
+<td><code>source</code>, <code>destination</code></td>
+<td>200 JSON <code>status</code> with <code>success</code> or warning describing a narrowed copy. 400/404/500 with JSON string <code>error</code></td>
+<td><code>prepareCopy</code>, also accepts empty 200 for older providers</td>
+</tr>
+<tr>
+<td><code>DELETE /api/delete</code></td>
+<td><code>model</code>; deprecated <code>name</code> alias excluded</td>
+<td>200 empty; 400/404/500 JSON errors</td>
+<td><code>prepareDelete</code></td>
+</tr>
+<tr>
+<td><code>HEAD /api/blobs/:digest</code></td>
+<td><code>digest</code> path segment</td>
+<td>200 present or 404 absent, no wire body; 400/500 also bodyless</td>
+<td><code>prepareBlobHead</code></td>
+</tr>
+<tr>
+<td><code>POST /api/blobs/:digest</code></td>
+<td><code>digest</code> path segment and raw blob</td>
+<td>200 already present or 201 created, both empty. 400/500 JSON errors</td>
+<td><code>prepareBlobUpload</code></td>
+</tr>
+<tr>
+<td><code>POST /api/generate</code></td>
+<td>Inference fields and branch details below</td>
+<td>200 JSON or NDJSON. 400/404/499/500/503, or model/runner status errors. The remote-backed model branch returns 403 with <code>error</code> when cloud access is disabled. Explicit cloud proxying uses the <a href="#configured-server-cloud-proxy-statuses">shared proxy statuses</a> and can forward provider statuses and bodies</td>
+<td><code>prepareGenerate</code> / <code>prepareGenerateStream</code></td>
+</tr>
+<tr>
+<td><code>POST /api/chat</code></td>
+<td>Inference fields and branch details below</td>
+<td>200 JSON or NDJSON. 400/404/499/500/503, or model/runner status errors. The remote-backed model branch returns 403 with <code>error</code> when cloud access is disabled. Explicit cloud proxying uses the <a href="#configured-server-cloud-proxy-statuses">shared proxy statuses</a> and can forward provider statuses and bodies</td>
+<td><code>prepareChat</code> / <code>prepareChatStream</code></td>
+</tr>
+<tr>
+<td><code>POST /api/embed</code></td>
+<td><code>model</code>, <code>input</code>, <code>keep_alive</code>, <code>truncate</code>, <code>dimensions</code>, <code>options</code>. Missing selector <code>runner</code>; effective input forms below</td>
+<td>200, <code>model</code>, <code>embeddings</code>, <code>total_duration</code>, <code>load_duration</code>, <code>prompt_eval_count</code>. Load-only gives empty <code>embeddings</code> without metrics. Local 400/404/413/499/500/503 and runner status errors have <code>error</code>. Explicit cloud proxying uses the <a href="#configured-server-cloud-proxy-statuses">shared proxy statuses</a> and can forward provider statuses and bodies</td>
+<td><code>prepareEmbed</code> with per-item count and consistent nonempty width</td>
+</tr>
+<tr>
+<td><code>POST /api/embeddings</code></td>
+<td><code>model</code>, <code>runner</code>, <code>prompt</code>, <code>keep_alive</code>, <code>options</code></td>
+<td>200, <code>embedding</code> (float64, empty for an empty prompt). Local 400/404/499/500/503 have <code>error</code>. Explicit cloud proxying uses the <a href="#configured-server-cloud-proxy-statuses">shared proxy statuses</a> and can forward provider statuses and bodies</td>
+<td><code>prepareLegacyEmbeddings</code></td>
+</tr>
+<tr>
+<td><code>POST /v1/systemone</code></td>
+<td><code>model</code>, <code>state</code>, <code>images</code>, <code>questions</code>, <code>keep_alive</code>. Missing local selector <code>runner</code>; local validation rejects <code>videos</code>. Structured state and question fields below</td>
+<td>200, <code>model</code>, <code>answers</code> in submitted question order, <code>usage</code>; scorer branch can emit <code>prompt_eval_cached_count</code> (unprojected). Score legends can contain JSON values or rendered strings. Local 400/404/413/499/500/503 and runner status errors have <code>error</code>. Passthrough can return 400 with <code>error</code> for decompression setup, body read or model rewrite failures. Explicit cloud proxying uses the <a href="#configured-server-cloud-proxy-statuses">shared proxy statuses</a> and can forward provider statuses and bodies</td>
+<td><code>prepareSystemOne</code> binds answers to request, uses string score criteria and legends, and lists answers by sorted name</td>
+</tr>
+<tr>
+<td><code>POST /api/me</code></td>
+<td>—</td>
+<td>200, <code>id</code>, <code>email</code>, <code>name</code>, <code>bio</code>, <code>avatarurl</code>, <code>firstname</code>, <code>lastname</code>, <code>plan</code> (blank upstream plan becomes <code>free</code>). 401 <code>error</code> and <code>signin_url</code>, 500/503 <code>error</code></td>
+<td><code>prepareMe</code>, error details are redacted</td>
+</tr>
+<tr>
+<td><code>POST /api/signout</code></td>
+<td>—</td>
+<td>200 JSON <code>null</code>; 401/500 <code>error</code></td>
+<td><code>prepareSignout</code></td>
+</tr>
+<tr>
+<td><code>DELETE /api/user/keys/:encodedKey</code></td>
+<td><code>encodedKey</code> path segment, ignored by the configured-server handler</td>
+<td>Same as signout</td>
+<td><code>prepareDisconnect</code>, deprecated route</td>
+</tr>
+<tr>
+<td><code>GET /api/balance</code></td>
+<td>—</td>
+<td>200 balance document below. See <a href="#configured-server-cloud-proxy-statuses">shared proxy statuses</a>. Provider statuses and bodies can be forwarded</td>
+<td><code>prepareBalance</code></td>
+</tr>
+<tr>
+<td><code>GET /api/usage</code></td>
+<td>Query <code>range</code>, <code>scope</code>, <code>group_by</code></td>
+<td>200 usage document below. See <a href="#configured-server-cloud-proxy-statuses">shared proxy statuses</a>. Provider statuses and bodies can be forwarded</td>
+<td><code>prepareUsage</code></td>
+</tr>
+<tr>
+<td><code>POST /api/experimental/web_search</code></td>
+<td><code>query</code>, <code>max_results</code></td>
+<td>200 <code>results[]</code> with <code>title</code>, <code>url</code>, <code>content</code>. 400 with <code>error</code> on body read failure or missing body. See <a href="#configured-server-cloud-proxy-statuses">shared proxy statuses</a>. Provider statuses and bodies can be forwarded, including 429</td>
+<td><code>prepareWebSearchExperimental</code></td>
+</tr>
+<tr>
+<td><code>POST /api/experimental/web_fetch</code></td>
+<td><code>url</code></td>
+<td>200 <code>title</code>, <code>content</code>, <code>links</code>. 400 with <code>error</code> on body read failure or missing body. See <a href="#configured-server-cloud-proxy-statuses">shared proxy statuses</a>. Provider statuses and bodies can be forwarded, including 429</td>
+<td><code>prepareWebFetchExperimental</code></td>
+</tr>
+<tr>
+<td><code>GET /api/experimental/model-recommendations</code></td>
+<td>—</td>
+<td>200 <code>recommendations[]</code> with <code>model</code>, <code>description</code>, <code>context_length</code>, <code>max_output_tokens</code>, <code>vram_bytes</code>, <code>required_plan</code>, <code>thinking</code> (<code>values</code>, <code>default</code>). Go also declares <code>mappings</code> (map to <code>model</code>, <code>required_plan</code>); the configured-server handler never emits it</td>
+<td><code>prepareModelRecommendations</code>, tolerates unsupported thinking metadata</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>Direct-cloud web target</th>
+<th>Request fields</th>
+<th>Status and response fields</th>
+<th>Public prepared operation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>POST /api/web_search</code></td>
+<td><code>query</code>, <code>max_results</code></td>
+<td>200 <code>results[]</code> with <code>title</code>, <code>url</code>, <code>content</code>; hosted failure statuses</td>
+<td><code>prepareWebSearch</code>, direct cloud</td>
+</tr>
+<tr>
+<td><code>POST /api/web_fetch</code></td>
+<td><code>url</code></td>
+<td>200 <code>title</code>, <code>content</code>, <code>links</code>; hosted failure statuses</td>
+<td><code>prepareWebFetch</code>, direct cloud</td>
+</tr>
+</tbody>
+</table>
+<p><a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L2163-L2220">Tags and Copy handlers</a>.</p>
+<p>The configured server also emits 403 in the Show cache and remote-backed
+manifest lookup paths and in the remote-backed Generate and Chat handlers.
+<a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L1789-L1796">Show cloud cache branch</a>,
+<a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L1888-L1899">Show remote-backed manifest lookup</a>,
+<a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/show_manifest.go#L19-L33">Show error writer</a>,
+<a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L383-L387">remote-backed Generate branch</a>,
+<a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L3137-L3141">remote-backed Chat branch</a>.</p>
+<h3 id="configured-server-cloud-proxy-statuses">Configured-server cloud proxy statuses</h3>
+<table>
+<thead>
+<tr>
+<th>Generated status</th>
+<th>JSON body fields</th>
+<th>Condition</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>401</td>
+<td><code>error</code>, optional <code>signin_url</code></td>
+<td>Request signing fails. The URL is included when the proxy obtains it</td>
+</tr>
+<tr>
+<td>403</td>
+<td><code>error</code></td>
+<td>Cloud access is disabled</td>
+</tr>
+<tr>
+<td>500</td>
+<td><code>error</code></td>
+<td>The proxy cannot parse its base URL or construct the outbound request. The JSON proxy wrapper can also fail while encoding the request</td>
+</tr>
+<tr>
+<td>502</td>
+<td><code>error</code></td>
+<td>The outbound HTTP call fails</td>
+</tr>
+</tbody>
+</table>
+<p>When the provider sends a reply, the proxy forwards its status and body.
+The provider defines the JSON fields of forwarded errors.
+<a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/cloud_proxy.go#L159-L259">Proxy construction and forwarding</a>,
+<a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/cloud_proxy.go#L389-L405">proxy authentication error</a>,
+<a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/cloud_proxy.go#L74-L135">System One passthrough</a>.</p>
+<h3 id="inference-fields-and-variants">Inference fields and variants</h3>
+<table>
+<thead>
+<tr>
+<th>Wire fields</th>
+<th>Actual pinned behavior and review-base coverage</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Both requests: <code>model</code>, <code>stream</code>, <code>format</code>, <code>keep_alive</code>, <code>options</code>, <code>think</code>, <code>logprobs</code>, <code>top_logprobs</code></td>
+<td>Writable. Options maps include <code>num_keep</code>, <code>seed</code>, <code>num_predict</code>, <code>top_k</code>, <code>top_p</code>, <code>min_p</code>, <code>typical_p</code> (deprecated, accepted per request), <code>repeat_last_n</code>, <code>temperature</code>, <code>repeat_penalty</code>, <code>presence_penalty</code>, <code>frequency_penalty</code>, <code>stop</code>, <code>num_ctx</code>, <code>num_batch</code>, <code>num_gpu</code>, <code>main_gpu</code>, <code>use_mmap</code>, <code>num_thread</code>, <code>draft_num_predict</code>. The JSON object preserves options without enumerating them in Haskell</td>
+</tr>
+<tr>
+<td>Both requests: <code>runner</code>, <code>truncate</code>, <code>shift</code></td>
+<td>Missing writable controls. The handler normalizes runner and uses it for local manifest selection; explicit cloud references and remote-backed Generate/Chat clear it. <code>truncate</code> controls prompt fitting and <code>shift</code> controls context shifting. Both use server defaults on omission; renderer/runner branches can override or constrain them</td>
+</tr>
+<tr>
+<td>Generate: <code>prompt</code>, <code>suffix</code>, <code>system</code>, <code>raw</code>, <code>images</code>, <code>template</code>, <code>context</code></td>
+<td>The base writes the first five. Native Generate adds a nonempty Go-template override and the deprecated continuation vector. An omitted <code>context</code> and an explicit <code>[]</code> remain distinct. The server detokenizes a supplied context before formatting and rejects a nonempty template/system or nonempty context in raw mode</td>
+</tr>
+<tr>
+<td>Chat: <code>messages[]</code> with <code>role</code>, <code>content</code>, <code>thinking</code>, <code>images</code>, <code>tool_calls</code>, <code>tool_name</code>, <code>tool_call_id</code></td>
+<td>Writable. <code>tool_calls[]</code> use <code>id</code>, <code>function</code> with <code>index</code>, <code>name</code>, <code>arguments</code>. Arguments retain their checked object bytes</td>
+</tr>
+<tr>
+<td>Chat: omitted <code>tools</code> and <code>tools: []</code></td>
+<td>The base omits <code>tools</code> for an empty list. Native Chat in both modes preserves explicit <code>[]</code> and uses the base behavior when the replacement is <code>Nothing</code>. In the general Go chat-template path, <code>{{ json .Tools }}</code> renders <code>null</code> for omitted <code>tools</code> and <code>[]</code> for an explicit empty array</td>
+</tr>
+<tr>
+<td>Chat: <code>tools[]</code> with <code>type</code>, <code>items</code>, <code>function</code></td>
+<td>Function definitions expose <code>function.name</code>, <code>description</code>, <code>parameters</code>, including <code>type</code>, <code>$defs</code>, <code>items</code>, <code>required</code>, <code>properties</code>, extra schema keywords and recursive <code>anyOf</code>, <code>type</code>, <code>items</code>, <code>description</code>, <code>enum</code>, <code>properties</code>, <code>required</code>. The base emits outer <code>type: "function"</code>, requires a nonempty function name and omits outer <code>items</code>. Native Chat accepts both outer fields through <code>NativeToolDefinition</code> and can omit <code>function</code> or supply a <code>NativeToolFunction</code> with optional members, including an explicit empty name. The general Go chat-template path passes through both outer fields on individual <code>.Tools</code> entries and sees an empty name when <code>function</code> or its name is omitted. The Inkling2 renderer also uses the type string</td>
+</tr>
+<tr>
+<td>Both: <code>_debug_render_only</code> / <code>_debug_info</code></td>
+<td>Internal diagnostics, executable locally after scheduling and prompt construction. Returns JSON regardless of requested streaming, with <code>done:false</code>, <code>_debug_info.rendered_template</code>, and optional <code>_debug_info.image_count</code>. Empty load/unload branches return earlier. These diagnostics are separate from the generation completion contract</td>
+</tr>
+<tr>
+<td>Both replies: <code>model</code>, <code>created_at</code>, <code>done</code>, <code>done_reason</code>, <code>total_duration</code>, <code>load_duration</code>, <code>prompt_eval_count</code>, <code>prompt_eval_cached_count</code>, <code>prompt_eval_duration</code>, <code>eval_count</code>, <code>eval_duration</code></td>
+<td>Completion metadata is typed. Local empty requests can emit terminal JSON <code>load</code>/<code>unload</code> even with <code>stream:true</code>. Single aggregation retains the terminal record and joins textual deltas; streaming preserves individual deltas</td>
+</tr>
+<tr>
+<td>Both replies: <code>remote_model</code>, <code>remote_host</code>, <code>logprobs</code></td>
+<td>Remote-provider metadata is emitted by the remote-backed branches and lost by the base inference decoder. <code>logprobs[]</code> exposes <code>token</code>, <code>logprob</code>, <code>bytes</code> and nested alternatives with the same token fields under <code>top_logprobs</code> when requested</td>
+</tr>
+<tr>
+<td>Generate reply: <code>response</code>, <code>thinking</code>, <code>tool_calls</code>, <code>context</code></td>
+<td>Text, thinking and tool calls are typed. <code>NativeGenerateFinal</code> also exposes the deprecated context token vector when present. Local generation emits it on nonraw completion when tokens are present</td>
+</tr>
+<tr>
+<td>Chat reply: <code>message</code></td>
+<td>Same Go Message shape as the request; role, content, thinking, calls and result references are typed. Images are request-side data for the pinned local completion branches</td>
+</tr>
+<tr>
+<td>Local inference failures: <code>error</code></td>
+<td>Before the first stream record, the writer sends an HTTP error status and a JSON object with <code>error</code>. After progress, it sends only <code>error</code> as the final NDJSON record of the HTTP 200 response. Single mode sends an HTTP error status and a JSON object with <code>error</code>. Prepared inference reports the in-band message and leaves HTTP failures to the executor</td>
+</tr>
+<tr>
+<td>Remote-backed Chat and Generate failures: <code>StatusCode</code>, <code>Status</code>, <code>error</code> or <code>error</code>, <code>signin_url</code></td>
+<td>The handlers serialize Go <code>StatusError</code> with the remote HTTP code, status text and error message. The sign-in branch sends a plain error with <code>signin_url</code>. Explicit cloud proxy branches may forward provider bodies</td>
+</tr>
+</tbody>
+</table>
+<p><a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/api/types.go#L65-L722">Go inference, message, schema and metrics fields</a>,
+<a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/api/types.go#L1127-L1160">Generate response</a>,
+<a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/prompt.go#L146-L167">Chat prompt rendering</a>,
+<a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/template/template.go#L272-L281">Go chat-template execution</a>,
+<a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/template/template.go#L120-L124">Go chat-template JSON helper</a>,
+<a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/template/template.go#L458-L481">Tool fields passed to templates</a>,
+<a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L308-L896">Generate handler and writer</a>,
+<a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L2883-L3590">Chat handler and writers</a>,
+<a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L2635-L2664">local stream writer</a>,
+<a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/api/types.go#L25-L30">Go status error fields</a>,
+<a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/model/renderers/inkling2.go#L68-L102">Inkling2 tool rendering</a>,
+<a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/cloud_proxy.go#L176-L279">proxy error and forwarding branches</a>.</p>
+<h3 id="nested-fields-and-remaining-branch-evidence">Nested fields and remaining branch evidence</h3>
+<ul>
+<li><code>details</code> contains <code>parent_model</code>, <code>format</code>, <code>family</code>, <code>families</code>,
+  <code>parameter_size</code>, <code>quantization_level</code>, <code>context_length</code>,
+  <code>embedding_length</code>, <code>runner</code>. Show has typed fields for all nine. Tags
+  and PS retain extra details in the reply; the pinned PS handler emits
+  the runner and context length on each model row. Show descriptions
+  contain <code>thinking</code> (<code>values</code>, <code>default</code>), <code>license</code>, <code>modelfile</code>,
+  <code>parameters</code>, <code>template</code>, <code>system</code>, <code>renderer</code>, <code>parser</code>,
+  <code>template_source</code>, <code>details</code>, <code>messages[]</code> (the Chat message shape),
+  <code>remote_model</code>, <code>remote_host</code>, <code>model_info</code>, <code>projector_info</code>,
+  <code>tensors[]</code> (<code>name</code>, <code>type</code>, <code>shape</code>), <code>capabilities</code>, <code>voices</code>,
+  <code>manifests[]</code> (<code>digest</code>, <code>runner</code>, <code>format</code>, <code>selected</code>), <code>modified_at</code>,
+  and <code>requires</code>. All-manifests returns top-level <code>license</code> and
+  <code>manifests[]</code> of descriptions with a per-entry <code>runner</code>. Explicit cloud
+  references clear both selectors and return a description, including
+  when the server serves its cached cloud description.
+  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/api/types.go#L910-L1089">Go discovery fields</a>,
+  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/api/types.go#L1162-L1198">model details and tensor types</a>,
+  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L1719-L2271">model and blob handlers</a>,
+  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/model_list.go#L173-L226">tag catalogue rows</a>,
+  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/show_manifest.go">show aggregate</a>,
+  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L2823-L2880">PS handler</a>.</li>
+<li>Create/pull/push share <code>status</code>, <code>digest</code>, <code>total</code>, <code>completed</code> and
+  terminate successfully with <code>status:"success"</code>. Progress can include
+  warning text, including when a manifest list narrows. If the worker
+  fails before the first record, the stream writer sends an HTTP error
+  status and <code>{"error":...}</code>. Create can return 503 when MLX runtime
+  validation fails at this stage. Pull and Push use the writer's default
+  500 for early worker errors. After progress, it writes only <code>error</code>
+  in the final HTTP 200 NDJSON record. At <code>stream:false</code> the server sends
+  the last progress record on success or an HTTP error status and
+  <code>{"error":...}</code> on failure. All progress fields and the warning/success
+  distinction are already expressible. The executor owns non-200 bodies.
+  The 200 stream decoder exposes the provider message.
+  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/api/types.go#L831-L907">Go lifecycle fields</a>,
+  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/api/types.go#L972-L1009">transfers and progress fields</a>,
+  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/create.go#L70-L335">create branches</a>,
+  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/create/pipeline.go#L84-L104">MLX validation before progress</a>,
+  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/create.go#L399-L412">Create worker status mapping</a>,
+  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/create.go#L947-L989">manifest list worker</a>,
+  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L1496-L1618">transfer handlers</a>,
+  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L2608-L2664">lifecycle stream writers</a>.</li>
+<li>Modern embed's scalar, mixed batch and zero-item cases are described in
+  the embedding profile above. Omission, null, empty string and empty
+  array normalize to the same local zero-item case. Only the empty array
+  is needed to request that behavior. Explicit cloud references clear
+  <code>runner</code> and proxy before local parsing. Vectors are Go float32 on the
+  server and wire decimals in Haskell, without a second rounding step.
+  Legacy embed returns float64 and handles empty prompt, including a
+  zero-length vector. It also clears <code>runner</code> on explicit cloud references.
+  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/api/types.go#L767-L829">Go embedding fields</a>,
+  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L1098-L1494">embedding handlers</a>.</li>
+<li>System One question objects have <code>type</code>, <code>instructions</code> and
+  <code>criteria</code>. Choice criteria map nonblank names to JSON descriptions.
+  Noul criteria optionally map <code>true</code> and <code>false</code> to JSON descriptions.
+  Kev, Clef and PPLX render these descriptions. Score criteria are ordered
+  JSON values for Clef, Kev and PPLX. Clef returns the submitted JSON values
+  in the legend. Kev returns rendered strings, including an empty string for
+  a null criterion. D3 and AutoTrust accept ordinary
+  string score criteria with <code>instructions</code> omitted. D3 accepts 2–10
+  levels and AutoTrust requires exactly six. Kev accepts JSON string,
+  object, array, Boolean, number and null <code>state</code>, and renders JSON
+  <code>instructions</code> when supplied.
+  The base encodes structured state as a string and requires string
+  instructions. The standard local limit and the base score codec use
+  2–10 score levels. Kev has its own criteria parser with a 1–255 option
+  bound. The opt-in builder preserves choice, noul and score criteria as
+  submitted, accepts one-option choices and supports 1–255 JSON score
+  levels. The server applies the selected renderer's limits, including
+  the D3 choice minimum. Answers expose
+  <code>type</code>, <code>noul</code> or <code>choice</code>/<code>probabilities</code>/<code>confidence</code> or
+  <code>score</code>/<code>legend</code>/<code>probabilities</code>/<code>confidence</code>; usage exposes
+  <code>input_tokens</code> and <code>output_tokens</code>. The GGUF handler forwards raw
+  state and questions to its runner and wraps its answers and usage.
+  The scorer path can return the additional cached count. Kev rounds each
+  probability independently to four decimal places. For distributions of
+  up to 255 probabilities that are all multiples of <code>0.0001</code>, the opt-in
+  decoder allows <code>0.00005</code> per alternative when it exceeds the fixed
+  <code>0.0001</code> tolerance. The Strands scorer sums weighted probabilities in
+  float64 and can round a score above the scale endpoint. The opt-in
+  decoder allows a small upper-endpoint rounding margin and preserves
+  the returned score. Legend and probability keys must match the submitted
+  scale indices. For string-only scales, the decoder accepts the submitted
+  ordered labels or their Go-trimmed form. <code>NativeScoreAnswer</code> exposes the
+  received legend values in scale order. The explicit-cloud
+  middleware rewrites the model name in the raw payload and leaves other
+  fields to the hosted endpoint.
+  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/api/types.go#L726-L765">Go decision types</a>,
+  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/decision/systemone.go">request validation and scoring</a>,
+  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/decision/kev.go#L137-L235">Kev state and scalar rendering</a>,
+  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/decision/kev.go#L17-L135">Kev request and criteria</a>,
+  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/decision/clef.go#L89-L136">Clef criteria</a>,
+  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/decision/clef_test.go#L106-L149">Clef JSON legend test</a>,
+  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/decision/pplx.go#L105-L135">PPLX criteria</a>,
+  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/decision/kev_test.go#L15-L60">Kev rendered score label test</a>,
+  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/decision/kev_test.go#L60-L73">Kev null state test</a>,
+  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/decision/kev.go#L238">Kev rounding</a>,
+  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/decision/systemone.go#L323-L337">float64 score calculation</a>,
+  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/decision/strands.go#L54-L65">Strands label trimming</a>,
+  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/decision/systemone.go#L350-L359">legend serialization</a>,
+  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/decision/d3.go#L12-L91">D3 and AutoTrust criteria</a>,
+  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/decision/autotrust_decision_test.go#L45-L68">D3 and AutoTrust scores with omitted instructions</a>,
+  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/decision/types.go">decision reply definitions</a>,
+  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L899-L1096">local decision runner branches</a>,
+  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/cloud_proxy.go#L71-L136">cloud passthrough</a>.</li>
+<li><code>keep_alive</code> shares Go's duration decoder across inference, embedding
+  and decision requests. The wire forms are a Go duration string or
+  numeric seconds. Negative durations keep a model resident and zero
+  requests immediate unload. The prepared inference and embedding types
+  encode duration strings plus numeric zero and minus one. System One
+  also exposes integer seconds through its existing keep-alive codec.
+  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/api/types.go#L1387-L1427">Duration decoder</a>.</li>
+<li>Balance and usage proxy the hosted response and have no Go success
+  structs in this pin. The Haskell hosted balance projection covers
+  <code>included.balance_usd</code>, <code>included.allowance_usd</code>, <code>included.period</code>
+  (<code>from</code>, <code>until</code>), legacy <code>included.session</code>/<code>included.weekly</code>
+  (<code>remaining_percent</code>, <code>resets_at</code>), and <code>purchased.balance_usd</code>.
+  Usage projects <code>range</code>, <code>scope</code>, <code>granularity</code>, <code>group_by</code>,
+  <code>from</code>, <code>until</code>, <code>totals</code>, <code>buckets[]</code>. Summaries have
+  <code>request_count</code>, <code>usage_usd</code>, <code>input_tokens</code>, <code>cached_input_tokens</code>,
+  <code>output_tokens</code>; grouped summaries also have <code>groups[]</code> with
+  <code>model</code> and the same metrics, plus <code>remainder</code>. Buckets add
+  <code>from</code>, <code>until</code>, <code>partial</code>. Experimental web uses the same search
+  and fetch schemas as the hosted target. <code>signin_url</code> belongs to the
+  provider error envelope and is deliberately absent from redacted local
+  errors. The recommendations cache ingests a Go response envelope and
+  serves only its recommendation list.
+  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L2684-L2821">configured account/web handlers</a>,
+  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/api/types.go#L1012-L1125">web and discovery Go fields</a>,
+  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L2464-L2478">recommendations handler</a>,
+  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/model_recommendations.go">recommendation cache</a>,
+  <a href="https://docs.ollama.com/api/balance">hosted balance</a>,
+  <a href="https://docs.ollama.com/api/cloud-usage">hosted usage</a>.</li>
+</ul>
+<h3 id="opt-in-additions-and-completeness">Opt-in additions and completeness</h3>
+<table>
+<thead>
+<tr>
+<th>Inventory gap</th>
+<th>Prepared coverage</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Chat and Generate runner selection and context controls</td>
+<td><code>prepareNativeChat</code>, <code>prepareNativeChatStream</code>, <code>prepareNativeGenerate</code> and <code>prepareNativeGenerateStream</code> write <code>runner</code>, <code>truncate</code> and <code>shift</code> when supplied. Generate accepts the optional <code>template</code> override</td>
+</tr>
+<tr>
+<td>Chat tool fields and explicit empty arrays</td>
+<td>Both Native Chat operations accept optional tool declarations with caller-supplied <code>type</code> and JSON <code>items</code> for model templates and encode even an empty supplied list</td>
+</tr>
+<tr>
+<td>Generate continuation</td>
+<td>Both Native Generate operations accept deprecated <code>context</code> and project the terminal vector for reuse in a follow-up</td>
+</tr>
+<tr>
+<td>Inference identity and remote origin</td>
+<td>The opt-in operations project <code>model</code>, <code>created_at</code>, <code>remote_model</code> and <code>remote_host</code> on single, progress and terminal results</td>
+</tr>
+<tr>
+<td>Modern Embed runner selection</td>
+<td><code>prepareEmbedWithRunner</code> shares the local input profile and vector checks</td>
+</tr>
+<tr>
+<td>Tags capabilities and details, PS runner</td>
+<td><code>prepareNativeTags</code> and <code>prepareNativePS</code> expose the additional fields and keep the original reply bytes</td>
+</tr>
+<tr>
+<td>System One runner, JSON input and legends, answer order and cached token count</td>
+<td><code>nativeSystemOneRequest</code> preserves checked JSON state and question bytes, including scalar state, optional JSON instructions and JSON-valued choice, noul and score criteria. <code>prepareNativeSystemOne</code> sends the selector, returns typed answers in submitted question order, exposes JSON score legends in scale order and projects <code>prompt_eval_cached_count</code>. The legacy operation uses string score criteria and legends and lists answers by sorted name</td>
+</tr>
+<tr>
+<td>Failure envelope metadata</td>
+<td><code>decodeNativeError</code> interprets <code>error</code>, optional <code>signin_url</code> and remote <code>StatusCode</code> and <code>Status</code> from the original wire bytes. The executor reads the HTTP response status separately</td>
+</tr>
+</tbody>
+</table>
+<p>The prepared operations cover all 29 configured-server native routes. The field inventory
+records the remaining boundaries on a pinned native completeness claim.
+<code>_debug_render_only</code> is a diagnostic control with its own reply shape.
+The opt-in System One decoder binds replies to question types, choice
+keys and score scale indices. Go declarations for recommendation <code>mappings</code>,
+Create <code>adapters</code> and System One <code>videos</code> are listed with their effective
+handler behavior above. This audit supports statements about the pinned
+native surface. Release-level completeness is gated on independent
+review and the hosted CI checks for the reviewed and merged revisions.</p>
+</main>
+</body>
+</html>

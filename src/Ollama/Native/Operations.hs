@@ -4,9 +4,13 @@
 
 -- | Bind exact request bytes or upload digest metadata to a matching status
 -- and response view. Build inputs with "Ollama.Native.Contracts" and split
--- NDJSON with "Ollama.Native.Framing". HTTP execution, credentials, raw
--- relay and file uploads belong to the application. A shared effectful
--- executor with @Client@, @runSingle@ and @runStream@ is future design.
+-- NDJSON with "Ollama.Native.Framing". Applications can supply transport,
+-- credentials and blob bytes or use the separate
+-- <https://github.com/black-belt-badger/ollama-client ollama-client> executor.
+--
+-- Start with 'prepareChat' and the
+-- <manual/public-api-guide.html#run-the-chat-example offline Chat quickstart>.
+-- The <manual/cookbook.html cookbook> lists the tested recipes.
 module Ollama.Native.Operations
   ( PreparedSingle, PreparedStream, PreparedUpload
   , RequestHead, requestMethod, requestPath, requestQuery, requestDestination, requestContentType
@@ -254,15 +258,21 @@ decodeNativeError bytes =
       | 400 <= status && status <= 599 = pure status
       | otherwise = fail "expected an HTTP error status"
 
--- | Prepare single Chat for the selected destination, with a matching terminal-result
--- decoder.
+-- | Prepare single Chat for the selected destination. Inspect the request
+-- with 'singleRequest', then select a body rule with 'singleResponse' and
+-- apply it with 'interpretBody'. The
+-- <manual/cookbook.html#chat-and-generate Chat and Generate recipes> compare the configured-server
+-- and direct-cloud requests.
 prepareChat :: Destination -> ChatInput -> PreparedSingle ChatFinal
 prepareChat destination input =
   let !logprobs = chatProbabilityRequested input
   in prepareJSON destination Chat.chatEndpoint (encodeChat False defaultInferenceControls Nothing input)
        (RequiredBody (singleInference ChatFinal (decodeChat logprobs)))
 
--- | Prepare streamed Chat. Each record is interpreted through streamResponse.
+-- | Prepare streamed Chat. 'streamResponse' selects the record decoder
+-- for the actual status. The
+-- <manual/public-api-guide.html#display-the-same-answer-a-piece-at-a-time Chat walkthrough>
+-- shows how to frame the response and display each delta.
 prepareChatStream :: Destination -> ChatInput -> PreparedStream ChatPart ChatFinal
 prepareChatStream destination input =
   let !logprobs = chatProbabilityRequested input

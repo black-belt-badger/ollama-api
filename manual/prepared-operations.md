@@ -155,21 +155,8 @@ best-effort metadata projection.
 
 ### Offline inference fixtures
 
-Send `messages:[{"role":"user","content":"Say hello"}]` to `/api/chat` and
-`prompt:"Say hello"` to `/api/generate`, with model `fixture`. The four prepared
-variants supply the matching `stream` bit. All success fixtures use status 200.
-
-| Mode | Response records in wire order | Expected interpretation |
-| --- | --- | --- |
-| Chat single | `{"message":{"role":"assistant","content":"Hello!"},"done":true,"eval_count":2}` | Whole message and count 2 |
-| Generate single | `{"response":"Hello!","done":true,"total_duration":17}` | Whole output and 17 ns |
-| Chat stream | `{"message":{"role":"assistant","content":"Hel"},"done":false}` LF `{"message":{"role":"assistant","content":"lo!"},"done":true,"eval_count":2}` LF | Progress `Hel`, then completed with `lo!` and count 2 |
-| Generate stream | `{"response":"Hel","done":false}` LF `{"response":"lo!","done":true,"total_duration":17}` LF | Progress `Hel`, then completed with `lo!` and 17 ns |
-| Generate stream error | `{"response":"Hel","done":false}` LF `{"error":"model stopped"}` LF | Progress then provider failure |
-| Generate stream EOF | `{"response":"Hel","done":false}` LF then EOF | Progress then premature EOF |
-| Caller stop | Generate stream success bytes, return `Stop` after `Hel` | Caller stopped, even with terminal bytes already buffered |
-| Early completion | Generate stream success bytes and an invalid or oversized line in the same read | Completed with the terminal delta and metrics |
-| Split terminal | Split `"lo!"` over two reads and omit the final LF | Same completion on EOF |
+For runnable success fixtures, see the [Chat and Generate recipes](cookbook.md#chat-and-generate).
+The cookbook also covers [stream completion and errors](cookbook.md#stream-completion).
 
 ## Native Generate contract decisions
 
@@ -806,19 +793,9 @@ diagnostic handling for those responses.
 
 ## Effectful execution with ollama-client
 
-The separate [ollama-client](https://github.com/black-belt-badger/ollama-client)
-package executes these contracts through `Ollama.Native.Client`. Its
-`withClient` scope manages HTTP/TLS and resource lifetimes. Use `runSingle`
-for a typed reply, `runStream` or `runStreamWithTerminal` for ordered
-callbacks, and `runUpload` for digest-verified bytes or a file snapshot.
-With `runStream`, read any final delta from `Completed final`.
-The `runStreamWithTerminal` handler receives the terminal value once. A progress
-callback can return `Stop` to end the stream.
-
-The [ollama-client README](https://github.com/black-belt-badger/ollama-client)
-leads to configuration and typed failure handling. Applications supplying
-their own transport can still inspect the prepared request and select its
-response rule from the actual status.
+The [public API guide](public-api-guide.md#execute-a-prepared-operation-with-ollama-client)
+covers the separate `ollama-client` package and its executors for prepared
+operations.
 
 ## Names and release boundaries
 

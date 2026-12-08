@@ -16,10 +16,9 @@ managed HTTP execution. Both packages are preparing for a
 - `Ollama.Native.Operations` prepares single, streaming and blob-upload
   operations and exposes their request and response views.
 
-**New to the library?** Use the [offline Chat quickstart](manual/public-api-guide.md)
-to prepare a request and get `Hello!` from a supplied fixture. Then use
-`Ollama.Native.Framing` to [display the same reply incrementally](manual/public-api-guide.md#display-the-same-answer-a-piece-at-a-time)
-and try the [endpoint cookbook and public module examples](manual/cookbook.md).
+Start with the [offline Chat quickstart](manual/public-api-guide.md).
+It takes you from a prepared request to a tested cookbook recipe in a
+Git checkout or an unpacked source archive.
 Use the private reporting path in the [security policy](SECURITY.md).
 
 We use AI-assisted software engineering (AI4SE) to refine issues,
@@ -66,12 +65,7 @@ The separate GHC 9.14.2 profile is for local experiments. Its lock selects
 newer `tagged` and `unordered-containers` versions to accommodate the
 compiler's bundled `template-haskell`.
 
-## Try the shipped examples
-
-The [Chat walkthrough](manual/public-api-guide.md) includes build commands for
-both a Git checkout and an extracted source archive. The example runner
-accepts one or more recipe names, `list` to print the choices, `stream` to
-display Chat one delta at a time, and `all` to run the full set.
+## Documentation
 
 - [Endpoint cookbook and module index](manual/cookbook.md)
 - [Prepared-operations reference](manual/prepared-operations.md)

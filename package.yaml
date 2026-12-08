@@ -22,7 +22,6 @@ license: MIT
 license-file: LICENSE
 extra-source-files:
   - package.yaml
-  - examples/Offline.hs
 extra-doc-files:
   - AGENTS.md
   - CLAUDE.md
@@ -36,9 +35,19 @@ extra-doc-files:
   - manual/native-coverage.md
   - manual/prepared-operations.md
   - manual/public-api-guide.md
+  - manual/*.html
   - design/public-surface-recommendations.md
   - design/requirements.md
   - memory/release-state.md
+  # Targets of relative links in the manuals copied into Haddock output.
+  - LICENSE
+  - examples/*.hs
+  - src/Ollama/Chat.hs
+  - src/Ollama/Generate.hs
+  - src/Ollama/GenerationFields.hs
+  - src/Ollama/Image.hs
+  - test/native/ExampleSpec.hs
+  - test/native/NativeSpec.hs
 dependencies:
   - base >= 4.16.4.0 && < 5
 ghc-options:

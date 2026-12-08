@@ -1,0 +1,295 @@
+<!doctype html>
+<!-- Generated from the matching Markdown by ci/RenderManual.py. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Get Hello! offline · ollama-api</title>
+<style>
+  body { color: #202124; background: #fff; font: 1rem/1.6 system-ui, sans-serif;
+          max-width: 76rem; margin: auto; padding: 1.5rem; }
+  a { color: #174b93; }
+  code { background: #f3f5f7; overflow-wrap: anywhere; }
+  pre { background: #f3f5f7; overflow: auto; padding: .8rem; }
+  table { display: block; overflow: auto; border-collapse: collapse; }
+  th, td { border: 1px solid #c8cdd3; padding: .4rem .65rem; vertical-align: top; }
+  th { background: #f3f5f7; text-align: left; }
+</style>
+</head>
+<body>
+<main>
+<h1 id="get-hello-offline">Get Hello! offline</h1>
+<p>Prepare a Chat request and decode a supplied reply using <code>ollama-api</code>.
+Start with <code>Ollama.Native.Contracts</code> for validated inputs and typed results
+and <code>Ollama.Native.Operations</code> for request preparation and reply
+interpretation. The example uses a made-up model name and synthetic
+response bytes. You need a Haskell build and the package dependencies.
+The example runs without an Ollama server, a model download or credentials.</p>
+<h2 id="run-the-chat-example">Run the Chat example</h2>
+<p>Run one of the following blocks from the root of your Git checkout or
+unpacked source archive. Keep the same shell for the later commands,
+which use the <code>runner</code> path set here. The first build may fetch dependencies.</p>
+<p>In a Git checkout, use Stack 3.11.1 and GHC 9.10.3 on your path.
+Stack uses the checked-in dependency lock. Select the exact library unit
+from Stack's local package database to build the runner against this checkout.</p>
+<pre><code class="language-sh">stack --system-ghc --no-install-ghc --lock-file error-on-write build ollama-api:lib
+local_db=$(stack --system-ghc --no-install-ghc --lock-file error-on-write path --local-pkg-db)
+unit=$(ghc-pkg --package-db=&quot;$local_db&quot; field ollama-api id --simple-output)
+mkdir -p .stack-work/offline
+runner=.stack-work/offline/ollama-offline
+stack --system-ghc --no-install-ghc --lock-file error-on-write exec ghc -- \
+  --make -i -iexamples -hide-all-packages -Wall -Wcompat -Werror \
+  -package base -package aeson -package bytestring -package text -package-id &quot;$unit&quot; \
+  -outputdir .stack-work/offline -o &quot;$runner&quot; examples/Offline.hs
+&quot;$runner&quot; prepareChat
+</code></pre>
+<p>In an unpacked source archive, use GHC 9.10.3 and cabal-install
+3.16.1.0 on your path. <code>cabal exec</code> supplies the package environment for
+the library built from this archive and its dependencies.</p>
+<pre><code class="language-sh">cabal build lib:ollama-api
+mkdir -p dist-newstyle/offline
+runner=dist-newstyle/offline/ollama-offline
+cabal exec -- ghc --make -i -iexamples -Wall -Wcompat -Werror \
+  -outputdir dist-newstyle/offline -o &quot;$runner&quot; examples/Offline.hs
+&quot;$runner&quot; prepareChat
+</code></pre>
+<p>The example prints this request and result. The request has an empty query.</p>
+<pre><code class="language-text">prepareChat
+Request POST /api/chat
+Destination ConfiguredServer, identity ConfiguredByExecutor
+Content-Type application/json
+Body {&quot;model&quot;:&quot;fixture&quot;,&quot;messages&quot;:[{&quot;role&quot;:&quot;user&quot;,&quot;content&quot;:&quot;Say hello&quot;}],&quot;stream&quot;:false}
+Fixture 200 {&quot;message&quot;:{&quot;role&quot;:&quot;assistant&quot;,&quot;content&quot;:&quot;Hello!&quot;},&quot;done&quot;:true}
+Result &quot;Hello!&quot;
+</code></pre>
+<h2 id="from-input-to-answer">From input to answer</h2>
+<pre><code class="language-text"> model + user message
+          |
+     prepareChat
+       /      \
+ HTTP request   prepared operation + status 200
+                       |
+                    body rule + fixture bytes
+                       |
+                     Hello!
+</code></pre>
+<p>Validate the model name, add a user message and call <code>prepareChat</code>.
+Use <code>singleRequest</code> to inspect the method, path and exact JSON bytes.
+With the reply bytes already buffered, pass the prepared value, HTTP
+status and bytes to <code>interpretSingle</code>, then read the assistant message
+from the resulting <code>ChatFinal</code>.</p>
+<p>The helper and its failure type live in the shipped
+<a href="../examples/QuickstartCheck.hs">Chat quickstart source</a>. Follow
+<a href="cookbook.html#chat-and-generate"><code>prepareChat</code> in the cookbook</a> to run the
+same fixture and compare its configured-server and direct-cloud requests.</p>
+<pre><code class="language-haskell">{-# LANGUAGE OverloadedStrings #-}
+
+module QuickstartCheck (helloInput, helloRequest, helloReply, helloFixture,
+                        SingleFailure (..), interpretSingle) where
+
+import Data.ByteString (ByteString)
+import Data.Text (Text)
+import Ollama.Native.Contracts
+  (ChatFinal, ChatInput, Destination (ConfiguredServer), Model, ProtocolError, UnexpectedStatus,
+   chatContent, chatInput, defaultChatOptions, finalMessage, mkModel, userMessage)
+import Ollama.Native.Operations
+  (PreparedSingle, interpretBody, prepareChat, singleResponse)
+
+helloInput :: Model -&gt; ChatInput
+helloInput model = chatInput model [userMessage &quot;Say hello&quot;] defaultChatOptions
+
+helloRequest :: Maybe (PreparedSingle ChatFinal)
+helloRequest = do
+  model &lt;- mkModel &quot;fixture&quot;
+  pure (prepareChat ConfiguredServer (helloInput model))
+
+data SingleFailure
+  = StatusRejected UnexpectedStatus
+  | BodyRejected ProtocolError
+  deriving (Eq, Show)
+
+interpretSingle :: PreparedSingle a -&gt; Int -&gt; ByteString -&gt; Either SingleFailure a
+interpretSingle prepared status bytes = do
+  rule &lt;- either (Left . StatusRejected) Right (singleResponse prepared status)
+  either (Left . BodyRejected) Right (interpretBody rule bytes)
+
+helloReply :: PreparedSingle ChatFinal -&gt; Int -&gt; ByteString -&gt; Either SingleFailure Text
+helloReply prepared status bytes =
+  chatContent . finalMessage &lt;$&gt; interpretSingle prepared status bytes
+
+helloFixture :: ByteString
+helloFixture = &quot;{\&quot;message\&quot;:{\&quot;role\&quot;:\&quot;assistant\&quot;,\&quot;content\&quot;:\&quot;Hello!\&quot;},\&quot;done\&quot;:true}&quot;
+</code></pre>
+<p>Chat 404 yields <code>StatusRejected (UnexpectedStatus 404)</code> before the body is
+examined. Some operations accept a status specifically to read an error
+envelope. A valid error envelope at 401 from <code>prepareMe</code> yields
+<code>BodyRejected (ProviderError "local Ollama returned an error")</code>.</p>
+<p>An HTTP executor can call <code>singleResponse prepared status</code> as soon as the
+response headers arrive. On success it can collect the bytes under its own
+limit and pass them to <code>interpretBody rule bytes</code>. See the <a href="cookbook.html#status-and-body-rules">body
+rules</a> for required, optional and
+zero-byte replies.</p>
+<h2 id="display-the-same-answer-a-piece-at-a-time">Display the same answer a piece at a time</h2>
+<p>Add <code>Ollama.Native.Framing</code> for bounded record splitting when you read
+the streaming response in chunks.</p>
+<pre><code class="language-sh">&quot;$runner&quot; stream
+&quot;$runner&quot; prepareChatStream
+</code></pre>
+<p>The first command prints the prepared request, then displays <code>Hel</code> and
+<code>lo!</code> as separate writes on one line. The second prints the supplied
+records and checks both deltas and the terminal metric.</p>
+<pre><code class="language-text">Request POST /api/chat
+Destination ConfiguredServer, identity ConfiguredByExecutor
+Content-Type application/json
+Body {&quot;model&quot;:&quot;fixture&quot;,&quot;messages&quot;:[{&quot;role&quot;:&quot;user&quot;,&quot;content&quot;:&quot;Say hello&quot;}],&quot;stream&quot;:true}
+Hello!
+</code></pre>
+<p>The supplied HTTP 200 has two NDJSON records with a blank CRLF line between
+them. The first read ends inside the first record.</p>
+<pre><code class="language-json">{&quot;message&quot;:{&quot;role&quot;:&quot;assistant&quot;,&quot;content&quot;:&quot;Hel&quot;},&quot;done&quot;:false}
+
+{&quot;message&quot;:{&quot;role&quot;:&quot;assistant&quot;,&quot;content&quot;:&quot;lo!&quot;},&quot;done&quot;:true,&quot;eval_count&quot;:2}
+</code></pre>
+<ol>
+<li>Call <code>prepareChatStream</code> with the same input. Inspect its request with
+   <code>streamRequest</code>, then use <code>streamResponse prepared 200</code> to select the
+   record decoder.</li>
+<li>Start a framer with a positive byte limit. In the example the limit is
+   128 bytes per record excluding LF. On <code>NeedInput pending</code>, keep that
+   framer and supply the next read. On <code>Frame record rest</code>, skip blank
+   records and feed each other record to the selected decoder.</li>
+<li>Display each <code>Progress</code> delta as it arrives. Process the saved remainder
+   with a fresh framer before reading another chunk. On <code>Terminal final</code>,
+   display <code>finalMessage final</code> once and stop before reading the rest. The
+   terminal record reports an evaluation count of 2 in this fixture.</li>
+</ol>
+<p>The shipped <a href="../examples/StreamExample.hs">streaming source</a> yields the
+next event on demand, and the <a href="../examples/Offline.hs">display loop</a> flushes
+each progress delta before asking for the next event. In a transport adapter,
+the same order lets the consumer stop or slow subsequent reads.</p>
+<h2 id="what-to-try-next">What to try next</h2>
+<p>Run <code>"$runner" all</code> for the whole example set, or pick a recipe from
+the <a href="cookbook.html">endpoint cookbook</a>. The cookbook also has a
+<a href="cookbook.html#public-module-index">worked index of all public modules</a> and
+<a href="cookbook.html#troubleshooting">troubleshooting cases</a>.</p>
+<h2 id="choose-a-surface">Choose a surface</h2>
+<table>
+<thead>
+<tr>
+<th>Module</th>
+<th>Use it for</th>
+<th>Responsibility left to you</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Ollama.Native.Contracts</code></td>
+<td>Validated model/input types, typed replies and protocol errors</td>
+<td>Whether a model or operation suits the chosen server</td>
+</tr>
+<tr>
+<td><code>Ollama.Native.Operations</code></td>
+<td>Prepared single, stream and blob-upload requests plus matching response rules</td>
+<td>HTTP, identity, authorization, body limits and cancellation</td>
+</tr>
+<tr>
+<td><code>Ollama.Native.Framing</code></td>
+<td>Bounded incremental NDJSON record splitting</td>
+<td>Stream completion policy and deciding whether to read more</td>
+</tr>
+<tr>
+<td><code>Ollama.Chat</code>, <code>Ollama.Generate</code> and other legacy <code>Ollama.*</code> modules</td>
+<td>Compatibility with the original exact-byte protocol encoders and decoders</td>
+<td>Using their older lower-level interfaces correctly</td>
+</tr>
+</tbody>
+</table>
+<p>The prepared-operation rules are paired with the specific request and
+response profile. The lower-level modules preserve their historical codec
+behavior for callers using those interfaces.</p>
+<p>The public <code>Ollama.Native.Contracts</code> facade re-exports relevant types from
+legacy and internal modules. The <a href="prepared-operations.html">prepared-operations reference</a>
+records the route and error decisions. The
+<a href="native-coverage.html">coverage profile</a> identifies precisely which behaviors
+were verified against the pinned server source, and where hosting/model
+capabilities remain conditional.</p>
+<h2 id="read-request-metadata">Read request metadata</h2>
+<p><code>requestDestination</code> yields <code>ConfiguredServer</code> or <code>OllamaCloud</code>.
+<code>requestIdentity</code> returns one of four <strong>requirements</strong>, not a credential:</p>
+<table>
+<thead>
+<tr>
+<th>Identity</th>
+<th>Meaning for the executor</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ConfiguredByExecutor</code></td>
+<td>Use application policy for the configured server</td>
+</tr>
+<tr>
+<td><code>SignedInServerAccount</code></td>
+<td>The configured server uses its own signed-in account</td>
+</tr>
+<tr>
+<td><code>DirectCloudBearer</code></td>
+<td>Direct cloud access requires an authorized bearer credential</td>
+</tr>
+<tr>
+<td><code>PublicCloudCatalog</code></td>
+<td>Direct cloud catalog is public</td>
+</tr>
+</tbody>
+</table>
+<p>Do not forward bearer tokens to an arbitrary configured-server origin, to a
+redirected origin, or to a public catalog endpoint just because one exists.
+The pure library neither supplies nor audits credentials. TLS trust, proxy
+rules, redirects, authorization gates and paid-request confirmation belong
+to the caller or to the managed transport in <code>ollama-client</code>.</p>
+<h2 id="model-lifecycle-and-uploads">Model lifecycle and uploads</h2>
+<p>Prepared operations cover catalog discovery, model details, running models,
+version and readiness, create/pull/push/copy/delete, embeddings, System One,
+account data and certain web routes. <strong>Not every route is portable.</strong> Some
+require a configured server, while others permit either destination. The
+prepared request's destination and identity are authoritative for execution.</p>
+<p><code>prepareBlobUpload</code> yields a <code>PreparedUpload</code> describing the request and a
+validated digest; <strong>it does not read or upload the blob</strong>. The executor must
+read a caller-authorized source, verify the expected digest/length as needed,
+stream the octets with resource limits and apply the actual upload response
+rule. It must not mistake the digest for an already transmitted body.</p>
+<p>Avoid retries after uncertain dispatch or after any streamed output unless
+a specific operation and policy prove replay safe. No retry policy is encoded
+in <code>ollama-api</code>.</p>
+<h2 id="errors-and-guarantees">Errors and guarantees</h2>
+<ul>
+<li>Input smart constructors report <code>Maybe</code> or <code>Either InputError</code> before any
+  request can be sent. A validated input is not proof of server capability.</li>
+<li>The prepared interpreter preserves protocol errors, error precedence and
+  exact numeric/JSON spellings where its contract requires them. It does not
+  automatically sanitize every provider error; applications must apply
+  context-appropriate redaction.</li>
+<li>Inference completion and terminal metrics have stricter checked semantics
+  than some of the older codec modules. Use the same prepared value for both
+  request bytes and decoder; do not match an unrelated decoder to a request.</li>
+<li>Client-side timeouts, unsupported HTTP statuses, midstream disconnects
+  and partial effects need distinct error handling. Successful parsing does
+  not imply authorization, provider truth or a correct model-generated answer.</li>
+<li>The verified GHC matrix is documented in the
+  <a href="../README.md">repository README</a>; it is evidence for particular locked
+  dependency plans, <strong>not a promise that every lower-bound combination was
+  tested</strong>, nor a claim of Windows/macOS CI coverage.</li>
+</ul>
+<h2 id="execute-a-prepared-operation-with-ollama-client">Execute a prepared operation with ollama-client</h2>
+<p>Use <code>Ollama.Native.Client</code> from the separate
+<a href="https://github.com/black-belt-badger/ollama-client">ollama-client</a> package.
+Configure and scope a client with <code>withClient</code>, then pass the prepared
+operation to <code>runSingle</code>, <code>runStream</code>, <code>runStreamWithTerminal</code> or
+<code>runUpload</code>. The client supplies HTTP/TLS, credential routing, typed
+failures, ordered callbacks and verified upload sources. The application
+chooses the model, decides whether to send the request and handles the result.</p>
+<p>The client quickstart linked from the <a href="https://github.com/black-belt-badger/ollama-client">ollama-client README</a>
+uses the same prepared Chat operation shown here.</p>
+</main>
+</body>
+</html>

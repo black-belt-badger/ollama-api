@@ -9,32 +9,38 @@ The example runs without an Ollama server, a model download or credentials.
 
 ## Run the Chat example
 
-From a Git checkout with Stack 3.11.1 and GHC 9.10.3 on your path, build the
-library using the checked-in dependency lock, then compile the shipped
-example against the registered package.
+Run one of the following blocks from the root of your Git checkout or
+unpacked source archive. Keep the same shell for the later commands,
+which use the `runner` path set here. The first build may fetch dependencies.
+
+In a Git checkout, use Stack 3.11.1 and GHC 9.10.3 on your path.
+Stack uses the checked-in dependency lock. Select the exact library unit
+from Stack's local package database to build the runner against this checkout.
 
 ```sh
-stack --system-ghc --lock-file error-on-write build ollama-api:lib
+stack --system-ghc --no-install-ghc --lock-file error-on-write build ollama-api:lib
+local_db=$(stack --system-ghc --no-install-ghc --lock-file error-on-write path --local-pkg-db)
+unit=$(ghc-pkg --package-db="$local_db" field ollama-api id --simple-output)
 mkdir -p .stack-work/offline
-stack --system-ghc --lock-file error-on-write exec ghc -- \
+runner=.stack-work/offline/ollama-offline
+stack --system-ghc --no-install-ghc --lock-file error-on-write exec ghc -- \
   --make -i -iexamples -hide-all-packages -Wall -Wcompat -Werror \
-  -package base -package aeson -package bytestring -package text -package ollama-api-0.1.2.0 \
-  -outputdir .stack-work/offline -o .stack-work/offline/ollama-offline examples/Offline.hs
-.stack-work/offline/ollama-offline prepareChat
+  -package base -package aeson -package bytestring -package text -package-id "$unit" \
+  -outputdir .stack-work/offline -o "$runner" examples/Offline.hs
+"$runner" prepareChat
 ```
 
-From an extracted source archive, use GHC 9.10.3 and cabal-install
-3.16.1.0 instead. Cabal may fetch dependencies on the first build. Use the
-dependency unit IDs selected by `cabal exec` and explicitly select the
-library unit built from this archive.
+In an unpacked source archive, use GHC 9.10.3 and cabal-install
+3.16.1.0 on your path. `cabal exec` supplies the package environment for
+the library built from this archive and its dependencies.
 
 ```sh
 cabal build lib:ollama-api
 mkdir -p dist-newstyle/offline
+runner=dist-newstyle/offline/ollama-offline
 cabal exec -- ghc --make -i -iexamples -Wall -Wcompat -Werror \
-  -package-id ollama-api-0.1.2.0-inplace \
-  -outputdir dist-newstyle/offline -o dist-newstyle/offline/ollama-offline examples/Offline.hs
-dist-newstyle/offline/ollama-offline prepareChat
+  -outputdir dist-newstyle/offline -o "$runner" examples/Offline.hs
+"$runner" prepareChat
 ```
 
 The example prints this request and result. The request has an empty query.
@@ -70,8 +76,9 @@ status and bytes to `interpretSingle`, then read the assistant message
 from the resulting `ChatFinal`.
 
 The helper and its failure type live in the shipped
-[Chat quickstart source](../examples/QuickstartCheck.hs). The runner's
-[single-response recipes](../examples/Recipe.hs) use the same helper.
+[Chat quickstart source](../examples/QuickstartCheck.hs). Follow
+[`prepareChat` in the cookbook](cookbook.md#chat-and-generate) to run the
+same fixture and compare its configured-server and direct-cloud requests.
 
 ```haskell
 {-# LANGUAGE OverloadedStrings #-}
@@ -130,14 +137,13 @@ Add `Ollama.Native.Framing` for bounded record splitting when you read
 the streaming response in chunks.
 
 ```sh
-.stack-work/offline/ollama-offline stream
-.stack-work/offline/ollama-offline prepareChatStream
+"$runner" stream
+"$runner" prepareChatStream
 ```
 
 The first command prints the prepared request, then displays `Hel` and
 `lo!` as separate writes on one line. The second prints the supplied
-records and checks both deltas and the terminal metric. For a Cabal
-build, use `dist-newstyle/offline/ollama-offline` in the same commands.
+records and checks both deltas and the terminal metric.
 
 ```text
 Request POST /api/chat
@@ -175,7 +181,7 @@ the same order lets the consumer stop or slow subsequent reads.
 
 ## What to try next
 
-Run `ollama-offline all` for the whole example set, or pick a recipe from
+Run `"$runner" all` for the whole example set, or pick a recipe from
 the [endpoint cookbook](cookbook.md). The cookbook also has a
 [worked index of all public modules](cookbook.md#public-module-index) and
 [troubleshooting cases](cookbook.md#troubleshooting).
