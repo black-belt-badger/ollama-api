@@ -68,8 +68,7 @@ there, and use a matching checkout to [review the archive](#review-a-source-arch
 On Linux, put GHC and Haddock 9.10.3,
 Stack 3.11.1 and cabal-install 3.16.1.0 on `PATH`. Install Git, GNU
 coreutils, tar, gzip, zlib development headers (`zlib1g-dev` on Debian or
-Ubuntu), and ICU's `uconv` (`icu-devtools`). Set up Pandoc as described under
-[Generate the manuals](#generate-the-manuals).
+Ubuntu), and ICU's `uconv` (`icu-devtools`).
 The first build may fetch dependencies using the checked-in Stack locks.
 Use a writable, executable temporary directory with room for a second
 build. Set `OLLAMA_VERIFY_TMPDIR` to choose that directory if necessary.
@@ -94,35 +93,18 @@ To exercise archive fixtures without a full build, run:
 ./tools/verify-release --archive-fixtures
 ```
 
-### Generate the manuals
+### Manual links from Haddock
 
-The Markdown files in `docs/user-manual/` are the source for the HTML
-manuals shipped with Haddock. From a Git checkout, set up the pinned
-renderer and run the standalone command after editing the Markdown. Put
-[Pandoc 3.8.3](https://github.com/jgm/pandoc/releases/tag/3.8.3) on `PATH`
-along with Stack 3.11.1 and GHC 9.10.3. If another GHC is first on `PATH`,
-set `OLLAMA_VERIFY_POLICY_GHC_BIN` to the GHC 9.10.3 bin directory.
-
-```sh
-./tools/generate-manual
-./tools/generate-manual --check
-```
-
-Include the regenerated HTML in the patch. The release verifier uses the same
-executable to compare generated pages and check relative links in the checkout
-and in each unpacked archive. From the checkout, run
-`./tools/generate-manual --check SOURCE_DIR` to check a specific extraction.
-Use `--check-haddock DIR` to check the guide, cookbook, and recipe links in a
-built Haddock tree.
-
-The [renderer comparison for #67](https://github.com/black-belt-badger/ollama-api/issues/67)
-used Pandoc 3.8.3 with `commonmark+pipe_tables+gfm_auto_identifiers` and the
-project's HTML template. Across five shipped pages, the generated manuals
-preserved all 74 heading IDs, all 286 link destinations and all 16 code
-blocks, including their language classes and copyable text. CommonMark
-renders three list markers as bullets where the old pages showed literal
-hyphens. The Haskell tool rewrites links to the generated pages, preserves
-query and fragment spelling, and checks relative targets and anchors.
+Maintain the user manual in Markdown under `docs/user-manual/`. Haddock links
+to a public repository commit so readers get the guide and recipes for the
+documented package. The pin for the current development version uses the
+[reader walkthrough for #61](https://github.com/black-belt-badger/ollama-api/issues/61).
+When updating those destinations, choose a public revision that contains the
+corresponding guide and examples. Update the Haddock links and the revision in
+`tools/verification/CheckPackage.hs` together, and open the rendered links to
+confirm the destination headings. The verifier checks the rendered links,
+then parses the shipped guides as GitHub-flavored Markdown to validate
+their links and heading anchors offline.
 
 ### Checkout tooling layout
 
@@ -131,8 +113,7 @@ query and fragment spelling, and checks relative targets and anchors.
 | `tools/verify-release` | Contributor and CI launcher for the `verify-release` executable in `tools/verification/VerifyRelease.hs`. |
 | `tools/package.yaml`, `tools/stack.yaml` and its lock | Local `ollama-api-tools` package and GHC 9.10.3 maintainer plan. |
 | `tools/verification/` | `CheckPackage.hs` implements source, archive, link and registration checks. `ImportPolicy.hs` uses the GHC parser and samples from `fixtures/imports/`. `SourceArchive.hs`, `SourceArchiveFixtures.hs` and the legacy checksum live alongside them. |
-| `tools/generate-manual`, `tools/docs/` | Standalone Haskell command in `GenerateManual.hs` and the Pandoc HTML template. |
-| `tools/common/DocLinks.hs` | URL and filesystem checks shared by the package and manual tools. |
+| `tools/common/DocLinks.hs` | URL and filesystem helpers for the package checks. |
 | `stack.yaml`, `packaging/stack/` | Locked library compiler plans. |
 | `packaging/consumer/` | Separate downstream package template and compiler probes used with the independently unpacked library. |
 | `.github/workflows/ci.yml` | Selects the compiler and revision, provisions dependencies and calls the contributor launcher. |

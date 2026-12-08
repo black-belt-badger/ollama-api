@@ -56,18 +56,6 @@ jobs:
             sudo apt-get update
             sudo apt-get install -y --no-install-recommends icu-devtools
           fi
-      - name: Install Pandoc 3.8.3
-        run: |
-          set -euo pipefail
-          bin="$RUNNER_TEMP/pandoc/bin"
-          archive="$RUNNER_TEMP/pandoc-3.8.3-linux-amd64.tar.gz"
-          mkdir -p "$bin"
-          curl --fail --silent --show-error --location \
-            https://github.com/jgm/pandoc/releases/download/3.8.3/pandoc-3.8.3-linux-amd64.tar.gz \
-            --output "$archive"
-          echo "c224fab89f827d3623380ecb7c1078c163c769c849a14ac27e8d3bfbb914c9b4  $archive" | sha256sum --check
-          tar -xzf "$archive" -C "$bin" --strip-components=2 pandoc-3.8.3/bin/pandoc
-          echo "$bin" >> "$GITHUB_PATH"
       - name: Cache compiled Stack dependencies
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:

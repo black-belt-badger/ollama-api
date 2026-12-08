@@ -1,6 +1,6 @@
 name: ollama-api-tools
 version: 0.1.0.0
-synopsis: Local release verification and manual generation for ollama-api
+synopsis: Local release verification for ollama-api
 license: MIT
 
 ghc-options:
@@ -32,18 +32,9 @@ executables:
       - SourceArchiveFixtures
     dependencies:
       - Cabal
+      - cmark-gfm
       - containers
       - ghc == 9.10.3
-      - text
-      - zlib
-  generate-manual:
-    main: GenerateManual.hs
-    source-dirs:
-      - docs
-      - common
-    other-modules:
-      - DocLinks
-    dependencies:
-      - containers
       - tagsoup
       - text
+      - zlib

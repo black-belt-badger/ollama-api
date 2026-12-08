@@ -37,13 +37,12 @@ extra-doc-files:
   - docs/user-manual/native-coverage.md
   - docs/user-manual/prepared-operations.md
   - docs/user-manual/public-api-guide.md
-  - docs/user-manual/*.html
   - docs/requirements/README.md
   - docs/requirements/architecture/README.md
   - docs/requirements/architecture/public-surface-recommendations.md
   - .agents/memory/current-state.md
   - .agents/memory/events.md
-  # Targets of relative links in the manuals copied into Haddock output.
+  # Targets of relative links in the shipped Markdown.
   - LICENSE
   - examples/*.hs
   - src/Ollama/Chat.hs

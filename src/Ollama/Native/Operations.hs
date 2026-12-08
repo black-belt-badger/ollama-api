@@ -9,8 +9,9 @@
 -- <https://github.com/black-belt-badger/ollama-client ollama-client> executor.
 --
 -- Start with 'prepareChat' and the
--- <docs/user-manual/public-api-guide.html#run-the-chat-example offline Chat quickstart>.
--- The <docs/user-manual/cookbook.html cookbook> lists the tested recipes.
+-- <https://github.com/black-belt-badger/ollama-api/blob/2fef0de572c7d81ca0da40500d470ee5bcf54f0c/docs/user-manual/public-api-guide.md#run-the-chat-example offline Chat quickstart>.
+-- The <https://github.com/black-belt-badger/ollama-api/blob/2fef0de572c7d81ca0da40500d470ee5bcf54f0c/docs/user-manual/cookbook.md cookbook>
+-- lists the tested recipes.
 module Ollama.Native.Operations
   ( -- * Prepared requests and response handling
     PreparedSingle, PreparedStream, PreparedUpload
@@ -278,8 +279,8 @@ decodeNativeError bytes =
 -- | Prepare single Chat for the selected destination. Inspect the request
 -- with 'singleRequest', then select a body rule with 'singleResponse' and
 -- apply it with 'interpretBody'. The
--- <docs/user-manual/cookbook.html#chat-and-generate Chat and Generate recipes> compare the configured-server
--- and direct-cloud requests.
+-- <https://github.com/black-belt-badger/ollama-api/blob/2fef0de572c7d81ca0da40500d470ee5bcf54f0c/docs/user-manual/cookbook.md#chat-and-generate Chat and Generate recipes>
+-- compare the configured-server and direct-cloud requests.
 prepareChat :: Destination -> ChatInput -> PreparedSingle ChatFinal
 prepareChat destination input =
   let !logprobs = chatProbabilityRequested input
@@ -288,7 +289,7 @@ prepareChat destination input =
 
 -- | Prepare streamed Chat. 'streamResponse' selects the record decoder
 -- for the actual status. The
--- <docs/user-manual/public-api-guide.html#display-the-same-answer-a-piece-at-a-time Chat walkthrough>
+-- <https://github.com/black-belt-badger/ollama-api/blob/2fef0de572c7d81ca0da40500d470ee5bcf54f0c/docs/user-manual/public-api-guide.md#display-the-same-answer-a-piece-at-a-time Chat walkthrough>
 -- shows how to frame the response and display each delta.
 prepareChatStream :: Destination -> ChatInput -> PreparedStream ChatPart ChatFinal
 prepareChatStream destination input =
