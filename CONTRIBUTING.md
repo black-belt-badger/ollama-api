@@ -77,15 +77,28 @@ build. Set `OLLAMA_VERIFY_TMPDIR` to choose that directory if necessary.
 ./tools/verify-release
 ```
 
-The verifier checks frozen legacy source bytes, exact JSON and error
-semantics, request/response framing and the import policy. It runs both
-strict test suites in the checkout and from fresh Stack and Cabal source
-archives. It validates every gzip member through end of input, compares
-exact TAR paths and bytes before staging, and checks the extracted tree.
-Both archives get Markdown link checks, Haddock cross-links, an independent
-installed-package consumer, public and hidden API boundary checks and all
-shipped offline recipes. The native Hspec suite runs the same recipes and
-uses QuickCheck for stream chunk repartitioning.
+Hackage distributes one source tarball per package version. An `sdist`
+packs the files declared in the Cabal manifest. A checkout can build
+with a file that the manifest forgot to include, so we build and test
+the exact tarball from a clean extraction. Both [Cabal sdist](https://cabal.readthedocs.io/en/stable/cabal-commands.html#cabal-sdist)
+and [Stack sdist](https://docs.haskellstack.org/en/latest/commands/sdist_command/)
+produce the Hackage format. Use Cabal to create the release candidate
+and Stack's locked compiler plans to build and test it.
+
+The verifier uses Hpack to check that the committed Cabal manifest
+matches `package.yaml`. It selects the supplied candidate or generates
+one with `cabal sdist`. The checks cover four kinds of failure.
+
+- Strict tests catch changes in library behavior, including JSON bytes,
+  protocol errors and streaming. They run in the checkout and from the archive.
+- Archive checks compare the packed paths and bytes to the expected source.
+  Markdown links, Haddock and runnable examples check what readers receive.
+- Frozen source, import policy and package registration checks guard
+  legacy compatibility, module visibility and the pure library's dependencies.
+- The independent consumer builds and runs against the extracted library.
+  Compiler probes exercise public imports and hidden modules. The paired
+  release workflow will replace duplicated consumer behavior coverage once
+  the actual Client passes against the exact API candidate. [Issue #78](https://github.com/black-belt-badger/ollama-api/issues/78)
 
 To exercise archive fixtures without a full build, run:
 
@@ -120,13 +133,16 @@ their links and heading anchors offline.
 
 The launcher builds the maintainer executables in the tools project and
 runs the driver with the selected library compiler on `PATH`. The driver
-owns the checks for that plan, creates the library archives and builds the
-library and consumer in fresh projects from the extracted distributions.
+owns the checks for that plan and builds the library and consumer from
+a fresh extraction. It calls the second executable, `check-package`, for
+archive, documentation and package policy checks. This lets the import
+checker use the pinned GHC parser while the driver exercises other compilers.
 Library tests and examples live in `test/` and `examples/`.
 
-The API and client each carry their own `SourceArchive.hs` and
-`SourceArchiveFixtures.hs`. Replay the fixtures in all four Ollama and SEC
-EDGAR packages when changing either file. The locked compiler profiles,
+Both Ollama and both SEC EDGAR libraries carry identical
+`SourceArchive.hs` and `SourceArchiveFixtures.hs` modules. They are
+candidates for shared tooling. Replay the fixtures in all four libraries
+when changing either file. The locked compiler profiles,
 Haskell archive checks and extracted-package probes follow the sibling
 repositories' verification conventions. [Ollama Client](https://github.com/black-belt-badger/ollama-client/tree/4443949/ci), [SEC EDGAR API](https://github.com/black-belt-badger/sec-edgar-api/tree/17deaa7/ci), [SEC EDGAR Client](https://github.com/black-belt-badger/sec-edgar-client/tree/e8fd95e/ci).
 
@@ -180,12 +196,13 @@ OLLAMA_VERIFY_SDIST="$archive" ./tools/verify-release
 ```
 
 For a supplied candidate, set `archive` to its absolute path and compare
-its SHA-256 with the submitter's. The verifier checks the archive against
+its SHA-256 with the submitter's. This file is the verifier's sole archive input.
+The verifier checks it against
 the checkout before extracting and building an independent consumer.
 It prints the checked archive's digest. Use the archive's README and
 quickstart to review the distributed guides. Run the verification programs
 from a Git checkout. Set `OLLAMA_VERIFY_ARTIFACTS` to an existing disk-backed
-directory outside the checkout to retain the archives, Haddock and consumer
+directory outside the checkout to retain the checked archive, Haddock and consumer
 binaries. Otherwise the verifier removes its scratch directory on exit.
 
 ## Review and maintenance
