@@ -88,6 +88,8 @@ docs = Set.fromList
   ]
 packageFiles = Set.unions
   [ libraryFiles, testFiles, exampleFiles, docs
+  , Set.fromList ["manual/" ++ page ++ ".html"
+                 | page <- words "cookbook native-coverage prepared-operations public-api-guide"]
   , Set.fromList ["LICENSE", "package.yaml", cabalFile]
   ]
 legacyFiles = Set.insert legacySpec (Set.map moduleFile (Set.union legacyPublic legacyHidden))

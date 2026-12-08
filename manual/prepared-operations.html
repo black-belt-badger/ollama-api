@@ -1,0 +1,1007 @@
+<!doctype html>
+<!-- Generated from the matching Markdown by ci/RenderManual.py. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prepared native operations · ollama-api</title>
+<style>
+  body { color: #202124; background: #fff; font: 1rem/1.6 system-ui, sans-serif;
+          max-width: 76rem; margin: auto; padding: 1.5rem; }
+  a { color: #174b93; }
+  code { background: #f3f5f7; overflow-wrap: anywhere; }
+  pre { background: #f3f5f7; overflow: auto; padding: .8rem; }
+  table { display: block; overflow: auto; border-collapse: collapse; }
+  th, td { border: 1px solid #c8cdd3; padding: .4rem .65rem; vertical-align: top; }
+  th { background: #f3f5f7; text-align: left; }
+</style>
+</head>
+<body>
+<main>
+<h1 id="prepared-native-operations">Prepared native operations</h1>
+<p>The available pure API covers inference, embedding and blobs from 0.1.1.0
+and adds discovery, management, System One, account and web operations in
+0.1.2.0. The <a href="../CHANGELOG.md">development history</a> records the reconciled
+legacy baseline. Start with the <a href="public-api-guide.html">offline Chat quickstart</a>
+and use the <a href="cookbook.html">cookbook</a> for executable fixture recipes by route.</p>
+<h2 id="available-pure-api">Available pure API</h2>
+<p>Use one pure package with <code>Ollama.Native.Contracts</code> for typed inputs, outputs
+and codecs, <code>Ollama.Native.Operations</code> for preparation and status/response
+interpretation, and <code>Ollama.Native.Framing</code> for NDJSON framing. The prepared types and request head have controlled
+constructors.</p>
+<pre><code class="language-haskell">data PreparedSingle a
+data PreparedStream part final
+data PreparedUpload a
+
+data RequestHead
+requestMethod      :: RequestHead -&gt; ByteString
+requestPath        :: RequestHead -&gt; ByteString
+requestQuery       :: RequestHead -&gt; ByteString             -- encoded, without '?'
+requestDestination :: RequestHead -&gt; Destination
+requestContentType :: RequestHead -&gt; Maybe ByteString
+requestIdentity    :: RequestHead -&gt; RequestIdentity
+data Destination = ConfiguredServer | OllamaCloud
+data RequestIdentity = ConfiguredByExecutor | SignedInServerAccount
+                     | DirectCloudBearer | PublicCloudCatalog
+
+data BodyBytes = NoBody | JSONBytes LazyByteString
+singleRequest :: PreparedSingle a -&gt; (RequestHead, BodyBytes)
+streamRequest :: PreparedStream part final -&gt; (RequestHead, BodyBytes)
+uploadRequest :: PreparedUpload a -&gt; (RequestHead, BlobDigest)
+
+data SingleBody a
+  = RequiredBody (ByteString -&gt; Either ProtocolError a)
+  | OptionalBody a (ByteString -&gt; Either ProtocolError a)
+  | RequireEmpty a
+
+singleResponse :: PreparedSingle a -&gt; Int -&gt; Either UnexpectedStatus (SingleBody a)
+uploadResponse :: PreparedUpload a -&gt; Int -&gt; Either UnexpectedStatus (SingleBody a)
+interpretBody :: SingleBody a -&gt; ByteString -&gt; Either ProtocolError a
+
+data Record part final = Progress part | Terminal final
+streamResponse :: PreparedStream part final -&gt; Int
+               -&gt; Either UnexpectedStatus (ByteString -&gt; Either ProtocolError (Record part final))
+</code></pre>
+<p>An executor sends the exact prepared method, origin-relative path, query, media
+type and JSON bytes, or streams an octet body for a prepared upload. It resolves
+the destination using its own connection configuration. Shared operations can
+take a destination at preparation time when both profiles define the operation.
+Local-only or cloud-only functions fix it. Credentials and TLS configuration
+belong to the executor. Apply the typed response view to the actual status
+before reading for success. Zero bytes select the stored outcome for
+<code>OptionalBody</code> or <code>RequireEmpty</code>. A required JSON body with zero bytes yields
+a missing-body error, and a nonempty body on <code>RequireEmpty</code> yields an
+unexpected-body error. JSON whitespace alone is a nonempty body. Unaccepted
+statuses return <code>UnexpectedStatus</code> with the numeric code. An executor can
+collect a bounded error body for policy-specific diagnostics. Any
+operation-specific JSON provider error in an accepted response is distinguished
+from a decoding error by that operation's decoder. <code>interpretBody</code> applies
+the selected body rule directly to strict bytes. Usage carries an ordered
+encoded query. Other prepared requests have an empty query. Streaming
+consumers handle record framing and completion after <code>streamResponse</code>
+accepts the actual status.</p>
+<h2 id="inference">Inference</h2>
+<p>Build a typed <code>ChatInput</code> from a model, ordered messages and chat options,
+or a <code>GenerateInput</code> from a model, prompt, system text and generation options.
+These inputs carry the request fields and have no stream flag. Options include
+schema/JSON output, thinking, logprobs and model options. Chat messages can
+carry images and tool calls, and generate can carry images, suffix and raw
+mode. Each preparation function writes one explicit <code>stream</code> bit. It also
+selects HTTP 200 and the corresponding JSON or NDJSON decoder. Capture
+request-dependent settings such as requested logprobs during preparation.
+The prepared decoder projects logprobs when requested. The options records
+provide defaults with each optional field omitted. Schema, model options,
+tool parameters and tool arguments reuse checked JSON objects. Tool arguments
+from responses retain the original member order and number spelling when
+encoded into chat history. Tool result references preserve the provider's
+optional tool name and call ID. Images are supplied as bytes and encoded
+as base64.
+Absent thinking settings omit the field. Preserve an explicit provider
+default as JSON null where the profile permits it, alongside booleans and
+nonempty model-defined levels. See the <a href="native-coverage.html#inference-destination-and-model-support">destination and model support notes</a>
+for hosted structured output and other provider limitations.</p>
+<pre><code class="language-haskell">chatInput     :: Model -&gt; [Message] -&gt; ChatOptions -&gt; ChatInput
+generateInput :: Model -&gt; Text -&gt; Text -&gt; GenerateOptions -&gt; GenerateInput
+data ThinkSetting = UseModelDefault | ThinkEnabled Bool | ThinkAt NonEmptyText
+
+prepareChat        :: Destination -&gt; ChatInput -&gt; PreparedSingle ChatFinal
+prepareChatStream  :: Destination -&gt; ChatInput -&gt; PreparedStream ChatPart ChatFinal
+prepareGenerate       :: Destination -&gt; GenerateInput -&gt; PreparedSingle GenerateFinal
+prepareGenerateStream :: Destination -&gt; GenerateInput -&gt; PreparedStream GeneratePart GenerateFinal
+
+data ChatFinal     = ChatFinal     { finalMessage :: ChatPart, chatMetrics :: Metrics }
+data GenerateFinal = GenerateFinal { finalOutput  :: GeneratePart, generateMetrics :: Metrics }
+</code></pre>
+<p>A part contains content, optional thinking, tool calls and logprobs. Include
+role in chat parts. Metrics carry optional terminal reason, token counts and
+durations, with integer nanoseconds for durations. Single mode requires
+<code>done:true</code> and the part contains the complete response. In streamed mode
+<code>Progress</code> supplies each nonterminal part. <code>Terminal</code> contains any final delta
+and metrics. Append the final delta once in an application that accumulates
+text. Keep all progress in the caller's fold so displaying a long stream
+does not require retaining it. A valid <code>done:true</code> terminates inference,
+including an empty final part. In-band <code>{"error":"model stopped"}</code> terminates
+with a provider error. A mixed success/error record is malformed.</p>
+<p>The pure framer exposes one record at a time:</p>
+<pre><code class="language-haskell">data Framer
+data FrameStep = NeedInput Framer | Frame ByteString ByteString
+startFraming  :: PositiveByteCount -&gt; Framer
+positiveByteCount :: Int -&gt; Maybe PositiveByteCount
+frameNext     :: Framer -&gt; ByteString -&gt; Either FrameError FrameStep
+finishFraming :: Framer -&gt; Maybe ByteString
+</code></pre>
+<p><code>Frame raw rest</code> splits at LF with <code>rest</code> starting after the delimiter. The
+executor uses a fresh framer for <code>rest</code> only after the protocol consumer
+requests another record. Split records accumulate across reads. Keep CR in the
+frame for exact relay and accept it as JSON whitespace when decoding CRLF.
+The stream consumer skips whitespace-only records before calling the record
+decoder. At EOF consider a nonblank
+unterminated tail once. A malformed tail is a decode failure. A well-formed
+tail without terminal evidence, blank tail, or EOF between records before
+termination yields <code>PrematureEOF</code>. A terminal record wins over any remaining
+bytes in the same read, including a malformed or oversized next record. No
+further frame checks or transport reads occur after completion, caller stop,
+or an error. Framing limits apply to pending bytes of one record before decode.
+Choose byte limits in application policy. The transport owns reads,
+cancellation and cleanup. Here <code>PrematureEOF</code> names an application-level
+outcome. The framer reports buffered bytes, and the decoder reports protocol
+evidence for one record.</p>
+<p>Prepared Chat validates supplied metadata on every successful record, in
+both the ordinary and opt-in native operations. It uses the same timestamp
+and nonnegative integer count and duration checks as prepared Generate.
+Metadata may be omitted. Completion metrics retain the original timestamp
+text, and opt-in native progress also exposes that text with the remote
+origin fields. This tightens prepared Chat replies that previously passed
+with malformed metadata. The frozen <code>Ollama.Chat</code> codec retains its
+best-effort metadata projection.
+<a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/api/types.go#L646-L691">Pinned Chat response type</a> ·
+<a href="../src/Ollama/Chat.hs">Legacy Chat codec</a></p>
+<h3 id="offline-inference-fixtures">Offline inference fixtures</h3>
+<p>For runnable success fixtures, see the <a href="cookbook.html#chat-and-generate">Chat and Generate recipes</a>.
+The cookbook also covers <a href="cookbook.html#stream-completion">stream completion and errors</a>.</p>
+<h2 id="native-generate-contract-decisions">Native Generate contract decisions</h2>
+<p>These decisions apply to <code>prepareGenerate</code> and <code>prepareGenerateStream</code> for
+native text generation. The evidence uses Ollama revision
+<code>8ae8acb81afba9c3c67adf08190964eb7d1207ef</code>, the pin used by this package's
+coverage map, and Python SDK revision <code>29b7d09d10df5e46810af4d7f1742ccd6ae0a290</code>.
+Server behavior below comes from tracing the pinned source. The fixtures
+exercise the public prepared operations offline at HTTP 200.
+<a href="https://github.com/ollama/ollama/commit/8ae8acb81afba9c3c67adf08190964eb7d1207ef">Ollama pin</a> ·
+<a href="https://github.com/ollama/ollama-python/commit/29b7d09d10df5e46810af4d7f1742ccd6ae0a290">Python SDK pin</a> ·
+<a href="../test/native/NativeSpec.hs">Fixtures</a></p>
+<p>The compatibility baseline is <code>5965f650a216f79d350f7cdf71206684891fb6d4</code>.
+The legacy Generate encoder has its own order. Its response codec requires a
+text field, prioritizes a string error over metadata, rejects errors mixed
+with core generation fields, accepts a reason on progress, and projects
+detailed metrics and logprobs best effort. These legacy behaviors are
+preserved byte for byte. The prepared verdicts below keep the exported types
+and signatures. The PVP notes distinguish changes to observed behavior from
+changes that would require a major version under the Haskell PVP.
+<a href="../src/Ollama/Generate.hs">Legacy codec</a> ·
+<a href="../src/Ollama/GenerationFields.hs">Legacy projections</a> ·
+<a href="https://github.com/black-belt-badger/ollama-api/blob/5965f650a216f79d350f7cdf71206684891fb6d4/src/Ollama/Internal/NativeInference.hs">Prepared baseline</a> ·
+<a href="https://pvp.haskell.org/#version-numbers">Haskell PVP</a></p>
+<h3 id="1-request-object-key-order">1. Request object key order</h3>
+<ul>
+<li><strong>Documented protocol.</strong> JSON object members are unordered. Ollama's examples
+  lead with model and prompt, put thinking before the stream flag in the
+  thinking example, and put format after the stream flag in the schema example.
+  The examples illustrate values and how to request modes.
+  <a href="https://www.rfc-editor.org/rfc/rfc8259.html#section-1">RFC 8259</a> ·
+  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/docs/openapi.yaml#L1318-L1379">Generate examples</a></li>
+<li><strong>Observed upstream.</strong> The handler binds request JSON to named Go fields,
+  then decodes the raw member named <code>think</code> by itself. The Go client sends
+  a JSON-encoded <code>GenerateRequest</code>, whose field declaration order is another
+  example of serialization order.
+  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L308-L329">Handler binding</a> ·
+  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/api/types.go#L65-L136">Go request type</a> ·
+  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/api/client.go#L170-L185">Go client</a></li>
+<li><strong>Verdict and fixtures.</strong> Emit prepared top-level keys in the
+  documentation-oriented order <code>model</code>, <code>prompt</code>, <code>suffix</code>, <code>images</code>, <code>system</code>,
+  <code>think</code>, <code>stream</code>, <code>raw</code>, <code>format</code>, <code>keep_alive</code>, <code>options</code>, <code>logprobs</code>,
+  <code>top_logprobs</code>, omitting fields according to their existing rules. Exact-byte
+  fixtures cover both stream flags. For example, checked options
+  <code>{"seed":42,"temperature":0.8}</code> and <code>{"temperature":0.8,"seed":42}</code> both pass
+  and keep their bytes. Duplicate members remain malformed under the
+  library's JSON policy.</li>
+<li><strong>Alternatives and PVP.</strong> Retaining the old top-level order or sorting keys
+  would send equivalent JSON. The chosen convention changes prepared request
+  bytes when affected options are present. Code that compares whole request
+  bytes can observe the reorder. The Haskell interface has no PVP major change.</li>
+</ul>
+<h3 id="2-metrics-and-log-probabilities">2. Metrics and log probabilities</h3>
+<ul>
+<li><strong>Documented protocol.</strong> The JSON and NDJSON schemas describe optional model
+  text, an ISO 8601 creation timestamp, integer token counts and durations
+  measured in nanoseconds. The guide describes terminal statistics and the
+  single-response schema specifies logprobs when enabled. It describes token
+  strings, numeric log probabilities, integer byte arrays and arrays of
+  alternatives. The stream schema leaves out the logprobs property.
+  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/docs/openapi.yaml#L116-L204">Generate schemas</a> ·
+  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/docs/openapi.yaml#L805-L839">Logprob schemas</a> ·
+  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/docs/api.md#L98-L125">Generate guide</a></li>
+<li><strong>Observed upstream.</strong> The server emits optional metrics from runner
+  counters and timings, fills overall durations at completion, and can
+  stream logprobs on progress even with no visible delta. With
+  <code>stream:false</code> it concatenates content and thinking and accumulates
+  logprobs from every chunk. Go uses float64 scores, and the server produces
+  integer octets from token bytes. Empty optional slices may be omitted.
+  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L760-L837">Chunk and terminal construction</a> ·
+  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L854-L892">Single-response aggregation</a> ·
+  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/api/types.go#L623-L642">Go token types</a> ·
+  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/logprob.go#L8-L44">Server byte conversion</a></li>
+<li><strong>Verdict and fixtures.</strong> Validate present known metrics on every success
+  record and project them at completion. Accept absent metrics, zero and
+  positive <code>Int64</code> counts and durations. Accept complete extended and basic
+  ISO 8601 calendar timestamps with <code>Z</code> or a numeric offset. Fixtures include
+  <code>2024-01-01T01:01:01Z</code>, <code>2023-08-04T08:52:19.385406455-07:00</code>,
+  <code>20230804T155219Z</code> and <code>20230804T085219-0700</code>. The hour-only offset
+  spelling, such as <code>-07</code>, is also accepted. Reject offset hours above 23 or
+  minutes above 59, including <code>+99:99</code>, <code>-2400</code> and <code>+0060</code>, in single replies
+  and in progress and terminal stream records. Fractional seconds may use a
+  period or comma. At <code>24:00:00</code> every fractional digit must be zero, including
+  digits beyond picosecond precision. A <code>:60</code> second must fall in the last
+  minute of a UTC month after applying the offset. The pure decoder checks
+  that placement without consulting a leap-second announcement table.
+  <code>2024-01-01T24:00:00.0000000000000Z</code> and <code>20170101T054460,5+0545</code> are
+  valid, while <code>20240101T240000,0000000000001-0700</code> and
+  <code>2016-12-31T23:59:60-07</code> are malformed. Pass at most 12 fractional digits
+  to the calendar parser and preserve the original text. The 16,000-digit
+  fixtures exercise all three paths within an allocation budget. Reject
+  invalid timestamps and null, fractional, negative, out-of-range or
+  wrong-type counts and timings.
+  <a href="https://datatracker.ietf.org/doc/html/draft-calconnect-vobject-vformat-04#section-5.4.8.4">ISO 8601 basic date-time forms</a> ·
+  <a href="https://www.rfc-editor.org/rfc/rfc3339.html#section-5.6">RFC 3339 numeric offset ranges</a> ·
+  <a href="https://preview.sist.si/sist-preview/81801/f527872a9fe34281ae3a4af8e730f3f8/ISO-8601-1-2019-Amd-1-2022.pdf">ISO 8601-1:2019 Amendment 1, clauses 3.1.1.24 and 5.3.2</a> ·
+  <a href="https://www.rfc-editor.org/rfc/rfc3339.html#section-5.7">RFC 3339 leap-second placement</a></li>
+</ul>
+<p>With logprobs requested, absent or empty arrays contribute no entries. Accept
+  <code>[{"token":"x","logprob":-0.25,"bytes":[0,255],"top_logprobs":[{"token":"y","logprob":0}]}]</code>
+  and validate every generated or alternative token. A requested null
+  array, missing token or score, positive score, float64 overflow, byte
+  outside 0–255, or malformed alternative makes the record malformed.
+  Finite nonpositive scores and integer octets are the library's validation of
+  log probabilities and bytes. Unrequested logprobs are unprojected, so
+  both the valid array and <code>{"logprobs":null}</code> as a member of a success
+  record yield no typed entries. Whole-document checks still apply,
+  including duplicate keys inside unrequested fields.
+- <strong>Alternatives and PVP.</strong> Terminal-only validation would miss invalid
+  progress metrics. Dropping malformed requested entries could make a partial
+  probability sequence look complete. Validating unsolicited entries could
+  make an unused field reject a reply. The stricter prepared metric checks
+  reject malformed inputs that previously passed. Exported types are unchanged,
+  so the fix requires no PVP major change.</p>
+<h3 id="3-missing-and-empty-terminal-response">3. Missing and empty terminal response</h3>
+<ul>
+<li><strong>Documented protocol.</strong> The guide illustrates an explicit empty string for
+  a terminal stream record and for loading or unloading a model. The newer
+  streaming guide also shows a terminal record carrying the last text delta.
+  The OpenAPI success schemas type <code>response</code> as a string and omit it from
+  required fields.
+  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/docs/api.md#L98-L125">Bundled Generate guide</a> ·
+  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/docs/api.md#L434-L484">Load and unload examples</a> ·
+  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/docs/api/streaming.mdx#L5-L23">Streaming guide</a> ·
+  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/docs/openapi.yaml#L116-L204">Success schemas</a></li>
+<li><strong>Observed upstream.</strong> The server's Generate response has a string field
+  serialized even when empty. An empty prompt with <code>keep_alive:0</code> selects
+  unload, while the ordinary empty-prompt path loads the model. Both return
+  one JSON object. On input, the Go SDK unmarshals into a zero-valued struct,
+  so omitted text and an explicit empty string both produce empty Go text.
+  The Python SDK's optional text defaults to <code>None</code>, preserving the
+  distinction between omission and an explicit empty string.
+  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/api/types.go#L1122-L1162">Go response type</a> ·
+  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L479-L490">Unload path</a> ·
+  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L565-L574">Load path</a> ·
+  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/api/client.go#L269-L285">Go SDK</a> ·
+  <a href="https://github.com/ollama/ollama-python/blob/29b7d09d10df5e46810af4d7f1742ccd6ae0a290/ollama/_types.py#L275-L290">Python SDK response</a></li>
+<li><strong>Verdict and fixtures.</strong> Preserve prepared acceptance pending an owner
+  decision on exposing field presence. <code>{"response":"","done":true}</code> carries
+  valid empty text. Separately, <code>{"done":true}</code> omits text and follows the
+  existing prepared fallback to empty text. This fallback is a library
+  compatibility policy. <code>{"response":null,"done":true}</code> is malformed, as is
+  <code>{"done":false}</code> without text. The fixtures cover explicit load and unload,
+  a nonempty terminal delta, and empty and omitted terminal text separately.</li>
+<li><strong>Alternatives and PVP.</strong> Requiring terminal text would match the local Go
+  emitter and would reject previously accepted replies despite the optional
+  schema and permissive SDKs. Exposing absence through
+  <code>generateContent :: Maybe Text</code> would require a PVP major change to the
+  public type. Both changes are deferred. Current prepared and legacy
+  acceptance for this case stays as at the baseline.</li>
+</ul>
+<h3 id="4-provider-error-with-metadata">4. Provider error with metadata</h3>
+<ul>
+<li><strong>Documented protocol.</strong> The error guide identifies an <code>error</code> message for
+  JSON failures and in-band NDJSON errors. Its NDJSON example places the
+  error in a distinct record after progress. The error schema has an
+  <code>error</code> string and permits additional properties. Neither specifies
+  precedence when one object also carries generation payload.
+  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/docs/api/errors.mdx#L16-L36">Error guide</a> ·
+  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/docs/openapi.yaml#L1182-L1187">Error schema</a></li>
+<li><strong>Observed upstream.</strong> The local stream writer uses an internal status to
+  choose the HTTP status before the first record and serializes error text
+  alone on its normal in-band path. The remote-model branch can emit a
+  <code>signin_url</code> in an authorization error, or <code>StatusCode</code>, <code>Status</code> and
+  <code>error</code> when serializing Go <code>StatusError</code>. The Go and streaming Python SDKs
+  detect a nonempty error before decoding the success record. Cloud-proxied
+  response bodies can originate outside the local Generate handler.
+  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L2635-L2664">Local stream writer</a> ·
+  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L452-L475">Remote errors</a> ·
+  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/cloud_proxy.go#L230-L280">Cloud proxy</a> ·
+  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/api/client.go#L221-L257">Go SDK</a> ·
+  <a href="https://github.com/ollama/ollama-python/blob/29b7d09d10df5e46810af4d7f1742ccd6ae0a290/ollama/_client.py#L185-L203">Python SDK</a></li>
+<li><strong>Verdict and fixtures.</strong> Treat <code>model</code>, <code>created_at</code> and extension fields
+  such as <code>status</code> and <code>trace_id</code> as error context, yielding
+  <code>ProviderError</code> for a string <code>error</code>. The context is unprojected.
+  Keep the existing prepared rejection of ambiguous records that include
+  <code>done</code>, <code>done_reason</code>, text, thinking, context tokens, tool calls, numeric
+  metrics or logprobs alongside an error. For example,
+  <code>{"error":"model stopped","model":"fixture"}</code> is a provider failure, and
+  <code>{"error":"model stopped","response":""}</code> and
+  <code>{"error":"model stopped","done":false}</code> are malformed. This is library
+  policy for mixed records. Other HTTP statuses still go through the
+  prepared status contract.</li>
+<li><strong>Alternatives and PVP.</strong> The prepared baseline rejected even model and
+  timestamp context. The context allowance changes those malformed outcomes
+  to provider failures. Adopting SDK-style error precedence for
+  contradictory success payloads would be a separate behavior change.
+  Defer that change unless the owner identifies a provider contract that
+  requires it. The interface has no PVP major change.</li>
+</ul>
+<h3 id="5-nonterminal-completion-reason">5. Nonterminal completion reason</h3>
+<ul>
+<li><strong>Documented protocol.</strong> The OpenAPI schemas describe a string reason for
+  stopping and a boolean completion flag. They specify neither a conditional
+  rule tying the two members together nor a closed set of reason strings.
+  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/docs/openapi.yaml#L125-L183">Generate response and stream schemas</a></li>
+<li><strong>Observed upstream.</strong> The local completion callback fills <code>done_reason</code>
+  only on completion, and Go omits its zero value. The Python SDK
+  describes a terminal-only reason and models it as an optional string
+  independent of the flag. Go's struct unmarshal likewise imposes no
+  cross-field check.
+  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L774-L823">Server callback</a> ·
+  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/api/types.go#L1143-L1147">Go response type</a> ·
+  <a href="https://github.com/ollama/ollama-python/blob/29b7d09d10df5e46810af4d7f1742ccd6ae0a290/ollama/_types.py#L230-L241">Python SDK base response</a></li>
+<li><strong>Verdict and fixtures.</strong> Let <code>done</code> classify the record. A string reason
+  on <code>{"response":"delta","done":false,"done_reason":"future"}</code> leaves it
+  as progress, yielding <code>IncompleteSingle</code> for a single response.
+  <code>{"response":"","done":true,"done_reason":"future"}</code> retains the unknown
+  reason in terminal metrics. A present number or explicit null fails the
+  prepared string type check even on progress. Absent reasons remain optional.</li>
+<li><strong>Alternatives and PVP.</strong> Rejecting a progress record solely for bearing a
+  string reason would add a cross-field policy beyond the schema. A closed
+  enumeration would lose future reason strings. The selected rule preserves
+  string reasons and changes the outcome for incorrectly typed progress
+  reasons previously ignored. It requires no PVP major change.</li>
+</ul>
+<h2 id="embeddings">Embeddings</h2>
+<pre><code class="language-haskell">data TextInputs = TextOne NonEmptyText | TextBatch (NonEmpty Text)
+data EmbedInput = TextInput TextInputs | MediaOne MediaItem
+                | MediaBatch (NonEmpty EmbedItem) | EmptyBatch
+data EmbedItem  = EmbedText Text | EmbedMedia MediaItem
+data EmbedTarget = PortableEmbed Destination | LocalEmbedExtensions
+data Embeddings = Embeddings
+  { vectors :: [[Scientific]], vectorWidth :: Maybe Int, embeddingMetrics :: EmbedMetrics }
+
+mediaItem :: Maybe Text -&gt; Maybe ByteString -&gt; Maybe ByteString
+          -&gt; Either InputError MediaItem  -- text, image bytes, audio bytes
+embedInput :: Model -&gt; EmbedInput -&gt; EmbedOptions -&gt; Either InputError EmbedRequest
+prepareEmbed :: EmbedTarget -&gt; EmbedRequest -&gt; Either InputError (PreparedSingle (Reply Embeddings))
+</code></pre>
+<p><code>MediaItem</code> is constructed from optional text and image/audio values, with
+at least one usable field. Media bytes are encoded as base64 in a single object
+or an array of mixed items. The selected provider profile must support the
+chosen input form. Keep <code>EmbedOptions</code> typed, with positive dimensions when
+supplied. Preparation freezes <code>POST /api/embed</code> JSON and a decoder specialized
+to the number of encoded items. One scalar has count one. In a batch each entry
+occupies one slot even when it carries several modalities. Validate HTTP 200,
+vector count, nonempty vectors and equal vector widths in that order after
+structural JSON decoding. Capture count without copying the request into the
+decoder. The pinned local handler produces the requested positive width on
+nonempty success by shortening wider vectors and rejecting requests wider
+than the native vector or disallowed by the runner. The shared decoder
+requires consistent widths across the batch. A validated <code>Reply</code> retains the
+exact bytes for CLI JSON output.</p>
+<p>The <a href="native-coverage.html#embedding-input-profiles">coverage map</a> records the
+empty-input and multimodal evidence. <code>LocalEmbedExtensions</code> assumes a model
+served locally by the configured server under the pinned profile. It accepts
+both media inputs and an explicit <code>EmptyBatch</code>. The latter sends <code>[]</code> with
+expected count zero and accepts <code>embeddings:[]</code> with no vector width.
+<code>PortableEmbed</code> permits only text input.
+The scalar constructor requires nonempty text. Preserve a blank string inside
+a nonempty array as a counted item. The baseline permits a scalar empty string
+at request construction and rejects an empty vector array on decode.</p>
+<table>
+<thead>
+<tr>
+<th>Submitted input</th>
+<th>HTTP 200 body</th>
+<th>Expected result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>"input":"hello"</code></td>
+<td><code>{"embeddings":[[0.25,-0.5]]}</code></td>
+<td>One vector of width two</td>
+</tr>
+<tr>
+<td><code>"input":["hello","world"]</code></td>
+<td><code>{"embeddings":[[0.25],[-0.5]]}</code></td>
+<td>Two vectors of width one</td>
+</tr>
+<tr>
+<td>Same batch</td>
+<td><code>{"embeddings":[[0.25]]}</code></td>
+<td><code>EmbeddingCardinality 2 1</code></td>
+</tr>
+<tr>
+<td>Same batch</td>
+<td><code>{"embeddings":[[0.25],[-0.5,0.5]]}</code></td>
+<td>Unequal widths</td>
+</tr>
+<tr>
+<td><code>"input":[]</code> on pinned local profile</td>
+<td><code>{"model":"fixture","embeddings":[]}</code></td>
+<td>Zero vectors, absent width</td>
+</tr>
+<tr>
+<td><code>"input":["q",{"text":"q","image":"AA==","audio":"AQ=="}]</code></td>
+<td><code>{"embeddings":[[0.25],[-0.5]]}</code></td>
+<td>Two vectors in input order in the model-capable profile</td>
+</tr>
+</tbody>
+</table>
+<p>The media fixture illustrates JSON shape and decoder evidence. Its bytes are
+synthetic and carry no promise about a model accepting those media contents.</p>
+<h3 id="legacy-embeddings">Legacy embeddings</h3>
+<pre><code class="language-haskell">prepareLegacyEmbeddings :: LegacyEmbeddingsRequest -&gt; PreparedSingle (Reply LegacyEmbeddings)
+legacyEmbedding :: LegacyEmbeddings -&gt; [Double]
+</code></pre>
+<p><code>prepareLegacyEmbeddings</code> sends <code>POST /api/embeddings</code> to the configured
+server. Use <code>LegacyEmbeddingsRequest</code> with a <code>Model</code>, optional runner, one
+<code>Text</code> prompt, optional <code>KeepAlive</code> and optional <code>CheckedObject</code> options.
+The pinned handler forwards cloud model references before its local runner
+and prompt handling. <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/api/types.go#L807-L829">Pinned request and reply types</a> ·
+<a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L1434-L1494">Pinned handler</a></p>
+<p>The JSON field order is <code>model</code>, <code>runner</code> when nonempty, <code>prompt</code>,
+<code>keep_alive</code> when supplied, then <code>options</code>. The prompt always appears as
+a string. On a fresh Go request, a missing or null prompt leaves the
+empty string as its default. The prepared request expresses that case
+with <code>"prompt":""</code>. Absent options encode as <code>"options":null</code>, matching
+a nil Go map. An explicit empty options object encodes as
+<code>"options":{}</code>. Supplied options preserve the checked object's bytes.
+Keep-alive uses the shared <code>0</code>, <code>-1</code> or duration-string encoding.
+<a href="https://pkg.go.dev/encoding/json#Marshal">Go JSON marshalling rules</a> ·
+<a href="https://pkg.go.dev/encoding/json#Unmarshal">Go JSON unmarshalling rules</a></p>
+<p>HTTP 200 requires an exact JSON object with an <code>embedding</code> array of
+finite double-precision numbers. The local handler sends
+<code>{"embedding":[]}</code> when an empty prompt reaches it after successful
+scheduling. An empty vector is a valid legacy reply. The typed result
+keeps component order and the sign of negative zero. <code>Reply</code> retains the
+exact delivered bytes.
+A JSON error envelope at 200 yields <code>ProviderError</code>. An error object
+that also contains <code>embedding</code> is malformed. Other statuses yield
+<code>UnexpectedStatus</code> from <code>singleResponse</code>.</p>
+<h2 id="blobs">Blobs</h2>
+<pre><code class="language-haskell">prepareBlobHead   :: BlobDigest -&gt; PreparedSingle BlobPresence
+prepareBlobUpload :: BlobDigest -&gt; PreparedUpload BlobUpload
+</code></pre>
+<p>Use the existing canonical SHA-256 digest and encode it as one path segment in
+<code>/api/blobs/&lt;digest&gt;</code>. The local <code>HEAD</code> sends no body. The local <code>POST</code>
+declares <code>application/octet-stream</code>. Preparation supplies no file or handle.
+The status views return <code>RequireEmpty</code> with the following outcomes. Interpret
+the bytes the HTTP layer delivers for HEAD, where HTTP suppresses response
+content even if a server's handler builds an error document.</p>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>Status</th>
+<th>Delivered body</th>
+<th>Outcome</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>HEAD</td>
+<td>200</td>
+<td>empty</td>
+<td><code>BlobPresent</code></td>
+</tr>
+<tr>
+<td>HEAD</td>
+<td>404</td>
+<td>empty</td>
+<td><code>BlobAbsent</code></td>
+</tr>
+<tr>
+<td>POST</td>
+<td>200</td>
+<td>empty</td>
+<td><code>BlobExisting</code></td>
+</tr>
+<tr>
+<td>POST</td>
+<td>201</td>
+<td>empty</td>
+<td><code>BlobCreated</code></td>
+</tr>
+<tr>
+<td>POST</td>
+<td>201</td>
+<td><code>{}</code></td>
+<td>Unexpected body</td>
+</tr>
+<tr>
+<td>POST</td>
+<td>404</td>
+<td>any</td>
+<td>Unexpected status</td>
+</tr>
+</tbody>
+</table>
+<p>An offline upload fixture can pair ASCII <code>abc</code> with
+<code>sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad</code>.
+Use the same prepared upload to interpret both simulated empty replies.
+The digest and request head are the extent of the pure upload request view.</p>
+<h2 id="server-readiness-and-status">Server readiness and status</h2>
+<p>These requests use <code>ConfiguredServer</code> and <code>ConfiguredByExecutor</code>. Each
+sends an empty query and <code>NoBody</code> with no request content type.</p>
+<table>
+<thead>
+<tr>
+<th>Preparation</th>
+<th>Method and path</th>
+<th>HTTP 200 body and result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>prepareRootHead</code></td>
+<td><code>HEAD /</code></td>
+<td>Zero bytes, returning <code>()</code></td>
+</tr>
+<tr>
+<td><code>prepareRoot</code></td>
+<td><code>GET /</code></td>
+<td>Exact plain text <code>Ollama is running</code>, exposed as <code>ServerReadiness</code> via <code>readinessText</code></td>
+</tr>
+<tr>
+<td><code>prepareVersionHead</code></td>
+<td><code>HEAD /api/version</code></td>
+<td>Zero bytes, returning <code>()</code></td>
+</tr>
+<tr>
+<td><code>prepareTagsHead</code></td>
+<td><code>HEAD /api/tags</code></td>
+<td>Zero bytes, returning <code>()</code></td>
+</tr>
+<tr>
+<td><code>prepareStatus</code></td>
+<td><code>GET /api/status</code></td>
+<td>JSON, returning <code>Reply ServerStatus</code></td>
+</tr>
+</tbody>
+</table>
+<p>Other statuses yield <code>UnexpectedStatus</code>. Pass the delivered bytes to
+<code>interpretBody</code>. Any bytes on a HEAD 200 yield <code>UnexpectedBody</code>. Both GETs
+require a body and yield <code>MissingBody</code> on zero bytes. For the root GET, any
+nonempty bytes other than the exact message yield <code>MalformedResponse</code>.</p>
+<p>For status, use <code>serverCloudStatus (replyValue reply)</code> to read the
+<code>CloudStatus</code>. It requires a Boolean <code>cloudDisabled</code> and text <code>cloudSource</code>,
+which may be empty. <code>Reply</code> retains the bytes and JSON document. A JSON
+provider error envelope with a string <code>error</code> yields <code>ProviderError</code>.
+Invalid JSON or a mismatched status schema yields <code>MalformedResponse</code>.
+Connection settings and request execution belong to the application.</p>
+<h2 id="discovery-and-model-management">Discovery and model management</h2>
+<p>All requests in this section admit HTTP 200. Catalog, runtime and version
+use GET with no body or request content type. Show and management send JSON.</p>
+<table>
+<thead>
+<tr>
+<th>Preparation</th>
+<th>Method and path</th>
+<th>Destination</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>prepareTags</code></td>
+<td><code>GET /api/tags</code></td>
+<td>Configured server or public Ollama Cloud catalog</td>
+<td><code>Reply [AvailableModel]</code></td>
+</tr>
+<tr>
+<td><code>prepareNativeTags</code></td>
+<td><code>GET /api/tags</code></td>
+<td>Configured server or public Ollama Cloud catalog</td>
+<td><code>Reply [NativeTag]</code></td>
+</tr>
+<tr>
+<td><code>prepareTagsDiscovery</code></td>
+<td><code>GET /api/tags</code></td>
+<td>Configured server or public Ollama Cloud catalog</td>
+<td><code>Reply [TagDiscovery]</code></td>
+</tr>
+<tr>
+<td><code>prepareShow</code></td>
+<td><code>POST /api/show</code></td>
+<td>Configured server</td>
+<td><code>Reply ShowResult</code></td>
+</tr>
+<tr>
+<td><code>prepareShowDiscovery</code></td>
+<td><code>POST /api/show</code></td>
+<td>Configured server</td>
+<td><code>Reply ShowDiscoveryResult</code></td>
+</tr>
+<tr>
+<td><code>preparePS</code></td>
+<td><code>GET /api/ps</code></td>
+<td>Configured server</td>
+<td><code>Reply [RunningModel]</code></td>
+</tr>
+<tr>
+<td><code>prepareVersion</code></td>
+<td><code>GET /api/version</code></td>
+<td>Configured server</td>
+<td><code>Reply ServerVersion</code></td>
+</tr>
+<tr>
+<td><code>prepareCreate</code>, <code>prepareCreateStream</code></td>
+<td><code>POST /api/create</code></td>
+<td>Configured server</td>
+<td>Single or streamed <code>Reply Progress</code></td>
+</tr>
+<tr>
+<td><code>preparePull</code>, <code>preparePullStream</code></td>
+<td><code>POST /api/pull</code></td>
+<td>Configured server</td>
+<td>Single or streamed <code>Reply Progress</code></td>
+</tr>
+<tr>
+<td><code>preparePush</code>, <code>preparePushStream</code></td>
+<td><code>POST /api/push</code></td>
+<td>Configured server</td>
+<td>Single or streamed <code>Reply Progress</code></td>
+</tr>
+<tr>
+<td><code>prepareCopy</code></td>
+<td><code>POST /api/copy</code></td>
+<td>Configured server</td>
+<td><code>Maybe (Reply CopyStatus)</code></td>
+</tr>
+<tr>
+<td><code>prepareDelete</code></td>
+<td><code>DELETE /api/delete</code></td>
+<td>Configured server</td>
+<td><code>()</code></td>
+</tr>
+</tbody>
+</table>
+<p>Build a show request with <code>defaultShowInput model verbose</code>. Match on
+<code>ShowModel description</code> for the default selection or <code>SelectRunner runner</code>.
+For local models, selecting <code>AllManifests</code> with <code>showSelection</code> returns
+<code>ShowAllManifests result</code>. Use <code>showManifestDescriptions</code> to read the child
+entries and <code>showChildDescription</code> to access each model's full description.
+The configured server clears the manifest selection when proxying an
+explicit cloud reference, so those requests return <code>ShowModel</code>.
+<a href="native-coverage.html#discovery-and-lifecycle-fields">Show fields and provider profiles</a>.</p>
+<h3 id="opt-in-discovery-projections">Opt-in discovery projections</h3>
+<p>Use <code>prepareTagsDiscovery</code> and <code>prepareShowDiscovery</code> for best-effort
+catalogues. At each destination, all three Tags projections send the same
+bodyless GET. Both Show projections send the same request metadata and body
+bytes, including the full model reference and explicit <code>verbose:false</code>
+when selected. The strict operations accept HTTP 200. The discovery
+operations select a required JSON body for statuses
+200 through 299. Zero bytes yield <code>MissingBody</code>, a provider error envelope
+yields <code>ProviderError</code>, and statuses outside that range yield
+<code>UnexpectedStatus</code>.</p>
+<p>Tags requires a <code>models</code> array of objects. Entries retain their order,
+duplicates and exact name spelling. Names and other ordinary metadata are
+optional. Sizes accept integral numbers across the full unsigned 64-bit
+range. Missing, null or malformed ordinary metadata maps to <code>Nothing</code>.
+Within a details object each <code>ModelDetails</code> field is projected independently.</p>
+<p>Show projects details, capabilities, thinking and remote markers from
+the selected model object. A local <code>AllManifests</code> request requires a
+<code>manifests</code> array of objects and projects each runner and description.
+An explicit cloud reference uses the single-model projection.</p>
+<p>Remote markers, capabilities and thinking use <code>DiscoveryField</code>. Missing or
+null fields give <code>DiscoveryUnknown</code>, type mismatches give
+<code>DiscoveryMalformed</code>, and well-typed fields give <code>DiscoveryPresent</code>.
+A capabilities array with any non-string element is malformed as a whole.
+Thinking modes are boolean toggles or provider-defined text levels. The
+advertised modes and default are checked independently. The typed results
+report provider values for the caller to interpret when selecting models.
+Each successful <code>Reply</code> retains the full JSON document and original bytes.</p>
+<h3 id="model-management">Model management</h3>
+<p>Build create requests with a model and <code>parseCreateConfig</code>. Pull takes
+<code>PullInput</code> with a model, optional runner and registry <code>insecure</code> flag.
+Push takes <code>PushInput</code> with a model and the registry flag. The flag is
+part of the request to the configured server. The executor still owns its
+connection policy.</p>
+<p>Single preparation writes <code>"stream":false</code>. Stream preparation writes
+<code>"stream":true</code>. Both modes recognize only the exact status text <code>success</code>
+as completion. Other nonblank statuses remain open-ended and expose optional
+digest, total and completed values. A valid progress-only single response
+yields <code>IncompleteSingle</code>. Lifecycle responses preserve the reusable
+<code>decodeProgress</code> envelope handling, including provider errors and validation
+of progress fields. An executor uses the same framer for lifecycle and
+inference records. EOF before terminal evidence yields premature EOF.
+Completion or a caller stop takes precedence over subsequent bytes in the
+current chunk.</p>
+<p>Copy accepts zero bytes or a JSON status response. Its status can contain
+warning text. Delete requires zero bytes. Both select the rule using the
+actual HTTP status.</p>
+<h2 id="system-one-account-and-web-services">System One, account and web services</h2>
+<table>
+<thead>
+<tr>
+<th>Preparation</th>
+<th>Method and path</th>
+<th>Destination</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>prepareSystemOne</code></td>
+<td><code>POST /v1/systemone</code></td>
+<td>Configured server or direct cloud</td>
+<td><code>SystemOneResponse</code></td>
+</tr>
+<tr>
+<td><code>prepareUsage</code></td>
+<td><code>GET /api/usage</code></td>
+<td>Configured-server proxy or direct cloud</td>
+<td><code>Reply Usage</code></td>
+</tr>
+<tr>
+<td><code>prepareBalance</code></td>
+<td><code>GET /api/balance</code></td>
+<td>Configured-server proxy or direct cloud</td>
+<td><code>Reply Balance</code></td>
+</tr>
+<tr>
+<td><code>prepareWebSearch</code></td>
+<td><code>POST /api/web_search</code></td>
+<td>Direct cloud</td>
+<td><code>Reply [SearchResult]</code></td>
+</tr>
+<tr>
+<td><code>prepareWebFetch</code></td>
+<td><code>POST /api/web_fetch</code></td>
+<td>Direct cloud</td>
+<td><code>Reply FetchResult</code></td>
+</tr>
+</tbody>
+</table>
+<p>All five require a response body at HTTP 200. Both GET requests send no
+body or request content type. System One closes over the submitted request
+and checks response answer names, types, choice alternatives and ordered
+score definitions against those questions. Profile-specific model, question
+and size limits are provider-owned. Usage closes over the submitted
+<code>UsageQuery</code> to check range, scope, grouping and continuous bucket coverage.
+The prepared usage decoder requires supplied token counts to be nonnegative
+integers across totals, buckets and their breakdowns. Missing or null
+optional metrics yield <code>Nothing</code> and the reply retains the delivered bytes.
+It adapts the legacy encoder's leading <code>?</code> to the executor query view while
+keeping parameter order. For example, <code>UsageQuery Days7 Team True</code> prepares
+the path <code>/api/usage</code> and query <code>range=7d&amp;scope=team&amp;group_by=model</code>.</p>
+<p><code>requestIdentity</code> identifies the pinned local account proxies as
+<code>SignedInServerAccount</code>. The server uses its signed-in identity for the
+upstream account request. <code>DirectCloudBearer</code> identifies direct-cloud
+requests that use a caller API key. <code>PublicCloudCatalog</code> identifies the
+documented public catalog. <code>ConfiguredByExecutor</code> leaves normal configured
+server connection policy with the executor. The same typed views are
+available in both profiles of System One, usage and balance. See the
+<a href="native-coverage.html#decision-account-and-web-profiles">service profile notes</a>.</p>
+<h2 id="pinned-native-field-options">Pinned native field options</h2>
+<p>For configured-server inference, pass <code>InferenceControls</code> to
+<code>prepareNativeChat</code> or <code>prepareNativeGenerate</code> and their streaming
+counterparts. Start with <code>defaultInferenceControls</code> and set
+<code>inferenceRunner</code> to select a manifest. Set <code>inferenceTruncate</code> for
+prompt fitting and <code>inferenceShift</code> for context shifting. <code>Nothing</code> uses
+the server default and <code>Just False</code> sends an explicit false. The pinned
+server clears the runner selector when forwarding generation to a
+remote provider. The opt-in decoders return <code>InferenceReply</code> around
+each result, with model and creation time plus remote model and host
+when the provider supplies them.</p>
+<p>Both Native Chat operations accept an optional list of
+<code>NativeToolDefinition</code> values between <code>InferenceControls</code> and
+<code>ChatInput</code>. Each declaration contains the outer <code>type</code>, optional
+Aeson <code>Value</code> for <code>items</code>, and optional <code>NativeToolFunction</code> for
+<code>function</code>. A template-only declaration can omit <code>function</code>. Within
+<code>NativeToolFunction</code>, each member is optional, and
+<code>nativeToolFunctionName = Just ""</code> sends an explicit empty name. Go
+chat templates can read the outer fields and see an empty function name
+when the function or name is omitted or the name is explicitly empty.
+<code>Nothing</code> uses the ordinary tools in <code>ChatInput</code>. A supplied list
+replaces them, and <code>Just []</code> sends <code>"tools":[]</code> in both modes. In the
+pinned Go chat-template path, <code>{{ json .Tools }}</code> renders <code>[]</code> for an
+explicit empty array and <code>null</code> when the request omits <code>tools</code>.</p>
+<p>Both Native Generate operations accept an optional Go prompt template
+override followed by the deprecated <code>Maybe [Int64]</code> continuation
+vector. <code>Nothing</code> omits <code>context</code> and <code>Just []</code> sends an empty array
+explicitly. Read <code>generateContext</code> from the <code>NativeGenerateFinal</code> inside
+the single result or stream terminal record and pass it to the next
+request. <code>nativeGenerateCompletion</code> gives the output delta and metrics.
+The pinned server rejects a template override or nonempty context
+in raw mode and omits the continuation vector in local raw replies.</p>
+<p><code>prepareEmbedWithRunner</code> takes a runner and an <code>EmbedRequest</code> and
+uses the local embedding profile, including ordered media batches and
+load-only empty input. <code>prepareNativeTags</code> adds typed capabilities and
+manifest details to each catalogue entry. <code>prepareNativePS</code> adds the
+runner to each loaded model row. Both return <code>Reply</code> with the original
+response bytes.</p>
+<p>Use <code>nativeSystemOneFromRequest</code> to reuse a <code>SystemOneRequest</code>, or
+<code>nativeSystemOneRequest</code> to submit JSON state, including scalars, and
+questions with optional JSON instructions. The latter preserves the
+original state and question bytes. Choice criteria require at least one
+nonblank alternative key and accept JSON descriptions. Noul criteria can
+be omitted, be null, or give JSON descriptions under <code>true</code> and <code>false</code>.
+Score criteria accept 1–255 JSON values. The server applies the selected
+renderer's limits.
+<code>prepareNativeSystemOne</code> takes an optional runner
+for the configured server. Its <code>Reply NativeSystemOneReply</code> includes
+the bound answers in submitted question order, usage and the optional
+cached prompt count. <code>NativeChoiceAnswer</code> lists probabilities in submitted
+alternative order, including ties. <code>NativeScoreAnswer</code> returns the received
+legend as <code>[Value]</code> in scale order, including structured values from Clef and rendered
+strings from Kev. Legend and probability keys must cover the submitted
+scale indices. For string-only criteria, the legend must contain the
+original labels or the labels trimmed by Go's <code>strings.TrimSpace</code>. For
+scales containing non-string criteria, the decoder binds legend values by
+index and relays their provider-supplied contents. The decoder checks
+question names and types, index coverage, probability ranges and totals,
+and the score's scale range with a float64 rounding allowance at the
+upper endpoint. Score, confidence and the meaning of structured legend
+values come from the provider.
+For up to 255 probabilities that are all multiples of <code>0.0001</code>, the decoder
+allows a total difference from one of <code>0.00005</code> per alternative when that
+exceeds the fixed <code>0.0001</code> tolerance. The legacy
+<code>prepareSystemOne</code> uses string score criteria and legends, lists answers by sorted name and uses its fixed
+<code>0.0001</code> tolerance. The opt-in decoder rejects error envelopes
+containing success fields, including <code>prompt_eval_cached_count</code>.</p>
+<p><code>decodeNativeError</code> interprets fields from an original error body or NDJSON
+record. For local Create, Chat or Generate, a failure before any progress
+can return HTTP 503 with <code>{"error":"runtime unavailable"}</code>. Once the HTTP
+200 stream starts, a failure ends it with an NDJSON record such as
+<code>{"error":"runtime unavailable"}</code>. The transport supplies the HTTP status.
+Remote-backed Chat and Generate can also return Go <code>StatusError</code>, for example
+<code>{"StatusCode":429,"Status":"429 Too Many Requests","error":"rate limited"}</code>.
+The opt-in decoder projects these two fields as <code>nativeErrorStatus</code> and
+<code>nativeErrorStatusText</code>. It reads <code>signin_url</code> from sign-in errors and
+preserves the original error text. <code>prepareMe</code>, <code>prepareSignout</code>,
+<code>prepareDisconnect</code>, <code>prepareWebSearchExperimental</code> and
+<code>prepareWebFetchExperimental</code> redact provider errors at HTTP 200 and
+their documented error statuses. <code>prepareModelRecommendations</code> redacts
+provider errors at HTTP 200.
+See the <a href="native-coverage.html#field-inventory-at-v04019">field inventory</a>.</p>
+<p>With <code>ConfiguredServer</code>, <code>prepareBalance</code> and <code>prepareUsage</code> preserve
+the provider text in <code>ProviderError</code> when HTTP 200 contains a valid error
+envelope. Their <code>singleResponse</code> accepts only HTTP 200 and returns
+<code>UnexpectedStatus</code> for other statuses, including HTTP 401.</p>
+<h2 id="local-account-session-and-experimental-operations">Local account, session and experimental operations</h2>
+<p>The following operations target the configured server in Ollama v0.40.19.
+Each has an empty query and requires a response body at HTTP 200.
+<a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L2418-L2433">Pinned route table</a>.</p>
+<table>
+<thead>
+<tr>
+<th>Preparation</th>
+<th>Method and path</th>
+<th>Request body</th>
+<th>HTTP 200 result</th>
+<th>Error body statuses</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>prepareMe</code></td>
+<td><code>POST /api/me</code></td>
+<td>Absent</td>
+<td><code>Reply UserResponse</code></td>
+<td>401, 500, 503</td>
+</tr>
+<tr>
+<td><code>prepareSignout</code></td>
+<td><code>POST /api/signout</code></td>
+<td>Absent</td>
+<td><code>()</code> from JSON <code>null</code></td>
+<td>401, 500</td>
+</tr>
+<tr>
+<td><code>prepareDisconnect</code></td>
+<td><code>DELETE /api/user/keys/:encodedKey</code></td>
+<td>Absent</td>
+<td><code>()</code> from JSON <code>null</code></td>
+<td>401, 500</td>
+</tr>
+<tr>
+<td><code>prepareWebSearchExperimental</code></td>
+<td><code>POST /api/experimental/web_search</code></td>
+<td><code>query</code>, optional <code>max_results</code></td>
+<td><code>Reply [SearchResult]</code></td>
+<td>400, 401, 403, 429, 500, 502</td>
+</tr>
+<tr>
+<td><code>prepareWebFetchExperimental</code></td>
+<td><code>POST /api/experimental/web_fetch</code></td>
+<td><code>url</code></td>
+<td><code>Reply FetchResult</code></td>
+<td>400, 401, 403, 429, 500, 502</td>
+</tr>
+<tr>
+<td><code>prepareModelRecommendations</code></td>
+<td><code>GET /api/experimental/model-recommendations</code></td>
+<td>Absent</td>
+<td><code>Reply ModelRecommendations</code></td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<p>Only the web proxies set <code>application/json</code> for the request. They reuse
+the direct-cloud web request and success codecs. The account, session and web
+requests carry the <code>SignedInServerAccount</code> identity hint. The server signs
+its own upstream requests and the local web handlers discard a caller's
+Authorization header. Recommendations use <code>ConfiguredByExecutor</code> and can
+come from built-in defaults or the server cache.
+<a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L2708-L2820">Pinned account and web handlers</a>,
+<a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L2464-L2480">recommendation handler</a>.</p>
+<p>The account reply includes a UUID, email, name, plan and optional biography,
+avatar URL and first and last names. The local handler supplies <code>free</code> when
+the upstream plan is blank. The deprecated DELETE alias calls the same
+handler as <code>POST /api/signout</code>. That handler ignores the path parameter and
+signs out the account associated with the server's own key. Pass a nonempty
+segment using only <code>A–Z</code>, <code>a–z</code>, <code>0–9</code>, <code>-</code> and <code>_</code> to <code>prepareDisconnect</code>.
+Preparation preserves the spelling verbatim and returns <code>InvalidEncodedKey</code>
+for other input. It validates the path spelling without decoding any key.
+<a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/api/types.go#L1180-L1190">Pinned account type</a>,
+<a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L2790-L2820">signout handler</a>.</p>
+<p>Recommendation children retain the model and description, optional context
+length, maximum output tokens, VRAM bytes, required plan and thinking
+metadata. Resource estimates are nonnegative integers. Zero is accepted,
+and a missing or null estimate yields <code>Nothing</code>. Thinking choices and
+defaults use booleans or named levels. The local handler populates
+<code>recommendations</code> from its list cache or defaults.
+If the cache serves an unsupported thinking descriptor, <code>recommendationThinking</code>
+is <code>Nothing</code> for that entry, and the reply retains the ordered list and
+the original bytes.
+The SDK's shared response type also declares <code>mappings</code> for app-specific
+routes. The pinned local handler emits only <code>recommendations</code>.
+<a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/api/types.go#L1016-L1045">Pinned recommendation types</a>,
+<a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/types/model/thinking.go#L9-L15">pinned thinking type</a>,
+<a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/model_recommendations.go#L317-L370">pinned cache validation and cloning</a>.</p>
+<p>The listed failure statuses require a JSON object with a string <code>error</code>.
+At HTTP 200, a string <code>error</code> takes precedence over success fields. Both
+produce <code>ProviderError "local Ollama returned an error"</code>. The status is the
+one the application supplied to <code>singleResponse</code>. Provider messages, sign-in
+URLs and parser details are discarded from typed errors. A malformed body
+yields <code>MalformedResponse</code>, zero bytes yield <code>MissingBody</code>, and other
+statuses yield <code>UnexpectedStatus</code>. The web proxy can pass through additional
+upstream statuses. The application owns the raw response bytes and any
+diagnostic handling for those responses.
+<a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/cloud_proxy.go#L180-L259">Pinned web proxy</a>,
+<a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes_web_experimental_test.go#L128-L173">upstream rate-limit fixture</a>,
+<a href="../test/native/NativeSpec.hs">offline library fixtures</a>.</p>
+<h2 id="effectful-execution-with-ollama-client">Effectful execution with ollama-client</h2>
+<p>The <a href="public-api-guide.html#execute-a-prepared-operation-with-ollama-client">public API guide</a>
+covers the separate <code>ollama-client</code> package and its executors for prepared
+operations.</p>
+<h2 id="names-and-release-boundaries">Names and release boundaries</h2>
+<p>Version 0.1.1.0 adds the three Native modules and keeps reconciled imports,
+signatures, exact request bytes, decoder outcomes and error precedence,
+including number checks before duplicate key or schema validation. Common
+primitives re-export their original definitions. The Native modules provide
+structured errors and the broader inference and embedding contracts.
+Model capability decisions and tool execution remain application code.
+Replacement or removal of legacy exports would require a PVP breaking
+release. The executor is versioned separately in <code>ollama-client</code>.</p>
+<p>Version 0.1.2.0 leaves the legacy and 0.1.1.0 interfaces intact. The new
+functions reuse the existing prepared representations and public executor
+views.</p>
+</main>
+</body>
+</html>

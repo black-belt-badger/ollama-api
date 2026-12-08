@@ -85,6 +85,7 @@ main = do
     dirty <- output "git" ["status","--porcelain"]
     require (null dirty) "Exact revision verification requires a clean checkout"
   putStrLn ("Verifying Ollama API " ++ revision ++ " with GHC " ++ compiler)
+  callProcess "python3" ["ci/RenderManual.py","--check"]
   path <- getEnv "PATH"
   policyBin <- setting "OLLAMA_VERIFY_POLICY_GHC_BIN"
   let policyPath = maybe path (\d -> d ++ [searchPathSeparator] ++ path) policyBin
@@ -116,6 +117,8 @@ main = do
       forM_ (words "LICENSE package.yaml README.md CHANGELOG.md CONTRIBUTING.md SECURITY.md AGENTS.md CLAUDE.md GEMINI.md src test examples") $ \f -> copyTree f (stage </> f)
       forM_ [ "manual/native-coverage.md", "manual/prepared-operations.md"
             , "manual/public-api-guide.md", "manual/cookbook.md"
+            , "manual/native-coverage.html", "manual/prepared-operations.html"
+            , "manual/public-api-guide.html", "manual/cookbook.html"
             , "design/public-surface-recommendations.md", "design/requirements.md"
             , "memory/release-state.md", ".github/copilot-instructions.md" ] $ \f -> do
         createDirectoryIfMissing True (takeDirectory (stage </> f))
@@ -263,13 +266,17 @@ consumerChecks checker root work = do
 
   stack (["haddock","ollama-api:lib","--no-haddock-deps"] ++ strict)
   dist <- output "stack" (stackFlags ++ ["path","--dist-dir"])
-  let doc page = package </> dist </> "doc/html/ollama-api" </> ("Ollama-Native-" ++ page ++ ".html")
+  let docRoot = package </> dist </> "doc/html/ollama-api"
+      doc page = docRoot </> ("Ollama-Native-" ++ page ++ ".html")
   forM_ [("Contracts",["id=\"v:parseKeepAlive\"","id=\"v:questionDefinitions\""]),
          ("Operations",["href=\"Ollama-Native-Contracts.html","href=\"Ollama-Native-Contracts.html#v:finalMessage\"",
-                        "href=\"Ollama-Native-Framing.html","is future design."]),
+                        "href=\"Ollama-Native-Framing.html","href=\"https://github.com/black-belt-badger/ollama-client\""]),
          ("Framing",["href=\"Ollama-Native-Operations.html"])] $ \(page,needles) -> do
     html <- readFile (doc page)
     forM_ needles $ \needle -> require (isInfixOf needle html) ("Missing in Haddock " ++ page ++ ": " ++ needle)
+  putStrLn ("Checking Markdown link targets in Haddock output: " ++ docRoot)
+  callProcess checker ["doc-links",docRoot]
+  callProcess "python3" [root </> "ci/RenderManual.py","--check-haddock",docRoot]
   registrationChecks checker work
   let reject f msgs args = expectFailure ("probes" </> f <.> "log") msgs "stack" (stackFlags ++ ghcArgs ++ args)
       prompt f msgs = reject f msgs (["-fno-code","-i"] ++ visibility ++ ["-Werror=missing-fields"] ++ packages ["base",package] ++ [consumer (f <.> "hs")])

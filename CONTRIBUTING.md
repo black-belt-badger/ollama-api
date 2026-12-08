@@ -66,14 +66,23 @@ checkout to [review the archive](#review-a-source-archive).
 On Linux, put GHC and Haddock 9.10.3,
 Stack 3.11.1 and cabal-install 3.16.1.0 on `PATH`. Install Git, GNU
 coreutils, tar, gzip, zlib development headers (`zlib1g-dev` on Debian or
-Ubuntu), and ICU's `uconv` (`icu-devtools`).
+Ubuntu), ICU's `uconv` (`icu-devtools`), and Python 3.10 or later
+with venv support (`python3-venv`).
 The first build may fetch dependencies using the checked-in Stack lock.
 Use a writable, executable temporary directory with room for a second
 build. Set `OLLAMA_VERIFY_TMPDIR` to choose that directory if necessary.
 
 ```sh
+python3 -m venv .stack-work/manual-docs
+. .stack-work/manual-docs/bin/activate
+python3 -m pip install --require-hashes --only-binary=:all: -r ci/manual-requirements.txt
 runghc ci/Verify.hs
 ```
+
+The Markdown files in `manual/` are the source for the HTML manuals shipped
+with Haddock. After editing a manual, run `python3 ci/RenderManual.py` in the
+same environment and include the regenerated HTML in the patch. The verifier
+compares the output and checks the links in the generated Haddock bundle.
 
 The verifier checks frozen legacy source bytes, exact JSON and error
 semantics, request/response framing and the import policy. It runs both

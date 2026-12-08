@@ -1,21 +1,20 @@
 # Offline endpoint cookbook
 
-[Build the example runner and get Hello!](public-api-guide.md#run-the-chat-example)
-before trying these recipes. The commands below use the Stack output path.
-If you built with Cabal, substitute `dist-newstyle/offline/ollama-offline`.
+[Build the example runner](public-api-guide.md#run-the-chat-example) before
+trying these recipes. Use the same shell so `runner` still points to the
+executable.
 
 ```sh
-.stack-work/offline/ollama-offline list
-.stack-work/offline/ollama-offline prepareChat prepareChat/cloud
-.stack-work/offline/ollama-offline prepareEmbed prepareEmbedWithRunner
-.stack-work/offline/ollama-offline all
+"$runner" list
+"$runner" all
 ```
 
 Pass any recipe name in the tables to the same executable. Each endpoint
 recipe checks and prints the prepared method, path and query, destination,
 identity, content type, request body, supplied HTTP status and reply bytes,
-and the projected result. The model, upload and session recipes replay synthetic responses entirely offline.
-[Source for all endpoint recipes](../examples/EndpointRecipes.hs).
+and the projected result. All fixtures run offline. The native test suite
+runs the same recipes by name. See the [recipe source](../examples/EndpointRecipes.hs)
+and [test registration](../test/native/ExampleSpec.hs).
 
 The default destination in these tables is the configured server. A GET or
 HEAD has no request body. POST bodies are JSON except for bodyless session
@@ -24,9 +23,20 @@ unless the row gives another status.
 
 ## Chat and Generate
 
-Start with `prepareChat` or `prepareGenerate` for a buffered reply and their
-streaming counterparts for incremental output. Use the native variants
-when you need extensions such as runner selection or continuation context.
+The [Chat walkthrough](public-api-guide.md#from-input-to-answer) uses
+`prepareChat`. Run the paired recipes to compare the destination and
+identity requirement while keeping the request body and reply the same.
+
+```sh
+"$runner" prepareChat prepareChat/cloud
+```
+
+Both print `Result "Hello!"`. The first prints `ConfiguredServer` and
+`ConfiguredByExecutor`. The second prints `OllamaCloud` and
+`DirectCloudBearer`.
+
+Use the streaming counterparts for incremental output and the native
+variants for extensions such as runner selection or continuation context.
 
 | Route | Recipe name | Input, prepared request and result | If it fails |
 | --- | --- | --- | --- |
@@ -68,7 +78,7 @@ results, or append `/cloud` to each name for the public cloud catalog.
 | `prepareNativeTags` | Typed capabilities or manifest details, such as a capability filter or runner display | HTTP 200, `Reply [NativeTag]`. Also validates capabilities and manifest details. |
 | `prepareTagsDiscovery` | A best-effort inventory when optional metadata can be malformed | HTTP 200–299, `Reply [TagDiscovery]`. Projects usable fields independently and distinguishes remote marker states. |
 
-Run `ollama-offline prepareTagsDiscovery/partial-metadata` to see discovery
+Run `"$runner" prepareTagsDiscovery/partial-metadata` to see discovery
 keep the name `fixture`, report the boolean `remote_model` as
 `DiscoveryMalformed`, and report the absent `remote_host` as
 `DiscoveryUnknown`. Discovery still requires a JSON body and a valid
@@ -164,45 +174,45 @@ or `Ollama.GenerationFields.keepAliveField` for serializing a field.
 
 ### Native Framing
 
-Run `ollama-offline Native.Framing`. Feed `{"n":` to `frameNext` and
+Run `"$runner" Native.Framing`. Feed `{"n":` to `frameNext` and
 retain `NeedInput pending`. Feed `1}\n{"n":2}` to `pending`. The first
 record is `{"n":1}` and the untouched remainder is `{"n":2}`.
 
 ### Account
 
-Run `ollama-offline Account`. `encodeUsageQuery` gives
+Run `"$runner" Account`. `encodeUsageQuery` gives
 `?range=7d&scope=self` including the question mark. Pass the same query to
 `decodeUsage` and count eight buckets in the decoded value.
 
 ### BlobDigest
 
-Run `ollama-offline BlobDigest`. `parseBlobDigest` accepts a `sha256:`
+Run `"$runner" BlobDigest`. `parseBlobDigest` accepts a `sha256:`
 digest with 64 uppercase hex digits. `blobPath` builds an origin-relative
 `/api/blobs/sha256:…` path whose hex digits are lowercase.
 The contracts facade also exports the parser and the canonical digest text.
 
 ### Chat
 
-Run `ollama-offline Chat`. `encodeChatRequest` encodes a legacy
+Run `"$runner" Chat`. `encodeChatRequest` encodes a legacy
 `UserMessage`. `decodeChatResponse False False` returns a `ChatReply`
 whose text is `Hello!` and whose `chatDone` is true.
 
 ### Delete
 
-Run `ollama-offline Delete`. Build the deletion with `mkDeleteRequest`
+Run `"$runner" Delete`. Build the deletion with `mkDeleteRequest`
 (also in `Native.Contracts`), then `encodeDeleteRequest` gives
 `{"model":"fixture-copy"}`. After accepting the HTTP status, call
 `decodeDeleteSuccessBody` on zero bytes to obtain `()`.
 
 ### Embed
 
-Run `ollama-offline Embed`. `encodeEmbed` writes input `red` with
+Run `"$runner" Embed`. `encodeEmbed` writes input `red` with
 `truncate:true`. Pass the same `SingleInput "red"` to `decodeEmbed`
 and read one vector, `[1,0]`.
 
 ### Endpoint
 
-Run `ollama-offline Endpoint`. Apply `endpointMethod` and `endpointPath`
+Run `"$runner" Endpoint`. Apply `endpointMethod` and `endpointPath`
 to `Ollama.Chat.chatEndpoint` and `Ollama.Generate.generateEndpoint` to see
 `POST /api/chat` and `POST /api/generate`. The original modules still
 export these legacy constants.
@@ -212,63 +222,63 @@ export these legacy constants.
 
 ### Generate
 
-Run `ollama-offline Generate`. Apply `decodeGenerateResponse` to the
+Run `"$runner" Generate`. Apply `decodeGenerateResponse` to the
 fixture and read `responseText` from `Generated chunk` to get `Blue sky.`.
 
 ### GenerationFields
 
-Run `ollama-offline GenerationFields`. Use `keepAliveField` to encode
+Run `"$runner" GenerationFields`. Use `keepAliveField` to encode
 `UnloadImmediately` as `{"keep_alive":0}`. Prepared generation options
 take the same `KeepAlive` from `Native.Contracts`.
 
 ### Image
 
-Run `ollama-offline Image`. Decode the legacy frames with
+Run `"$runner" Image`. Decode the legacy frames with
 `decodeImageFrame`, keep the image from the first frame with `gatherImage`,
 and pass the final `done:true` frame to `completeImage`. The result is the
 three fixture bytes `abc`. This codec is for compatible server profiles.
 
 ### JSON
 
-Run `ollama-offline JSON`. Check `{ "temperature":0 }` with
+Run `"$runner" JSON`. Check `{ "temperature":0 }` with
 `validateObject` and use `objectEncoding` to see the original whitespace
 and number spelling. The same validator is available through
 `Native.Contracts` for prepared options and schemas.
 
 ### Model
 
-Run `ollama-offline Model`. Validate `fixture` through `Ollama.Model`,
+Run `"$runner" Model`. Validate `fixture` through `Ollama.Model`,
 recover its spelling with `modelText` and compare the value with
 `Ollama.Native.Contracts.mkModel "fixture"`. Both imports give the same
 opaque `Model` type.
 
 ### Models
 
-Run `ollama-offline Models`. Decode the common catalog fixture with
+Run `"$runner" Models`. Decode the common catalog fixture with
 `decodeModels` and map `availableName` over the reply to get `fixture`.
 
 ### Native
 
-Run `ollama-offline Native`. Decode a transfer record using
+Run `"$runner" Native`. Decode a transfer record using
 `decodeProgress`, then read status `downloading` and counts 2 of 4.
 The result accessors also work when imported through `Native.Contracts`.
 
 ### Reply
 
-Run `ollama-offline Reply`. From a single decoded version reply,
+Run `"$runner" Reply`. From a single decoded version reply,
 `replyValue` gives `ServerVersion "0.1.2"` and `replyBytes` gives the
 original JSON including surrounding spaces. Both accessors are also
 available through `Native.Contracts`.
 
 ### SystemOne
 
-Run `ollama-offline SystemOne`. Supply the prepared recipe’s original
+Run `"$runner" SystemOne`. Supply the prepared recipe’s original
 decision input to the lower-level `decodeSystemOneResponse` and read the
 validated `ready` answer, `NoulAnswer 0.75`.
 
 ### Web
 
-Run `ollama-offline Web`. Build the search input with `mkSearchRequest`,
+Run `"$runner" Web`. Build the search input with `mkSearchRequest`,
 encode with `encodeSearch` and decode with `decodeSearch` to read the
 same titles in order. `Native.Contracts` also exports the input constructor
 and result types.

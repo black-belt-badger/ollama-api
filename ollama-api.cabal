@@ -28,7 +28,6 @@ tested-with:
     GHC == 9.2.8, GHC == 9.4.8, GHC == 9.6.7, GHC == 9.8.4, GHC == 9.10.3, GHC == 9.12.4
 extra-source-files:
     package.yaml
-    examples/Offline.hs
 extra-doc-files:
     AGENTS.md
     CLAUDE.md
@@ -42,9 +41,26 @@ extra-doc-files:
     manual/native-coverage.md
     manual/prepared-operations.md
     manual/public-api-guide.md
+    manual/cookbook.html
+    manual/native-coverage.html
+    manual/prepared-operations.html
+    manual/public-api-guide.html
     design/public-surface-recommendations.md
     design/requirements.md
     memory/release-state.md
+    LICENSE
+    examples/EndpointRecipes.hs
+    examples/ModuleExamples.hs
+    examples/Offline.hs
+    examples/QuickstartCheck.hs
+    examples/Recipe.hs
+    examples/StreamExample.hs
+    src/Ollama/Chat.hs
+    src/Ollama/Generate.hs
+    src/Ollama/GenerationFields.hs
+    src/Ollama/Image.hs
+    test/native/ExampleSpec.hs
+    test/native/NativeSpec.hs
 
 source-repository head
   type: git
