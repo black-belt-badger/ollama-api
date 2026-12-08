@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Generated from the matching Markdown by tools/docs/RenderManual.py. -->
+<!-- Generated from the matching Markdown by ./tools/generate-manual. -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -32,7 +32,7 @@ unpacked source archive. Keep the same shell for the later commands,
 which use the <code>runner</code> path set here. The first build may fetch dependencies.</p>
 <p>In a Git checkout, use Stack 3.11.1 and GHC 9.10.3 on your path.
 Stack uses the checked-in dependency lock. Select the exact library unit
-from Stack's local package database to build the runner against this checkout.</p>
+from Stack&#39;s local package database to build the runner against this checkout.</p>
 <pre><code class="language-sh">stack --system-ghc --no-install-ghc --lock-file error-on-write build ollama-api:lib
 local_db=$(stack --system-ghc --no-install-ghc --lock-file error-on-write path --local-pkg-db)
 unit=$(ghc-pkg --package-db=&quot;$local_db&quot; field ollama-api id --simple-output)
@@ -124,7 +124,7 @@ helloFixture = &quot;{\&quot;message\&quot;:{\&quot;role\&quot;:\&quot;assistant
 <p>Chat 404 yields <code>StatusRejected (UnexpectedStatus 404)</code> before the body is
 examined. Some operations accept a status specifically to read an error
 envelope. A valid error envelope at 401 from <code>prepareMe</code> yields
-<code>BodyRejected (ProviderError "local Ollama returned an error")</code>.</p>
+<code>BodyRejected (ProviderError &quot;local Ollama returned an error&quot;)</code>.</p>
 <p>An HTTP executor can call <code>singleResponse prepared status</code> as soon as the
 response headers arrive. On success it can collect the bytes under its own
 limit and pass them to <code>interpretBody rule bytes</code>. See the <a href="cookbook.html#status-and-body-rules">body
@@ -151,25 +151,25 @@ them. The first read ends inside the first record.</p>
 
 {&quot;message&quot;:{&quot;role&quot;:&quot;assistant&quot;,&quot;content&quot;:&quot;lo!&quot;},&quot;done&quot;:true,&quot;eval_count&quot;:2}
 </code></pre>
-<ol>
+<ol type="1">
 <li>Call <code>prepareChatStream</code> with the same input. Inspect its request with
-   <code>streamRequest</code>, then use <code>streamResponse prepared 200</code> to select the
-   record decoder.</li>
+<code>streamRequest</code>, then use <code>streamResponse prepared 200</code> to select the
+record decoder.</li>
 <li>Start a framer with a positive byte limit. In the example the limit is
-   128 bytes per record excluding LF. On <code>NeedInput pending</code>, keep that
-   framer and supply the next read. On <code>Frame record rest</code>, skip blank
-   records and feed each other record to the selected decoder.</li>
+128 bytes per record excluding LF. On <code>NeedInput pending</code>, keep that
+framer and supply the next read. On <code>Frame record rest</code>, skip blank
+records and feed each other record to the selected decoder.</li>
 <li>Display each <code>Progress</code> delta as it arrives. Process the saved remainder
-   with a fresh framer before reading another chunk. On <code>Terminal final</code>,
-   display <code>finalMessage final</code> once and stop before reading the rest. The
-   terminal record reports an evaluation count of 2 in this fixture.</li>
+with a fresh framer before reading another chunk. On <code>Terminal final</code>,
+display <code>finalMessage final</code> once and stop before reading the rest. The
+terminal record reports an evaluation count of 2 in this fixture.</li>
 </ol>
 <p>The shipped <a href="../../examples/StreamExample.hs">streaming source</a> yields the
 next event on demand, and the <a href="../../examples/Offline.hs">display loop</a> flushes
 each progress delta before asking for the next event. In a transport adapter,
 the same order lets the consumer stop or slow subsequent reads.</p>
 <h2 id="what-to-try-next">What to try next</h2>
-<p>Run <code>"$runner" all</code> for the whole example set, or pick a recipe from
+<p>Run <code>&quot;$runner&quot; all</code> for the whole example set, or pick a recipe from
 the <a href="cookbook.html">endpoint cookbook</a>. The cookbook also has a
 <a href="cookbook.html#public-module-index">worked index of all public modules</a> and
 <a href="cookbook.html#troubleshooting">troubleshooting cases</a>.</p>
@@ -253,7 +253,7 @@ to the caller or to the managed transport in <code>ollama-client</code>.</p>
 version and readiness, create/pull/push/copy/delete, embeddings, System One,
 account data and certain web routes. <strong>Not every route is portable.</strong> Some
 require a configured server, while others permit either destination. The
-prepared request's destination and identity are authoritative for execution.</p>
+prepared request&#39;s destination and identity are authoritative for execution.</p>
 <p><code>prepareBlobUpload</code> yields a <code>PreparedUpload</code> describing the request and a
 validated digest; <strong>it does not read or upload the blob</strong>. The executor must
 read a caller-authorized source, verify the expected digest/length as needed,
@@ -265,21 +265,21 @@ in <code>ollama-api</code>.</p>
 <h2 id="errors-and-guarantees">Errors and guarantees</h2>
 <ul>
 <li>Input smart constructors report <code>Maybe</code> or <code>Either InputError</code> before any
-  request can be sent. A validated input is not proof of server capability.</li>
+request can be sent. A validated input is not proof of server capability.</li>
 <li>The prepared interpreter preserves protocol errors, error precedence and
-  exact numeric/JSON spellings where its contract requires them. It does not
-  automatically sanitize every provider error; applications must apply
-  context-appropriate redaction.</li>
+exact numeric/JSON spellings where its contract requires them. It does not
+automatically sanitize every provider error; applications must apply
+context-appropriate redaction.</li>
 <li>Inference completion and terminal metrics have stricter checked semantics
-  than some of the older codec modules. Use the same prepared value for both
-  request bytes and decoder; do not match an unrelated decoder to a request.</li>
+than some of the older codec modules. Use the same prepared value for both
+request bytes and decoder; do not match an unrelated decoder to a request.</li>
 <li>Client-side timeouts, unsupported HTTP statuses, midstream disconnects
-  and partial effects need distinct error handling. Successful parsing does
-  not imply authorization, provider truth or a correct model-generated answer.</li>
+and partial effects need distinct error handling. Successful parsing does
+not imply authorization, provider truth or a correct model-generated answer.</li>
 <li>The verified GHC matrix is documented in the
-  <a href="../../README.md">repository README</a>; it is evidence for particular locked
-  dependency plans, <strong>not a promise that every lower-bound combination was
-  tested</strong>, nor a claim of Windows/macOS CI coverage.</li>
+<a href="../../README.md">repository README</a>; it is evidence for particular locked
+dependency plans, <strong>not a promise that every lower-bound combination was
+tested</strong>, nor a claim of Windows/macOS CI coverage.</li>
 </ul>
 <h2 id="execute-a-prepared-operation-with-ollama-client">Execute a prepared operation with ollama-client</h2>
 <p>Use <code>Ollama.Native.Client</code> from the separate

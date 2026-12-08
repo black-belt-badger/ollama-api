@@ -1,6 +1,6 @@
 name: ollama-api-tools
 version: 0.1.0.0
-synopsis: Local release verification for ollama-api
+synopsis: Local release verification and manual generation for ollama-api
 license: MIT
 
 ghc-options:
@@ -22,8 +22,11 @@ executables:
     other-modules: []
   check-package:
     main: CheckPackage.hs
-    source-dirs: verification
+    source-dirs:
+      - verification
+      - common
     other-modules:
+      - DocLinks
       - ImportPolicy
       - SourceArchive
       - SourceArchiveFixtures
@@ -33,3 +36,14 @@ executables:
       - ghc == 9.10.3
       - text
       - zlib
+  generate-manual:
+    main: GenerateManual.hs
+    source-dirs:
+      - docs
+      - common
+    other-modules:
+      - DocLinks
+    dependencies:
+      - containers
+      - tagsoup
+      - text

@@ -58,13 +58,14 @@ implemented contracts. Evidence is static.
   [all-manifests handler](https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/show_manifest.go),
   [cloud reference syntax](https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/internal/modelref/modelref.go).
 
-  A `ShowDescription` includes modelfile, system, messages, remote
-  model/host, projector info, capabilities, voices and minimum version.
-  Its details add runner, context length and embedding length to the common
-  model details. Model/projector metadata, messages, tensors and thinking
-  retain JSON objects. A missing or null `model_info` maps to `Nothing`.
-  The original response bytes and document retain all fields.
-  [pinned model info generation](https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L1931-L2053).
+A `ShowDescription` includes modelfile, system, messages, remote
+model/host, projector info, capabilities, voices and minimum version.
+Its details add runner, context length and embedding length to the common
+model details. Model/projector metadata, messages, tensors and thinking
+retain JSON objects. A missing or null `model_info` maps to `Nothing`.
+The original response bytes and document retain all fields.
+[pinned model info generation](https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L1931-L2053).
+
 - Create binds model and mode to the checked configuration. Accepted
   configuration keys are `from`, `list`, `remote_host`, `files`,
   `draft_files`, `quantize`, `draft_quantize`, `template`, `system`,
