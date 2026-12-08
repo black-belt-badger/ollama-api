@@ -1,14 +1,69 @@
 # Contributing to ollama-api
 
-Try the [offline Chat quickstart](manual/public-api-guide.md). Use a focused
-branch, discuss substantial API changes in an issue, and state the
+Use a focused branch, discuss substantial API changes in an issue, and state the
 observable change and how you tested it in the pull request. For protocol
 changes, cite the upstream source or version and include accepted and
 rejected offline fixtures.
 
+## Find the relevant material
+
+- Start with the issue's acceptance criteria and the
+  [requirements and design notes](design/requirements.md). Keep proposals
+  and unresolved decisions in their owning issues.
+- Use the [public API guide](manual/public-api-guide.md) and
+  [tested cookbook](manual/cookbook.md) for downstream usage. Keep runnable
+  examples in `examples/` and use public imports and synthetic responses.
+- Use [local verification](#local-verification) to build the package and
+  test the patch. In the PR, link the issue and report the tested revision,
+  commands, results, and remaining gaps. Cite the tested archive's digest
+  when describing distribution results.
+- Use the [release state](memory/release-state.md) to find integration and
+  verification evidence. [#25](https://github.com/black-belt-badger/ollama-api/issues/25)
+  owns release decisions. [#61](https://github.com/black-belt-badger/ollama-api/issues/61)
+  owns the public manual, cookbook, and Haddock reader journey.
+
+## Assistant setup
+
+The shared entry point is [AGENTS.md](AGENTS.md). Codex reads it directly,
+Claude Code and Gemini CLI import it through [CLAUDE.md](CLAUDE.md) and
+[GEMINI.md](GEMINI.md), and GitHub Copilot follows its
+[repository instructions](.github/copilot-instructions.md) to it. Start
+the assistant from the checkout root and check that it loads the
+repository guidance. If your client needs an explicit entry point, ask
+it to read `AGENTS.md`.
+
+[#60](https://github.com/black-belt-badger/ollama-api/issues/60) adopts the
+shared-file and native-forwarder layout from the Areion reference project
+at revision `5c47b55ba1b08d2917bcfafefbb29d4fe68cacda`. Keep common
+guidance here and in the shared entry point. Use the assistant's native
+configuration for any local permissions or tools. The build and review
+commands below work directly in a shell.
+
+## Reconcile project state
+
+Preview before proposing any tracker or documentation update:
+
+1. Select the issue or revision range, pin the integration revision, and
+   read the owning decisions, merged PRs and verification records.
+2. Record planned work from issues, integrated work from revisions on
+   `main`, and published behavior from the artifact available on its
+   stated channel. Record the date of any live observation. Keep missing
+   approvals or evidence explicit.
+3. Report each discrepancy with both sources, the destination and the
+   proposed correction. Keep decisions with the maintainer and provide
+   the preview for review before making tracker changes.
+
+The [release-state audit](memory/release-state.md) applies this workflow
+to the paired Hackage release.
+
 ## Local verification
 
-From the repository root on Linux, put GHC and Haddock 9.10.3,
+Run the full verifier from the root of a Git checkout. If you have an
+extracted source distribution, use the public guide's
+[Cabal quickstart](manual/public-api-guide.md#run-the-chat-example) there, and use a matching
+checkout to [review the archive](#review-a-source-archive).
+
+On Linux, put GHC and Haddock 9.10.3,
 Stack 3.11.1 and cabal-install 3.16.1.0 on `PATH`. Install Git, GNU
 coreutils, tar, gzip, zlib development headers (`zlib1g-dev` on Debian or
 Ubuntu), and ICU's `uconv` (`icu-devtools`).
@@ -81,8 +136,10 @@ a local candidate:
 
 ```sh
 cabal sdist
-archive="$PWD/dist-newstyle/sdist/ollama-api-0.1.2.0.tar.gz"
+version=$(sed -n 's/^version: //p' package.yaml)
+archive="$PWD/dist-newstyle/sdist/ollama-api-$version.tar.gz"
 tar -tzf "$archive"
+sha256sum "$archive"
 OLLAMA_VERIFY_SDIST="$archive" runghc ci/Verify.hs
 ```
 
@@ -102,17 +159,19 @@ existing signatures, error precedence and frozen source bytes. Explain
 any intentional compatibility change in the PR and exercise it through
 public imports. Keep provider credentials and user data out of fixtures.
 
-The compatibility checksum file `ci/legacy-0.1.2.0.sha256` records the legacy
-modules and regression suite at the initial public version. Review intentional
-changes to that baseline together with their compatibility consequences.
-The Chat and Embed checksums include a reviewed metadata-only exception from
-the [original baseline at `db2146e`](https://github.com/black-belt-badger/ollama-api/blob/db2146e713229e2f7b31fa1f20c31425c6d04ed4/ci/legacy-0.1.2.0.sha256).
+The compatibility checksum file `ci/legacy-0.1.2.0.sha256` protects the
+legacy modules and regression suite, including reviewed exceptions to the
+[original baseline at `db2146e`](https://github.com/black-belt-badger/ollama-api/blob/db2146e713229e2f7b31fa1f20c31425c6d04ed4/ci/legacy-0.1.2.0.sha256).
+Review intentional changes to that baseline together with their
+compatibility consequences. [PR #19](https://github.com/black-belt-badger/ollama-api/pull/19)
+made a metadata-only exception for Chat and Embed at the historical tag.
 Chat exports `chatEndpoint` and projects its existing accessors from it.
 Embed exports `legacyEmbeddingsEndpoint` for `/api/embeddings`. Both modules
 retain their existing public signatures and codec implementations. The
-System One checksum reflects the import of `foldl'` from `Data.Foldable`,
-which is available on the older compilers.
-The regression suite checksum reflects the move from `test/Spec.hs` to
+System One checksum reflects [PR #21](https://github.com/black-belt-badger/ollama-api/pull/21),
+which imports `foldl'` from `Data.Foldable` for older compilers.
+The regression suite checksum reflects [PR #58](https://github.com/black-belt-badger/ollama-api/pull/58),
+which moved `test/Spec.hs` to
 `test/legacy/LegacySpec.hs` and the change from an executable `main` to a
 discovered `spec`. Its previous SHA-256 was
 `87bff0ba65cd8a7d4dbf8679f98df4b04e8a89f12e04bc7c203e5bee7bfc0f31`.
@@ -120,5 +179,6 @@ The examples, completion property and QuickCheck settings are the same.
 
 Contributors can build and inspect the candidate and report the tested
 SHA, checks and failures in the PR. Maintainers check each required job
-on that SHA before integration. Creating tags, uploading candidates
-or publishing a release requires separate maintainer authorization.
+on that SHA before integration. See [#25](https://github.com/black-belt-badger/ollama-api/issues/25)
+for maintainer approval of candidate upload and the separate approval
+for final publication and tagging.

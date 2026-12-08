@@ -25,6 +25,9 @@ extra-source-files:
   - examples/Offline.hs
 extra-doc-files:
   - AGENTS.md
+  - CLAUDE.md
+  - GEMINI.md
+  - .github/copilot-instructions.md
   - README.md
   - CHANGELOG.md
   - CONTRIBUTING.md
@@ -34,7 +37,8 @@ extra-doc-files:
   - manual/prepared-operations.md
   - manual/public-api-guide.md
   - design/public-surface-recommendations.md
-  - memory/agent-guide.md
+  - design/requirements.md
+  - memory/release-state.md
 dependencies:
   - base >= 4.16.4.0 && < 5
 ghc-options:
