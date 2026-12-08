@@ -86,7 +86,7 @@ docs = Set.fromList
   [ "README.md", "CHANGELOG.md", "CONTRIBUTING.md", "SECURITY.md", "AGENTS.md"
   , "CLAUDE.md", "GEMINI.md", ".github/copilot-instructions.md"
   , "docs/README.md", "docs/user-manual/README.md"
-  , "docs/user-manual/native-coverage.md", "docs/user-manual/prepared-operations.md"
+  , "docs/requirements/native-coverage.md", "docs/requirements/native-protocol-decisions.md"
   , "docs/user-manual/public-api-guide.md", "docs/user-manual/cookbook.md"
   , "docs/requirements/README.md", "docs/requirements/architecture/README.md"
   , "docs/requirements/architecture/public-surface-recommendations.md"

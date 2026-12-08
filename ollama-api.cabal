@@ -40,10 +40,10 @@ extra-doc-files:
     docs/README.md
     docs/user-manual/README.md
     docs/user-manual/cookbook.md
-    docs/user-manual/native-coverage.md
-    docs/user-manual/prepared-operations.md
     docs/user-manual/public-api-guide.md
     docs/requirements/README.md
+    docs/requirements/native-coverage.md
+    docs/requirements/native-protocol-decisions.md
     docs/requirements/architecture/README.md
     docs/requirements/architecture/public-surface-recommendations.md
     .agents/memory/current-state.md
