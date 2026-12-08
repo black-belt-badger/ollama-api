@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+set -euo pipefail
+IFS=$'\n\t'
+
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
+export GHC_ENVIRONMENT=-
+unset GHC_PACKAGE_PATH STACK_YAML
+
+# These Stack commands use the maintainer compiler. Run the built driver
+# directly so its library build commands inherit the selected compiler.
+tools_path=${OLLAMA_VERIFY_POLICY_GHC_BIN:+${OLLAMA_VERIFY_POLICY_GHC_BIN}:}$PATH
+tools_stack=(stack --stack-yaml tools/stack.yaml --system-ghc --no-install-ghc --lock-file error-on-write)
+PATH="$tools_path" "${tools_stack[@]}" build ollama-api-tools >&2
+install_root=$(PATH="$tools_path" "${tools_stack[@]}" path --local-install-root)
+exec "$install_root/bin/verify-release" "$@"

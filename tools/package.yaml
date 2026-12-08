@@ -1,0 +1,35 @@
+name: ollama-api-tools
+version: 0.1.0.0
+synopsis: Local release verification for ollama-api
+license: MIT
+
+ghc-options:
+  - -Wall
+  - -Wcompat
+  - -Werror
+dependencies:
+  - base >= 4.20 && < 4.21
+  - bytestring
+  - directory
+  - filepath
+  - process
+  - unix
+
+executables:
+  verify-release:
+    main: VerifyRelease.hs
+    source-dirs: verification
+    other-modules: []
+  check-package:
+    main: CheckPackage.hs
+    source-dirs: verification
+    other-modules:
+      - ImportPolicy
+      - SourceArchive
+      - SourceArchiveFixtures
+    dependencies:
+      - Cabal
+      - containers
+      - ghc == 9.10.3
+      - text
+      - zlib

@@ -112,7 +112,7 @@ def check_links(root):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(prog="tools/generate-manual", description=__doc__)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--check", action="store_true", help="compare generated pages with the checkout")
     mode.add_argument("--check-haddock", type=Path, help="check the HTML shipped in a Haddock directory")
@@ -126,7 +126,7 @@ def main():
         output = page.with_suffix(".html")
         if args.check:
             if not output.is_file() or output.read_text(encoding="utf-8") != html:
-                raise SystemExit(f"Regenerate {output.relative_to(ROOT)} with python3 tools/docs/RenderManual.py")
+                raise SystemExit(f"Regenerate {output.relative_to(ROOT)} with ./tools/generate-manual")
         else:
             output.write_text(html, encoding="utf-8")
 

@@ -69,23 +69,15 @@ On Linux, put GHC and Haddock 9.10.3,
 Stack 3.11.1 and cabal-install 3.16.1.0 on `PATH`. Install Git, GNU
 coreutils, tar, gzip, zlib development headers (`zlib1g-dev` on Debian or
 Ubuntu), ICU's `uconv` (`icu-devtools`), and Python 3.10 or later
-with venv support (`python3-venv`).
-The first build may fetch dependencies using the checked-in Stack lock.
+with venv support (`python3-venv`). Set up the renderer as described under
+[Generate the manuals](#generate-the-manuals).
+The first build may fetch dependencies using the checked-in Stack locks.
 Use a writable, executable temporary directory with room for a second
 build. Set `OLLAMA_VERIFY_TMPDIR` to choose that directory if necessary.
 
 ```sh
-python3 -m venv .stack-work/manual-docs
-. .stack-work/manual-docs/bin/activate
-python3 -m pip install --require-hashes --only-binary=:all: -r tools/docs/manual-requirements.txt
-runghc tools/verification/Verify.hs
+./tools/verify-release
 ```
-
-The Markdown files in `docs/user-manual/` are the source for the HTML manuals
-shipped with Haddock. After editing a manual, run
-`python3 tools/docs/RenderManual.py` in the same environment and include the
-regenerated HTML in the patch. The verifier compares the output and checks
-the links in the generated Haddock bundle.
 
 The verifier checks frozen legacy source bytes, exact JSON and error
 semantics, request/response framing and the import policy. It runs both
@@ -100,23 +92,52 @@ uses QuickCheck for stream chunk repartitioning.
 To exercise archive fixtures without a full build, run:
 
 ```sh
-stack --system-ghc --no-install-ghc --lock-file error-on-write \
-  exec --package zlib -- runghc -itools/verification -package=Cabal -package=zlib \
-  tools/verification/CheckPackage.hs archive-fixtures
+./tools/verify-release --archive-fixtures
 ```
+
+### Generate the manuals
+
+The Markdown files in `docs/user-manual/` are the source for the HTML
+manuals shipped with Haddock. From a Git checkout, set up the pinned
+renderer and run the standalone command after editing the Markdown.
+Manual generation requires Python 3.10 or later with venv support.
+
+```sh
+python3 -m venv .stack-work/manual-docs
+. .stack-work/manual-docs/bin/activate
+python3 -m pip install --require-hashes --only-binary=:all: -r tools/docs/manual-requirements.txt
+./tools/generate-manual
+```
+
+Include the regenerated HTML in the patch. The release verifier calls the
+same command with `--check` to compare the generated pages, then with
+`--check-haddock DIR` to check the guide, cookbook, and recipe links in each
+archive's Haddock output. [#67](https://github.com/black-belt-badger/ollama-api/issues/67)
+tracks renderer selection and link verification behind this command.
 
 ### Checkout tooling layout
 
 | Path | Purpose |
 | --- | --- |
-| `tools/verification/` | Verification entry points, the import-policy parser and its `import-fixtures/`, archive checks and fixtures, and the legacy checksum. |
-| `tools/docs/` | Manual renderer and its hash-pinned Python requirements. |
-| `packaging/stack/` | Alternate compiler profiles and their locks. |
-| `packaging/consumer/` | Standalone consumer package template and compiler probes applied to each source distribution. |
+| `tools/verify-release` | Contributor and CI launcher for the `verify-release` executable in `tools/verification/VerifyRelease.hs`. |
+| `tools/package.yaml`, `tools/stack.yaml` and its lock | Local `ollama-api-tools` package and GHC 9.10.3 maintainer plan. |
+| `tools/verification/` | `CheckPackage.hs` implements source, archive, link and registration checks. `ImportPolicy.hs` uses the GHC parser and samples from `fixtures/imports/`. `SourceArchive.hs`, `SourceArchiveFixtures.hs` and the legacy checksum live alongside them. |
+| `tools/generate-manual`, `tools/docs/` | Standalone documentation command, currently implemented in `tools/docs/RenderManual.py` with hash-pinned requirements. |
+| `stack.yaml`, `packaging/stack/` | Locked library compiler plans. |
+| `packaging/consumer/` | Separate downstream package template and compiler probes used with the independently unpacked library. |
+| `.github/workflows/ci.yml` | Selects the compiler and revision, provisions dependencies and calls the contributor launcher. |
+
+The launcher builds the maintainer executables in the tools project and
+runs the driver with the selected library compiler on `PATH`. The driver
+owns the checks for that plan, creates the library archives and builds the
+library and consumer in fresh projects from the extracted distributions.
+Library tests and examples live in `test/` and `examples/`.
 
 The API and client each carry their own `SourceArchive.hs` and
 `SourceArchiveFixtures.hs`. Replay the fixtures in all four Ollama and SEC
-EDGAR packages when changing either file.
+EDGAR packages when changing either file. The locked compiler profiles,
+Haskell archive checks and extracted-package probes follow the sibling
+repositories' verification conventions. [Ollama Client](https://github.com/black-belt-badger/ollama-client/tree/4443949/ci), [SEC EDGAR API](https://github.com/black-belt-badger/sec-edgar-api/tree/17deaa7/ci), [SEC EDGAR Client](https://github.com/black-belt-badger/sec-edgar-client/tree/e8fd95e/ci).
 
 Run either test suite with `stack test ollama-api:test:ollama-api-test` or
 `stack test ollama-api:test:ollama-api-native-test`. Each suite discovers
@@ -129,7 +150,9 @@ bundles Hpack 0.39.6. Regenerate the descriptor with
 `stack --lock-file error-on-write --hpack-force config build-files` and review
 the resulting `ollama-api.cabal` diff. Adding a shipped file also requires
 updating the archive inventory in `tools/verification/CheckPackage.hs` and the staging
-inputs in `tools/verification/Verify.hs`.
+inputs in `tools/verification/VerifyRelease.hs`. For changes to
+`tools/package.yaml`, regenerate its descriptor with
+`stack --stack-yaml tools/stack.yaml --lock-file error-on-write --hpack-force config build-files`.
 
 ## Reproduce a CI job
 
@@ -137,12 +160,13 @@ CI on Ubuntu 24.04 runs six locked plans on the PR head and GitHub's
 proposed merge commit. Push jobs verify the triggering commit. To reproduce
 a job, check out its SHA, put the matching GHC and Haddock on `PATH`, and
 pass that version to the verifier.
-Keep GHC 9.10.3 available for the source-policy parser. For example, set
-`policy_bin` to the directory containing the GHC 9.10.3 tools before running:
+Set `policy_bin` to the absolute path of the directory containing the
+GHC 9.10.3 tools. The launcher uses that compiler to build the maintainer
+executables and the driver uses it for the import-policy check.
 
 ```sh
 EXPECTED_SHA="$(git rev-parse HEAD)" OLLAMA_VERIFY_POLICY_GHC_BIN="$policy_bin" \
-  runghc tools/verification/Verify.hs 9.4.8
+  ./tools/verify-release 9.4.8
 ```
 
 Use the top-level lock for 9.10.3 and the checked-in plans under
@@ -161,7 +185,7 @@ version=$(sed -n 's/^version: //p' package.yaml)
 archive="$PWD/dist-newstyle/sdist/ollama-api-$version.tar.gz"
 tar -tzf "$archive"
 sha256sum "$archive"
-OLLAMA_VERIFY_SDIST="$archive" runghc tools/verification/Verify.hs
+OLLAMA_VERIFY_SDIST="$archive" ./tools/verify-release
 ```
 
 For a supplied candidate, set `archive` to its absolute path and compare

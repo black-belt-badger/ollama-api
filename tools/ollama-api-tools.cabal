@@ -1,0 +1,48 @@
+cabal-version: 1.12
+
+-- This file has been generated from package.yaml by hpack version 0.39.6.
+--
+-- see: https://github.com/sol/hpack
+
+name:           ollama-api-tools
+version:        0.1.0.0
+synopsis:       Local release verification for ollama-api
+license:        MIT
+build-type:     Simple
+
+executable check-package
+  main-is: CheckPackage.hs
+  other-modules:
+      ImportPolicy
+      SourceArchive
+      SourceArchiveFixtures
+  hs-source-dirs:
+      verification
+  ghc-options: -Wall -Wcompat -Werror
+  build-depends:
+      Cabal
+    , base ==4.20.*
+    , bytestring
+    , containers
+    , directory
+    , filepath
+    , ghc ==9.10.3
+    , process
+    , text
+    , unix
+    , zlib
+  default-language: Haskell2010
+
+executable verify-release
+  main-is: VerifyRelease.hs
+  hs-source-dirs:
+      verification
+  ghc-options: -Wall -Wcompat -Werror
+  build-depends:
+      base ==4.20.*
+    , bytestring
+    , directory
+    , filepath
+    , process
+    , unix
+  default-language: Haskell2010

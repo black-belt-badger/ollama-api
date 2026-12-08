@@ -3,7 +3,7 @@
 
 -- | Verification of the pure public package and its installed distribution.
 -- This is intentionally a tooling executable, not an ollama-api library module.
--- It uses the policy GHC's bundled libraries and Linux verification tools.
+-- It is built with the policy compiler and uses Linux verification tools.
 module Main (main) where
 
 import Control.Monad (forM, forM_, unless, when)
@@ -26,20 +26,20 @@ import Foreign.C.Types (CInt (..))
 import Foreign.Marshal.Alloc (allocaBytes)
 import Foreign.Ptr (Ptr)
 import GHC.IO.Encoding (setFileSystemEncoding, setLocaleEncoding, utf8)
+import ImportPolicy (checkImports)
 import SourceArchive (againstSource, stageArchive)
 import SourceArchiveFixtures (archiveFixtures)
 import System.Directory
-  ( canonicalizePath, doesDirectoryExist, doesFileExist, findExecutable, getCurrentDirectory
+  ( canonicalizePath, doesDirectoryExist, doesFileExist
   , listDirectory, pathIsSymbolicLink
   )
 import System.Environment (getArgs)
-import System.Exit (ExitCode (..), die)
+import System.Exit (die)
 import System.FilePath
   ( (</>), isAbsolute, makeRelative, splitDirectories, takeDirectory
   , pathSeparator, takeExtension
   )
-import System.IO (hPutStr, stderr)
-import System.Process (readProcess, readProcessWithExitCode)
+import System.Process (readProcess)
 import System.Posix.Files (getSymbolicLinkStatus, isDirectory, isRegularFile)
 
 packageVersion, packageName, cabalFile :: String
@@ -164,7 +164,7 @@ sha256File path = do
 
 checkSource :: FilePath -> IO ()
 checkSource root = do
-  let sourcePaths = Set.toList packageFiles ++ [legacyManifest, importChecker]
+  let sourcePaths = Set.toList packageFiles ++ [legacyManifest]
   -- Regular files under a symlinked directory could sit outside the checkout.
   forM_ (Set.fromList (concatMap ancestors sourcePaths)) $ \dir -> do
     linked <- pathIsSymbolicLink (root </> dir)
@@ -188,26 +188,12 @@ checkSource root = do
     require (actual == checksum) ("Legacy compatibility baseline mismatch: " ++ path)
   putStrLn ("Verified " ++ show (Set.size legacyFiles) ++
             " legacy files against the public compatibility baseline")
-  checkImports (root </> importChecker)
-    (map (root </>) (Set.toAscList libraryFiles))
+  checkImports (map (root </>) (Set.toAscList libraryFiles))
   putStrLn ("Verified current source inventory and " ++
             show (Set.size libraryFiles) ++ " library import policies")
 
-legacyManifest, importChecker :: FilePath
+legacyManifest :: FilePath
 legacyManifest = "tools/verification/legacy-0.1.2.0.sha256"
-importChecker = "tools/verification/check-imports.hs"
-
-checkImports :: FilePath -> [FilePath] -> IO ()
-checkImports checker paths = do
-  compiler <- findExecutable "ghc" >>= maybe (die "GHC is required for the library import policy") pure
-  libDir <- trim <$> readProcess compiler ["--print-libdir"] ""
-  script <- canonicalizePath checker
-  (result, printed, diagnostic) <- readProcessWithExitCode "runghc"
-    (["-f", compiler, "-package=ghc", "-Wall", "-Wcompat", "-Werror",
-      script, libDir] ++ paths) ""
-  putStr printed
-  hPutStr stderr diagnostic
-  require (result == ExitSuccess) "Library import policy failed"
 
 trim :: String -> String
 trim = dropWhile isSpace . dropWhileEnd isSpace
@@ -521,13 +507,11 @@ main = do
   command <- getArgs
   case command of
     ["source", root] -> checkSource root
-    "imports" : paths@(_ : _) -> do
-      here <- getCurrentDirectory
-      checkImports (here </> importChecker) paths
+    "imports" : paths@(_ : _) -> checkImports paths
     ["archive", root, archive, staging] -> checkArchive root archive staging
     ["archive-fixtures"] -> archiveFixtures
     ["extracted", root, staging] -> checkExtracted root staging
     ["doc-links", root] -> checkDocLinks root
     ["registration", dump, installRoot] -> checkRegistration dump installRoot
     ["quickstart", source, output] -> checkQuickstart source output
-    _ -> die "Usage: CheckPackage.hs source ROOT | imports FILE... | archive ROOT TAR.GZ STAGING | archive-fixtures | extracted ROOT STAGING | doc-links ROOT | registration GHC-PKG-DUMP INSTALL-ROOT | quickstart MARKDOWN OUTFILE"
+    _ -> die "Usage: check-package source ROOT | imports FILE... | archive ROOT TAR.GZ STAGING | archive-fixtures | extracted ROOT STAGING | doc-links ROOT | registration GHC-PKG-DUMP INSTALL-ROOT | quickstart MARKDOWN OUTFILE"

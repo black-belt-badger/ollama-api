@@ -1,9 +1,11 @@
 {-# LANGUAGE PatternSynonyms #-}
 
-module Main (main) where
+module ImportPolicy (checkImports) where
 
 import Control.Monad (forM_, unless)
 import Control.Monad.IO.Class (liftIO)
+import Data.Char (isSpace)
+import Data.List (dropWhileEnd)
 import GHC (getSessionDynFlags, moduleNameString, runGhc)
 import GHC.Data.FastString (mkFastString)
 import GHC.Data.StringBuffer (hGetStringBuffer)
@@ -23,8 +25,8 @@ import GHC.Types.Name.Occurrence (occNameString)
 import GHC.Types.Name.Reader (rdrNameOcc)
 import GHC.Types.PkgQual (RawPkgQual (NoRawPkgQual))
 import GHC.Types.SrcLoc (mkRealSrcLoc, unLoc)
-import System.Environment (getArgs)
 import System.Exit (die)
+import System.Process (readProcess)
 
 -- Only names used by the pure library are allowed. A child is written
 -- Parent.child, and Parent(..) is reserved for the reviewed in-package types.
@@ -149,14 +151,12 @@ allowedImports =
   , ("Text.Read", "readMaybe")
   ]
 
-main :: IO ()
-main = do
-  args <- getArgs
-  case args of
-    libdir : paths@(_ : _) -> runGhc (Just libdir) $ do
-      flags <- getSessionDynFlags
-      liftIO (mapM_ (checkSource (lang_set flags (Just Haskell2010))) paths)
-    _ -> die "Usage: check-imports GHC_LIBDIR FILE..."
+checkImports :: [FilePath] -> IO ()
+checkImports paths = do
+  libdir <- dropWhileEnd isSpace <$> readProcess "ghc" ["--print-libdir"] ""
+  runGhc (Just libdir) $ do
+    flags <- getSessionDynFlags
+    liftIO (mapM_ (checkSource (lang_set flags (Just Haskell2010))) paths)
 
 checkSource :: DynFlags -> FilePath -> IO ()
 checkSource baseFlags path = do
