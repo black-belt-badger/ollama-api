@@ -168,7 +168,7 @@ Server behavior below comes from tracing the pinned source. The fixtures
 exercise the public prepared operations offline at HTTP 200.
 <a href="https://github.com/ollama/ollama/commit/8ae8acb81afba9c3c67adf08190964eb7d1207ef">Ollama pin</a> ·
 <a href="https://github.com/ollama/ollama-python/commit/29b7d09d10df5e46810af4d7f1742ccd6ae0a290">Python SDK pin</a> ·
-<a href="../../test/native/NativeSpec.hs">Fixtures</a></p>
+<a href="../../test/native/GenerateSpec.hs">Fixtures</a></p>
 <p>The compatibility baseline is <code>5965f650a216f79d350f7cdf71206684891fb6d4</code>.
 The legacy Generate encoder has its own order. Its response codec requires a
 text field, prioritizes a string error over metadata, rejects errors mixed
@@ -985,7 +985,7 @@ upstream statuses. The application owns the raw response bytes and any
 diagnostic handling for those responses.
 <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/cloud_proxy.go#L180-L259">Pinned web proxy</a>,
 <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes_web_experimental_test.go#L128-L173">upstream rate-limit fixture</a>,
-<a href="../../test/native/NativeSpec.hs">offline library fixtures</a>.</p>
+<a href="../../test/native/ServiceSpec.hs">offline library fixtures</a>.</p>
 <h2 id="effectful-execution-with-ollama-client">Effectful execution with ollama-client</h2>
 <p>The <a href="public-api-guide.html#execute-a-prepared-operation-with-ollama-client">public API guide</a>
 covers the separate <code>ollama-client</code> package and its executors for prepared

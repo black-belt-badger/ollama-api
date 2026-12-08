@@ -65,7 +65,8 @@ extra-doc-files:
     src/Ollama/GenerationFields.hs
     src/Ollama/Image.hs
     test/native/ExampleSpec.hs
-    test/native/NativeSpec.hs
+    test/native/GenerateSpec.hs
+    test/native/ServiceSpec.hs
 
 source-repository head
   type: git
@@ -118,13 +119,23 @@ test-suite ollama-api-native-test
   main-is: Spec.hs
   other-modules:
       DiscoveryChecks
+      EmbeddingsSpec
       EndpointRecipes
       ExampleSpec
+      FramingSpec
+      GenerateSpec
+      InferenceSpec
+      LifecycleSpec
+      ModelDiscoverySpec
       ModuleExamples
-      NativeSpec
+      NativeTestSupport
       QuickstartCheck
       Recipe
+      ReadinessSpec
+      ServiceSpec
+      StreamChecks
       StreamExample
+      SystemOneSpec
   hs-source-dirs:
       test/native
       examples

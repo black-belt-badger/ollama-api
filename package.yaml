@@ -51,7 +51,8 @@ extra-doc-files:
   - src/Ollama/GenerationFields.hs
   - src/Ollama/Image.hs
   - test/native/ExampleSpec.hs
-  - test/native/NativeSpec.hs
+  - test/native/GenerateSpec.hs
+  - test/native/ServiceSpec.hs
 dependencies:
   - base >= 4.16.4.0 && < 5
 ghc-options:
@@ -102,13 +103,23 @@ tests:
       - examples
     other-modules:
       - DiscoveryChecks
+      - EmbeddingsSpec
       - EndpointRecipes
       - ExampleSpec
+      - FramingSpec
+      - GenerateSpec
+      - InferenceSpec
+      - LifecycleSpec
+      - ModelDiscoverySpec
       - ModuleExamples
-      - NativeSpec
+      - NativeTestSupport
       - QuickstartCheck
       - Recipe
+      - ReadinessSpec
+      - ServiceSpec
+      - StreamChecks
       - StreamExample
+      - SystemOneSpec
     build-tools:
       - hspec-discover:hspec-discover
     dependencies:

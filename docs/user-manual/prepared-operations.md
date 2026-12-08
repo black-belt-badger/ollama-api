@@ -168,7 +168,7 @@ Server behavior below comes from tracing the pinned source. The fixtures
 exercise the public prepared operations offline at HTTP 200.
 [Ollama pin](https://github.com/ollama/ollama/commit/8ae8acb81afba9c3c67adf08190964eb7d1207ef) ·
 [Python SDK pin](https://github.com/ollama/ollama-python/commit/29b7d09d10df5e46810af4d7f1742ccd6ae0a290) ·
-[Fixtures](../../test/native/NativeSpec.hs)
+[Fixtures](../../test/native/GenerateSpec.hs)
 
 The compatibility baseline is `5965f650a216f79d350f7cdf71206684891fb6d4`.
 The legacy Generate encoder has its own order. Its response codec requires a
@@ -789,7 +789,7 @@ upstream statuses. The application owns the raw response bytes and any
 diagnostic handling for those responses.
 [Pinned web proxy](https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/cloud_proxy.go#L180-L259),
 [upstream rate-limit fixture](https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes_web_experimental_test.go#L128-L173),
-[offline library fixtures](../../test/native/NativeSpec.hs).
+[offline library fixtures](../../test/native/ServiceSpec.hs).
 
 ## Effectful execution with ollama-client
 

@@ -71,8 +71,13 @@ libraryFiles, testFiles, exampleFiles, docs, packageFiles, legacyFiles, libraryD
 libraryFiles = Set.map moduleFile (Set.union publicModules hiddenModules)
 testFiles = Set.fromList
   [ "test/legacy/Spec.hs", legacySpec
-  , "test/native/Spec.hs", "test/native/NativeSpec.hs"
-  , "test/native/DiscoveryChecks.hs", "test/native/ExampleSpec.hs"
+  , "test/native/Spec.hs", "test/native/DiscoveryChecks.hs"
+  , "test/native/EmbeddingsSpec.hs", "test/native/ExampleSpec.hs"
+  , "test/native/FramingSpec.hs", "test/native/GenerateSpec.hs"
+  , "test/native/InferenceSpec.hs", "test/native/LifecycleSpec.hs"
+  , "test/native/ModelDiscoverySpec.hs", "test/native/NativeTestSupport.hs"
+  , "test/native/ReadinessSpec.hs", "test/native/ServiceSpec.hs"
+  , "test/native/StreamChecks.hs", "test/native/SystemOneSpec.hs"
   ]
 exampleFiles = Set.fromList
   [ "examples/Offline.hs", "examples/EndpointRecipes.hs", "examples/ModuleExamples.hs"

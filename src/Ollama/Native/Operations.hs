@@ -12,22 +12,39 @@
 -- <docs/user-manual/public-api-guide.html#run-the-chat-example offline Chat quickstart>.
 -- The <docs/user-manual/cookbook.html cookbook> lists the tested recipes.
 module Ollama.Native.Operations
-  ( PreparedSingle, PreparedStream, PreparedUpload
+  ( -- * Prepared requests and response handling
+    PreparedSingle, PreparedStream, PreparedUpload
   , RequestHead, requestMethod, requestPath, requestQuery, requestDestination, requestContentType
   , RequestIdentity (..), requestIdentity
   , Destination (..), BodyBytes (..), SingleBody (..), Record (..)
   , singleRequest, streamRequest, uploadRequest
   , singleResponse, streamResponse, uploadResponse, interpretBody, decodeNativeError
+
+    -- * Chat and text generation
   , prepareChat, prepareChatStream, prepareGenerate, prepareGenerateStream
   , prepareNativeChat, prepareNativeChatStream, prepareNativeGenerate, prepareNativeGenerateStream
-  , prepareEmbed, prepareEmbedWithRunner, prepareLegacyEmbeddings, prepareBlobHead, prepareBlobUpload
+
+    -- * Embeddings
+  , prepareEmbed, prepareEmbedWithRunner, prepareLegacyEmbeddings
+
+    -- * Blobs
+  , prepareBlobHead, prepareBlobUpload
+
+    -- * Server readiness and model discovery
   , prepareRootHead, prepareRoot, prepareVersionHead, prepareTagsHead, prepareStatus
   , prepareTags, prepareShow, preparePS, prepareVersion
   , prepareNativeTags, prepareNativePS
   , prepareTagsDiscovery, prepareShowDiscovery
+
+    -- * Model lifecycle
   , prepareCreate, prepareCreateStream, preparePull, preparePullStream, preparePush, preparePushStream
   , prepareCopy, prepareDelete
-  , prepareSystemOne, prepareNativeSystemOne, prepareUsage, prepareBalance, prepareWebSearch, prepareWebFetch
+
+    -- * System One
+  , prepareSystemOne, prepareNativeSystemOne
+
+    -- * Account and web services
+  , prepareUsage, prepareBalance, prepareWebSearch, prepareWebFetch
   , prepareMe, prepareSignout, prepareDisconnect
   , prepareWebSearchExperimental, prepareWebFetchExperimental, prepareModelRecommendations
   ) where
@@ -460,6 +477,7 @@ parseEmbeddings fields = do
 
 validateVectors :: Int -> Embeddings -> Either ProtocolError ()
 validateVectors expected result
+  -- Cardinality takes precedence, then any empty vector, then width.
   | actual /= expected = Left (EmbeddingCardinality expected actual)
   | Just index <- firstEmpty 0 items = Left (EmptyEmbeddingVector index)
   | Just width <- vectorWidth result = checkWidths width 0 items
@@ -473,8 +491,10 @@ validateVectors expected result
       | otherwise = firstEmpty (index + 1) rest
     checkWidths _ _ [] = Right ()
     checkWidths width !index (item : rest)
-      | length item /= width = Left (InconsistentEmbeddingWidth index width (length item))
+      | itemWidth /= width = Left (InconsistentEmbeddingWidth index width itemWidth)
       | otherwise = checkWidths width (index + 1) rest
+      where
+        itemWidth = length item
 
 -- | Prepare one legacy prompt for the configured server. HTTP 200 carries
 -- one vector under @embedding@. An empty vector is a valid reply.
@@ -724,13 +744,19 @@ decodePreparedUsage query bytes = do
     result -> result
   traverse validateCounts decoded
   where
-    validateCounts reply =
-      let usage = Reply.replyValue reply
-          summaries = Account.usageTotals usage : [summary | Account.UsageBucket _ _ _ summary <- Account.usageBuckets usage]
-      in if all validSummary summaries then Right reply else Left "usage token counts must be nonnegative"
-    validSummary (Account.UsageSummary metrics groups remainder) =
-      validCounts metrics && all (all (validCounts . snd)) groups && all validCounts remainder
-    validCounts (Account.UsageMetrics _ _ input cached output) = all (all (>= 0)) [input, cached, output]
+    validateCounts reply
+      | validSummary (Account.usageTotals usage)
+      , all validBucket (Account.usageBuckets usage) = Right reply
+      | otherwise = Left "usage token counts must be nonnegative"
+      where
+        usage = Reply.replyValue reply
+    validBucket (Account.UsageBucket _ _ _ summary) = validSummary summary
+    validSummary summary =
+      validCounts (Account.summaryMetrics summary)
+        && all (all (validCounts . snd)) (Account.summaryGroups summary)
+        && all validCounts (Account.summaryRemainder summary)
+    validCounts metrics = all (all (>= 0))
+      [Account.inputTokens metrics, Account.cachedTokens metrics, Account.outputTokens metrics]
 
     -- The frozen account decoder requires optional metrics to be omitted.
     -- Retry with only null metric members removed, and retain the original
