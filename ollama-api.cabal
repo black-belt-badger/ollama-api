@@ -43,11 +43,6 @@ extra-doc-files:
     docs/user-manual/native-coverage.md
     docs/user-manual/prepared-operations.md
     docs/user-manual/public-api-guide.md
-    docs/user-manual/cookbook.html
-    docs/user-manual/native-coverage.html
-    docs/user-manual/prepared-operations.html
-    docs/user-manual/public-api-guide.html
-    docs/user-manual/README.html
     docs/requirements/README.md
     docs/requirements/architecture/README.md
     docs/requirements/architecture/public-surface-recommendations.md

@@ -5,10 +5,12 @@
 -- It is built with the policy compiler and uses Linux verification tools.
 module Main (main) where
 
+import qualified CMarkGFM as Markdown
 import Control.Monad (forM, forM_, unless, when)
 import qualified Data.ByteString as BS
 import qualified Data.ByteString.Char8 as BS8
-import Data.Char (isAlphaNum, isHexDigit, isSpace, toLower)
+import Data.Char (GeneralCategory (ConnectorPunctuation, DecimalNumber, LetterNumber),
+                  generalCategory, isHexDigit, isLetter, isMark, isSpace, toLower)
 import Data.Foldable (toList)
 import Data.List (dropWhileEnd, isInfixOf, isPrefixOf, isSuffixOf, stripPrefix, tails)
 import qualified Data.Map.Strict as Map
@@ -37,6 +39,7 @@ import System.FilePath
   )
 import System.Process (readProcess)
 import System.Posix.Files (getSymbolicLinkStatus, isDirectory, isRegularFile)
+import Text.HTML.TagSoup (Tag (TagOpen), parseTags)
 
 packageVersion, packageName, cabalFile :: String
 packageVersion = "0.1.2.0"
@@ -91,8 +94,6 @@ docs = Set.fromList
   ]
 packageFiles = Set.unions
   [ libraryFiles, testFiles, exampleFiles, docs
-  , Set.fromList ["docs/user-manual/" ++ page ++ ".html"
-                 | page <- words "README cookbook native-coverage prepared-operations public-api-guide"]
   , Set.fromList ["LICENSE", "package.yaml", cabalFile]
   ]
 legacyFiles = Set.insert legacySpec (Set.map moduleFile (Set.union legacyPublic legacyHidden))
@@ -256,21 +257,50 @@ afterMarker needle haystack =
     [] -> Nothing
     result : _ -> Just result
 
-markdownTargets :: String -> [String]
-markdownTargets [] = []
-markdownTargets source@(_:rest) =
-  case stripPrefix "](" source of
-    Just after ->
-      let (target, remaining) = break (== ')') after
-      in if not (null remaining) && not (null target) &&
-            all (\x -> not (isSpace x) && x /= '(' && x /= ')') target
-           then target : markdownTargets (drop 1 remaining)
-           else markdownTargets rest
-    Nothing -> markdownTargets rest
+markdownNodes :: String -> [Markdown.Node]
+markdownNodes = flatten . Markdown.commonmarkToNode [Markdown.optFootnotes]
+  [Markdown.extTable, Markdown.extAutolink, Markdown.extStrikethrough, Markdown.extTaskList] . Text.pack
+  where
+    flatten node@(Markdown.Node _ _ children) = node : concatMap flatten children
 
-slug :: String -> String
-slug = map (\c -> if c == ' ' then '-' else c) .
-  filter (\c -> isAlphaNum c || c == '_' || c == ' ' || c == '-') . map toLower
+markdownTargets :: String -> [String]
+markdownTargets = concatMap targets . markdownNodes
+  where
+    targets (Markdown.Node _ node _) = case node of
+      Markdown.LINK url _ -> [Text.unpack url]
+      Markdown.HTML_INLINE html -> htmlTargets (Text.unpack html)
+      Markdown.HTML_BLOCK html -> htmlTargets (Text.unpack html)
+      _ -> []
+
+htmlTargets :: String -> [String]
+htmlTargets html =
+  [href | TagOpen name attrs <- parseTags html, map toLower name == "a",
+          Just href <- [lookup "href" [(map toLower key, value) | (key, value) <- attrs]]]
+
+headingAnchors :: String -> Set.Set Text.Text
+headingAnchors source = Map.keysSet (foldl' reserve Map.empty headings)
+  where
+    headings = [foldMap headingText children | Markdown.Node _ (Markdown.HEADING _) children <- markdownNodes source]
+    headingText (Markdown.Node _ node children) = case node of
+      Markdown.TEXT value -> value
+      Markdown.CODE value -> value
+      Markdown.IMAGE _ _ -> Text.empty
+      Markdown.SOFTBREAK -> Text.singleton '\n'
+      _ -> foldMap headingText children
+    -- GitHub slugs use the visible heading text and avoid collisions with
+    -- all earlier headings, including those with an authored numeric suffix.
+    reserve :: Map.Map Text.Text Int -> Text.Text -> Map.Map Text.Text Int
+    reserve used heading =
+      let base = Text.map (\c -> if c == ' ' then '-' else c) $
+            Text.filter anchorCharacter (Text.toLower (Text.strip heading))
+          available n
+            | Map.member candidate used = available (n + 1)
+            | otherwise = (candidate, n)
+            where candidate = if n == 0 then base else base <> Text.pack ('-' : show n)
+          (anchor, index) = available (Map.findWithDefault 0 base used)
+      in Map.insert base index (Map.insert anchor 0 used)
+    anchorCharacter c = c == ' ' || c == '-' || isLetter c || isMark c ||
+      generalCategory c `elem` [ConnectorPunctuation, DecimalNumber, LetterNumber]
 
 checkDocLinks :: FilePath -> IO ()
 checkDocLinks root = do
@@ -281,31 +311,61 @@ checkDocLinks root = do
   copilot <- readUtf8 (root </> ".github/copilot-instructions.md")
   require ("../AGENTS.md" `elem` markdownTargets copilot)
     "Expected shared instruction link in .github/copilot-instructions.md: ../AGENTS.md"
+  let manual path = "docs/user-manual" </> path
+      readerLinks = Map.fromList
+        [ ("README.md", [manual "README.md", manual "public-api-guide.md"])
+        , (manual "README.md", ["public-api-guide.md#run-the-chat-example"])
+        , (manual "public-api-guide.md", ["README.md", "cookbook.md#chat-and-generate"])
+        , (manual "cookbook.md", ["../../examples/EndpointRecipes.hs"])
+        ]
   forM_ (Set.toAscList docs) $ \name -> do
-    let source = root </> name
-    contents <- readUtf8 source
-    forM_ (markdownTargets contents) $ \link -> do
+    targets <- markdownTargets <$> readUtf8 (root </> name)
+    forM_ (Map.findWithDefault [] name readerLinks) $ \link ->
+      require (link `elem` targets) ("Missing Markdown reader link in " ++ name ++ ": " ++ link)
+    forM_ targets $ \link -> do
       let (linkPath, fragmentRaw) = break (== '#') link
           (rawPath, _) = break (== '?') linkPath
       external <- isExternalLink rawPath
-      unless external $ do
-        pathName <- decodePercent rawPath
-        fragment <- decodePercent (drop 1 fragmentRaw)
-        let target = if null pathName then source else takeDirectory source </> pathName
-        exists <- doesFileExist target
-        require exists ("Broken archive link in " ++ name ++ ": " ++ link)
-        safe <- safeRelative root target
-        require safe ("Broken archive link in " ++ name ++ ": " ++ link)
-        when (takeExtension target == ".md" && not (null fragment)) $ do
-          markdown <- readUtf8 target
-          let heads = [drop (length hashes + 1) line
-                      | line <- lines markdown
-                      , let hashes = takeWhile (== '#') line
-                      , not (null hashes) && length hashes <= 6
-                      , length line > length hashes && line !! length hashes == ' ']
-          require (fragment `elem` map slug heads)
-            ("Broken archive heading link in " ++ name ++ ": " ++ link)
+      unless external (checkLocalLink root name link rawPath fragmentRaw)
   putStrLn "Verified relative links and instruction imports in shipped Markdown"
+
+checkLocalLink :: FilePath -> FilePath -> String -> String -> String -> IO ()
+checkLocalLink root name link rawPath fragmentRaw = do
+  pathName <- decodePercent rawPath
+  fragment <- decodePercent (drop 1 fragmentRaw)
+  let source = root </> name
+      target = if null pathName then source else takeDirectory source </> pathName
+  exists <- doesFileExist target
+  require exists ("Broken archive link in " ++ name ++ ": " ++ link)
+  safe <- safeRelative root target
+  require safe ("Broken archive link in " ++ name ++ ": " ++ link)
+  when (takeExtension target == ".md" && not (null fragment)) $ do
+    anchors <- headingAnchors <$> readUtf8 target
+    require (Set.member (Text.pack fragment) anchors)
+      ("Broken archive heading link in " ++ name ++ ": " ++ link)
+
+checkHaddockLinks :: FilePath -> IO ()
+checkHaddockLinks root = do
+  -- The public reader baseline contains these guides for the development
+  -- version. The v0.1.2.0 tag predates their introduction.
+  let pin = "2fef0de572c7d81ca0da40500d470ee5bcf54f0c"
+      base = "https://github.com/black-belt-badger/ollama-api/blob/" ++ pin ++ "/"
+      guide = "public-api-guide.md"
+      cookbook = "cookbook.md"
+      stream = guide ++ "#display-the-same-answer-a-piece-at-a-time"
+  forM_ [ ("Operations", [guide ++ "#run-the-chat-example", cookbook, cookbook ++ "#chat-and-generate", stream])
+        , ("Framing", [stream])
+        ] $ \(modName, targets) -> do
+    let name = "Ollama-Native-" ++ modName ++ ".html"
+    hrefs <- Set.fromList . htmlTargets <$> readUtf8 (root </> name)
+    forM_ targets $ \target -> do
+      let destination = "docs/user-manual" </> target
+          href = base ++ destination
+          (path, fragment) = break (== '#') destination
+      require (Set.member href hrefs) ("Missing Haddock reader link in " ++ name ++ ": " ++ href)
+      checkLocalLink root name href path fragment
+  putStrLn "Verified Haddock reader links and their shipped Markdown destinations"
+  checkDocLinks root
 
 -- ghc-pkg separates registrations with exact '---' lines. Cabal parses the
 -- fields, including Haskell string escapes in quoted paths and module reexports.
@@ -411,6 +471,7 @@ main = do
     ["archive-fixtures"] -> archiveFixtures
     ["extracted", root, staging] -> checkExtracted root staging
     ["doc-links", root] -> checkDocLinks root
+    ["haddock-links", root] -> checkHaddockLinks root
     ["registration", dump, installRoot] -> checkRegistration dump installRoot
     ["quickstart", source, output] -> checkQuickstart source output
-    _ -> die "Usage: check-package source ROOT | imports FILE... | archive ROOT TAR.GZ STAGING | archive-fixtures | extracted ROOT STAGING | doc-links ROOT | registration GHC-PKG-DUMP INSTALL-ROOT | quickstart MARKDOWN OUTFILE"
+    _ -> die "Usage: check-package source ROOT | imports FILE... | archive ROOT TAR.GZ STAGING | archive-fixtures | extracted ROOT STAGING | doc-links ROOT | haddock-links DOC_ROOT | registration GHC-PKG-DUMP INSTALL-ROOT | quickstart MARKDOWN OUTFILE"
