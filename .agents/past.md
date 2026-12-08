@@ -47,7 +47,7 @@ The public release issue then listed that work as pending.
 
 Detailed SEC EDGAR verification records were unavailable publicly on
 8 December 2026 UTC. Confirm completion of the four-library checks in #25.
-See the [planned requirements](../../docs/requirements/README.md#planned-follow-ups)
+See the [planned requirements](../docs/developer/requirements/future.md)
 for feature follow-ups and scheduling questions.
 
 ## Verification records
@@ -57,7 +57,7 @@ passed all six locked GHC jobs. Each job checked fresh Stack and Cabal
 source distributions and their consumers.
 [Integrated push CI run](https://github.com/black-belt-badger/ollama-api/actions/runs/47734518315)
 
-Use the [source archive review](../../CONTRIBUTING.md#review-a-source-archive)
+Use the [source archive review](../CONTRIBUTING.md#review-a-source-archive)
 from a clean checkout. In the review, record the source revision, compiler,
 archive producer and SHA-256 for each artifact checked. The verifier checks
 links in each fresh extraction before testing and building Haddock and the
@@ -88,3 +88,13 @@ Deliver the Ollama API, Client and Demo work and the paired Hackage release befo
 The three parts of [#64](https://github.com/black-belt-badger/ollama-api/issues/64) reached `main` through [PR #65](https://github.com/black-belt-badger/ollama-api/pull/65) for the agent setup and memory (`4f7e269`), [PR #66](https://github.com/black-belt-badger/ollama-api/pull/66) for the documentation and tooling layout (`e0938d6`), and [PR #69](https://github.com/black-belt-badger/ollama-api/pull/69) for the native test split (`7b72eaa`). On 8 December 2026 UTC, remote `main` was `7b72eaaa616b2bf0fdc549107b835c2a6db325e0`. All six jobs of the [push CI run for that SHA](https://github.com/black-belt-badger/ollama-api/actions/runs/48006683061) passed.
 
 [Independent acceptance](https://github.com/black-belt-badger/ollama-api/issues/64#issuecomment-7509301339) recorded a hold on that SHA. Gemini hit account quota, and the substitute Codex review requested corrections to the Copilot walkthrough and verification evidence and a refresh of the current-state baseline. The issue remained open pending an independent recheck. Publication decisions remain with [#25](https://github.com/black-belt-badger/ollama-api/issues/25).
+
+## One archive for the paired release
+
+Maintainers wanted to test the same source archive they intended to upload. The
+release rehearsal succeeded with one Cabal archive, both when the verifier
+created it and when a maintainer supplied it. This change reached main at
+`c951c22` and passed all six compiler jobs there. Choosing the paired API and
+Client versions, uploading candidates and publishing them still required owner
+decisions. [Release verification change](https://github.com/black-belt-badger/ollama-api/pull/85)
+· [Integrated checks](https://github.com/black-belt-badger/ollama-api/actions/runs/48088112699)

@@ -214,7 +214,7 @@ behavior for callers using those interfaces.
 The public `Ollama.Native.Contracts` facade re-exports relevant types from
 legacy and internal modules. See the module Haddock for the types and
 response contracts. The
-[coverage profile](../requirements/ollama-server-compatibility.md) identifies precisely which behaviors
+[coverage profile](../developer/architecture/ollama-server-compatibility.md) identifies precisely which behaviors
 were verified against the pinned server source, and where hosting/model
 capabilities remain conditional.
 

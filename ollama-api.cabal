@@ -38,16 +38,16 @@ extra-doc-files:
     CONTRIBUTING.md
     SECURITY.md
     docs/README.md
-    docs/user-manual/README.md
-    docs/user-manual/cookbook.md
-    docs/user-manual/public-api-guide.md
-    docs/requirements/README.md
-    docs/requirements/ollama-server-compatibility.md
-    docs/requirements/architecture.md
-    docs/requirements/current.md
-    docs/requirements/future.md
-    .agents/memory/current-state.md
-    .agents/memory/past.md
+    docs/user/README.md
+    docs/user/cookbook.md
+    docs/user/public-api-guide.md
+    .agents/HARNESS.md
+    docs/developer/architecture/ollama-server-compatibility.md
+    docs/developer/architecture/README.md
+    docs/developer/requirements/scrapbook.md
+    docs/developer/requirements/future.md
+    .agents/present.md
+    .agents/past.md
     LICENSE
     examples/EndpointRecipes.hs
     examples/ModuleExamples.hs

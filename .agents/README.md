@@ -10,7 +10,7 @@
 | --- | --- |
 | [HARNESS.md](HARNESS.md) | Ticket delivery, verification evidence, and documentation hierarchy. |
 | [ai-collaborators.md](ai-collaborators.md) | Collaborator roles and usage accounting. |
-| [Project memory](HARNESS.md#contributor-memory) | How to maintain the [event history](memory/past.md) and [current state](memory/current-state.md). |
+| [Project memory](HARNESS.md) | How to maintain the [event history](past.md) and [current state](present.md). |
 | [rules/disk-layout.md](rules/disk-layout.md) | Checkout, worktree, and workspace layout. |
 | [rules/python-usage.md](rules/python-usage.md) | Repository guidance on Python usage. |
 | [rules/code-style/README.md](rules/code-style/README.md) | Index of the [Haskell](rules/code-style/Haskell.md) and [Bash](rules/code-style/bash.md) conventions. |

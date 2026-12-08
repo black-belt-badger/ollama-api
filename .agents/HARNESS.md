@@ -1,23 +1,26 @@
-# AI for software engineering
+# Working agreement
 
-Humans and agents share a delivery agreement. Choose the tools, intermediate steps, and review methods appropriate to the task. The [shared setup](README.md) and the [Codex](../.codex/README.md), [Claude](../.claude/README.md), [Gemini](../.gemini/README.md), and [GitHub Copilot](../.github/copilot/README.md) guides describe available configuration.
+Read [present](present.md) before changing behavior. It holds the effective product,
+compatibility, tooling and release requirements, known limitations and accepted
+work awaiting delivery. Update it when any of those change.
 
-## Contributor memory
+Consult relevant [future requirements](../docs/developer/requirements/future.md)
+when choosing a design. They describe the general direction and are outside the
+current task scope. Flag conflicts and follow the accepted scope. Implementation
+of future work requires separate authorization. The [scrapbook](../docs/developer/requirements/scrapbook.md)
+is optional and agents may ignore it.
 
-The contributor-facing record takes inspiration from Event Sourcing and CQRS. Append meaningful decisions, verified outcomes, releases, corrections, and reversals to [past.md](memory/past.md). Identify the revision or release and point to evidence. Preserve past entries and append a correction when evidence changes. Derive [current-state.md](memory/current-state.md) from those events and update it when a capability changes. Routine edits can finish with the patch and its verification.
+Move an idea into future when its beneficiary, intended change and observable
+result are clear. Move a requirement into present when the maintainer accepts it.
+Mark pending delivery explicitly.
 
-## Product documentation
+Use [past](past.md) to understand and record consequential decisions, reasons,
+outcomes and corrections in terms a contributor can understand offline. Preserve
+earlier observations when recording a reversal. Include technical evidence where
+it explains the result.
 
-The public documentation serves product readers. Contributor memory serves maintainers and agents. These are audience boundaries in an open-source repository.
-
-[Requirements](../docs/requirements/README.md) capture high-level commitments, architecture decisions and their rationale, technical designs, GUI mockups, CLI contracts, and technology choices as applicable. Humans and agents may refine future proposals. Preserve accepted decisions at their revisions and record later decisions that supersede them. The present requirements summarize effective commitments, including any awaiting delivery.
-
-The [user manual](../docs/user-manual/README.md) describes verified behavior for the application user or downstream library developer. Derive its behavioral claims from project memory and the implementation evidence it references. Identify the revision for checkout instructions or the release for published documentation. Release tags preserve earlier snapshots.
-
-## Complete a ticket
-
-Keep detailed acceptance criteria and unfinished work in the issue tracker or review thread. When handing work over, identify the revision, verified findings, and remaining question so another contributor can resume independently of a chat or provider.
-
-Verify the change against its acceptance criteria. Record meaningful outcomes and update affected views in the same delivery. Distinguish acceptance, implementation on the main branch, and availability in a release. A maintainer can supply these updates when reviewing an outside contribution.
-
-Use [sync-project-state](skills/sync-project-state/SKILL.md) to compare the ticket, board, and documentation at closeout. It previews discrepancies by default and can apply scoped updates on request.
+At handoff, distinguish the owner decision, integration on main, behavior verified
+at a revision and availability on a publication channel. Each answers a different
+question. Record the outcome and update the affected present claims and
+[user guidance](../docs/user/README.md). Keep detailed acceptance checks in the
+ticket and hand off any open decisions.

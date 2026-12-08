@@ -8,20 +8,20 @@ Consider the trade-offs. A codecs-only API leaves each executor to pair routes, 
 
 ## Public API design
 
-These decisions follow from the [offline quickstart](../user-manual/public-api-guide.md)
-and [cookbook](../user-manual/cookbook.md). Use those guides for the current
+These decisions follow from the [offline quickstart](../../user/public-api-guide.md)
+and [cookbook](../../user/cookbook.md). Use those guides for the current
 examples and commands.
 
 | Recommendation | Disposition | Public API implications |
 | --- | --- | --- |
 | Start with the Native facades | The quickstart leads with Contracts and Operations and adds Framing for streaming. The module index distinguishes identical re-exports such as `mkModel` from direct imports for capabilities such as `blobPath`. | Existing import paths continue to support downstream callers. |
-| Choose a named inventory projection | The [discovery recipes](../user-manual/cookbook.md#discovery-projections) compare the ordinary, native and discovery Tags projections using a shared offline fixture. | Each prepared operation carries its own result type and response rules. |
+| Choose a named inventory projection | The [discovery recipes](../../user/cookbook.md#discovery-projections) compare the ordinary, native and discovery Tags projections using a shared offline fixture. | Each prepared operation carries its own result type and response rules. |
 | Preserve typed failures when interpreting a buffered reply | The shipped quickstart defines a pure `interpretSingle` with `StatusRejected UnexpectedStatus` and `BodyRejected ProtocolError`. | The helper and type live in the examples. HTTP executors can select a body rule before collecting a bounded reply. |
 | Prefer the sign-out route | The cookbook leads with `prepareSignout` and indexes the deprecated `prepareDisconnect` route for existing callers. The baseline already shipped both recipes and checked JSON `null` on success. | Both wire contracts retain their method, path and segment rules. |
 | Use endpoint descriptors for shared route metadata | The cookbook compares the Chat and Generate descriptors. The baseline already exposed both descriptors and their legacy constants. | The original modules still export those constants for existing callers. |
 
 A caller can consume one stream event at a time by pairing Framing with a
-selected record decoder, as shown in the [stream walkthrough](../user-manual/public-api-guide.md#display-the-same-answer-a-piece-at-a-time).
+selected record decoder, as shown in the [stream walkthrough](../../user/public-api-guide.md#display-the-same-answer-a-piece-at-a-time).
 The dedicated upload digest view likewise lets applications supply their
 own blob source. Changes to exported helpers or builders remain separate
 API decisions for maintainers.
@@ -36,7 +36,7 @@ Server behavior below comes from tracing the pinned source. The fixtures
 exercise the public prepared operations offline at HTTP 200.
 [Ollama pin](https://github.com/ollama/ollama/commit/8ae8acb81afba9c3c67adf08190964eb7d1207ef) ·
 [Python SDK pin](https://github.com/ollama/ollama-python/commit/29b7d09d10df5e46810af4d7f1742ccd6ae0a290) ·
-[Fixtures](../../test/native/GenerateSpec.hs)
+[Fixtures](../../../test/native/GenerateSpec.hs)
 
 The compatibility baseline is `5965f650a216f79d350f7cdf71206684891fb6d4`.
 The legacy Generate encoder has its own order. Its response codec requires a
@@ -46,8 +46,8 @@ detailed metrics and logprobs best effort. These legacy behaviors are
 preserved byte for byte. The prepared verdicts below keep the exported types
 and signatures. The PVP notes distinguish changes to observed behavior from
 changes that would require a major version under the Haskell PVP.
-[Legacy codec](../../src/Ollama/Generate.hs) ·
-[Legacy projections](../../src/Ollama/GenerationFields.hs) ·
+[Legacy codec](../../../src/Ollama/Generate.hs) ·
+[Legacy projections](../../../src/Ollama/GenerationFields.hs) ·
 [Prepared baseline](https://github.com/black-belt-badger/ollama-api/blob/5965f650a216f79d350f7cdf71206684891fb6d4/src/Ollama/Internal/NativeInference.hs) ·
 [Haskell PVP](https://pvp.haskell.org/#version-numbers)
 
@@ -332,4 +332,4 @@ upstream statuses. The application owns the raw response bytes and any
 diagnostic handling for those responses.
 [Pinned web proxy](https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/cloud_proxy.go#L180-L259),
 [upstream rate-limit fixture](https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes_web_experimental_test.go#L128-L173),
-[offline library fixtures](../../test/native/ServiceSpec.hs).
+[offline library fixtures](../../../test/native/ServiceSpec.hs).

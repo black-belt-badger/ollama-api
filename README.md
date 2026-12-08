@@ -9,14 +9,14 @@ credentials, streaming reads, file access and resource management.
 Development version 0.1.2.0 by Marek Dudek, licensed under the [MIT licence](LICENSE).
 Use [ollama-client](https://github.com/black-belt-badger/ollama-client) for
 managed HTTP execution. Both packages are preparing for a
-[coordinated first Hackage release](.agents/memory/current-state.md).
+[coordinated first Hackage release](.agents/present.md).
 
 - `Ollama.Native.Contracts` provides typed inputs, smart constructors, result
   types and protocol errors.
 - `Ollama.Native.Operations` prepares single, streaming and blob-upload
   operations and exposes their request and response views.
 
-Start with the [offline Chat quickstart](docs/user-manual/public-api-guide.md).
+Start with the [offline Chat quickstart](docs/user/public-api-guide.md).
 It takes you from a prepared request to a tested cookbook recipe in a
 Git checkout or an unpacked source archive.
 Use the private reporting path in the [security policy](SECURITY.md).
@@ -28,7 +28,7 @@ its [local verification steps](CONTRIBUTING.md#local-verification).
 
 ## Verified compiler compatibility
 
-The [historical API verification record](.agents/memory/past.md#verification-records)
+The [historical API verification record](.agents/past.md#verification-records)
 covers the six Linux x86-64 results below, starting with GHC 9.2.8. The
 locked plans use LTS 24.67, Aeson 2.2.5.1, Hspec 2.11.18 and QuickCheck
 2.15.0.1. Each row uses its own GHC and Haddock, Stack 3.11.1 with Hpack
@@ -67,8 +67,8 @@ compiler's bundled `template-haskell`.
 
 ## Documentation
 
-- [User manual](docs/user-manual/README.md)
-- [Requirements and architecture](docs/requirements/README.md)
+- [User manual](docs/user/README.md)
+- [Present requirements](.agents/present.md) and [architecture](docs/developer/architecture/README.md)
 - [Documentation index](docs/README.md)
 
 For maintenance enquiries, contact [Marek Dudek](mailto:marek.dudek@gmail.com).

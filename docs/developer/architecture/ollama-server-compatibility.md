@@ -23,11 +23,11 @@ implemented contracts. Evidence is static.
 | Prepared since 0.1.2.0 | `POST /api/create`, `POST /api/copy`, `DELETE /api/delete`, `POST /api/pull`, `POST /api/push` | Local management. Create, pull and push bind single or NDJSON lifecycle decoding. Copy accepts status text or an empty 200. Delete requires an empty 200. [Copy handler](https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L2173-L2220). |
 | Prepared since 0.1.2.0 | `POST /v1/systemone` | Native decision API with request-bound answer validation. Configured-server and direct-cloud profiles have distinct model and size limits. |
 | Prepared since 0.1.2.0 | `POST /api/web_search`, `POST /api/web_fetch`, `GET /api/balance`, `GET /api/usage` | Direct-cloud web services, and local account proxies or direct-cloud account requests. |
-| Legacy codec only | Image-producing `POST /api/generate` records with `image` and optional progress | The legacy image-output contract remains server-specific. The pinned local generate handler rejects image-generation models. [Image contract](../../src/Ollama/Image.hs), [pinned handler](https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L493). |
+| Legacy codec only | Image-producing `POST /api/generate` records with `image` and optional progress | The legacy image-output contract remains server-specific. The pinned local generate handler rejects image-generation models. [Image contract](../../../src/Ollama/Image.hs), [pinned handler](https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L493). |
 | Prepared in 0.1.2.0 development | `HEAD /`, `GET /`, `HEAD /api/version`, `HEAD /api/tags`, `GET /api/status` | Configured-server readiness and status. HEAD replies deliver zero body bytes. The GETs return the root message and the server's current cloud settings. [Route table](https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L2400-L2415), [status handler](https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L2684-L2692), [status types](https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/api/types.go#L1082-L1090). |
-| Prepared in 0.1.2.0 development | `POST /api/me`, `POST /api/signout`, `DELETE /api/user/keys/:encodedKey`, `POST /api/experimental/web_search`, `POST /api/experimental/web_fetch`, `GET /api/experimental/model-recommendations` | Configured-server account, session, web proxy and recommendation contracts. [Request and response rules](architecture.md#local-account-session-and-experimental-operations). |
-| Prepared in 0.1.2.0 development | `POST /api/embeddings` | Configured-server legacy route with one prompt and one double-precision vector. [Request and response rules](architecture.md#legacy-embeddings). |
-| Deprecated and supported | Generate `context` | `prepareNativeGenerate` and `prepareNativeGenerateStream` send the optional continuation vector and expose it in terminal replies. [Generate recipes](../user-manual/cookbook.md#chat-and-generate). |
+| Prepared in 0.1.2.0 development | `POST /api/me`, `POST /api/signout`, `DELETE /api/user/keys/:encodedKey`, `POST /api/experimental/web_search`, `POST /api/experimental/web_fetch`, `GET /api/experimental/model-recommendations` | Configured-server account, session, web proxy and recommendation contracts. [Request and response rules](README.md#local-account-session-and-experimental-operations). |
+| Prepared in 0.1.2.0 development | `POST /api/embeddings` | Configured-server legacy route with one prompt and one double-precision vector. [Request and response rules](README.md#legacy-embeddings). |
+| Deprecated and supported | Generate `context` | `prepareNativeGenerate` and `prepareNativeGenerateStream` send the optional continuation vector and expose it in terminal replies. [Generate recipes](../../user/cookbook.md#chat-and-generate). |
 | Absent | OpenAI `/v1/chat/completions`, `/v1/completions`, `/v1/embeddings`, `/v1/models` and `/v1/models/:model`, `/v1/responses` and compact, audio transcriptions/translations/speech. Anthropic `/v1/messages`. | External schemas and streaming protocols belong to separate adapters. [OpenAI compatibility](https://docs.ollama.com/api/openai-compatibility), [Anthropic compatibility](https://docs.ollama.com/api/anthropic-compatibility). |
 
 ## Discovery and lifecycle fields
@@ -123,7 +123,7 @@ The original response bytes and document retain all fields.
   array, assuming a model served by the configured server under the pinned
   profile. The prepared decoder checks one vector per submitted item.
   The legacy module remains text-only and expects nonempty vectors.
-  [Runnable embedding fixtures](../user-manual/cookbook.md#embeddings-and-decisions).
+  [Runnable embedding fixtures](../../user/cookbook.md#embeddings-and-decisions).
 
 ## Inference destination and model support
 
@@ -140,7 +140,7 @@ The original response bytes and document retain all fields.
   [pinned Chat handler](https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L2910),
   [hosted thinking capability](https://docs.ollama.com/capabilities/thinking).
 - The prepared Generate response rules and their offline fixtures are
-  recorded in the [native Generate contract decisions](architecture.md#native-generate-contract-decisions).
+  recorded in the [native Generate contract decisions](README.md#native-generate-contract-decisions).
 
 ## Field inventory at v0.40.19
 
