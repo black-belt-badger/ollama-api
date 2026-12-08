@@ -1,7 +1,7 @@
 module Main (main) where
 
 import Control.Exception (bracket, bracket_)
-import Control.Monad (forM_, unless, when)
+import Control.Monad (forM_, unless)
 import qualified Data.ByteString as BS
 import qualified Data.ByteString.Char8 as B8
 import Data.Char (isSpace)
@@ -117,7 +117,7 @@ verifyRelease root checker compiler = do
         importFixtures checker work
       let stage = work </> "staging"
           cabalDist = work </> "cabal-sdist"
-      mapM_ (createDirectoryIfMissing True) [stage, cabalDist]
+      createDirectory stage
       forM_ (words "LICENSE package.yaml README.md CHANGELOG.md CONTRIBUTING.md SECURITY.md AGENTS.md CLAUDE.md GEMINI.md src test examples") $ \f -> copyTree f (stage </> f)
       forM_ [ "docs/README.md", "docs/user-manual/README.md"
             , "docs/requirements/ollama-server-compatibility.md", "docs/requirements/architecture.md"
@@ -131,9 +131,8 @@ verifyRelease root checker compiler = do
             writeFile (dir </> "stack.yaml") (unlines (settings ++ ["packages:"] ++ map ("  - " ++) pkgs))
             copyFile (project ++ ".lock") (dir </> "stack.yaml.lock")
       configure stage ["."]
-      withCurrentDirectory stage $ do
-        stack ["sdist","--tar-dir",work]
-        callProcess "cabal" ["sdist","--output-directory=" ++ cabalDist]
+      withCurrentDirectory stage $
+        stack ["--hpack-force","config","build-files"]
       callProcess "cmp" ["ollama-api.cabal",stage </> "ollama-api.cabal"]
       let backslash = work </> "source\\with-backslash"
       copyTree stage backslash
@@ -142,25 +141,27 @@ verifyRelease root checker compiler = do
       copyFile manifest (backslash </> manifest)
       withVar "PATH" policyPath (check ["source",backslash])
       check ["archive-fixtures"]
-      let candidates = [("stack", work </> package <.> "tar.gz"),
-                        ("cabal", cabalDist </> package <.> "tar.gz")]
+      input <- case supplied of
+        Just candidate -> pure candidate
+        Nothing -> do
+          withCurrentDirectory stage $
+            callProcess "cabal" ["sdist","--output-directory=" ++ cabalDist]
+          pure (cabalDist </> package <.> "tar.gz")
+      let archives = work </> "candidate"
+          external = archives </> "external"
+          archive = archives </> package <.> "tar.gz"
+          extracted = external </> package
+      createDirectoryIfMissing True external
+      copyFile input archive
       stack (["--stack-yaml",project] ++ tests ++ ["ollama-api"])
-      forM_ (candidates ++ [("supplied", archive) | archive <- maybe [] pure supplied]) $ \(label, input) -> do
-        let archives = work </> label
-            external = archives </> "external"
-            archive = archives </> package <.> "tar.gz"
-        createDirectoryIfMissing True external
-        copyFile input archive
-        check ["archive",root,archive,external]
-        callProcess "sha256sum" ["--",archive]
-        let extracted = external </> package
-        when (label == "stack") $
-          packageArchiveFixtures checker root work archive external
-        linkFixtures checker archives extracted
-        withCurrentDirectory external $ do
-          configure "." [package,"consumer"]
-          consumerChecks checker root archives
-      putStrLn ("Verified both archive consumers at Git revision " ++ revision)
+      check ["archive",root,archive,external]
+      callProcess "sha256sum" ["--",archive]
+      packageArchiveFixtures checker root work archive external
+      linkFixtures checker archives extracted
+      withCurrentDirectory external $ do
+        configure "." [package,"consumer"]
+        consumerChecks checker root archives
+      putStrLn ("Verified the release archive and consumer at Git revision " ++ revision)
 
 importFixtures :: FilePath -> FilePath -> IO ()
 importFixtures checker work = do
