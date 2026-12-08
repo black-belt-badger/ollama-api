@@ -1,4 +1,3 @@
-{-# LANGUAGE CPP #-}
 module Main (main) where
 
 import Control.Exception (bracket, bracket_)
@@ -62,15 +61,23 @@ setting key = do
 
 main :: IO ()
 main = do
-  root <- canonicalizePath (takeDirectory __FILE__ </> "../..")
-  setCurrentDirectory root
-  setEnv "GHC_ENVIRONMENT" "-"
-  mapM_ unsetEnv ["GHC_PACKAGE_PATH","STACK_YAML"]
+  root <- getCurrentDirectory
+  checker <- (</> "check-package") . takeDirectory <$> getExecutablePath
   args <- getArgs
-  compiler <- case args of
-    [] -> pure "9.10.3"
-    [v] | validVersion v -> pure v
-    _ -> hPutStrLn stderr "Usage: runghc tools/verification/Verify.hs [GHC_VERSION]" >> exitWith (ExitFailure 2)
+  case args of
+    [] -> verifyRelease root checker "9.10.3"
+    [v] | validVersion v -> verifyRelease root checker v
+    ["--archive-fixtures"] -> callProcess checker ["archive-fixtures"]
+    ["--help"] -> putStrLn usage
+    _ -> hPutStrLn stderr usage >> exitWith (ExitFailure 2)
+  where
+    usage = "Usage: tools/verify-release [GHC_VERSION | --archive-fixtures]"
+    validVersion v = length parts == 3 && intercalate "." parts == v && all (all digit) parts
+      where parts = words [if c == '.' then ' ' else c | c <- v]
+            digit c = c >= '0' && c <= '9'
+
+verifyRelease :: FilePath -> FilePath -> String -> IO ()
+verifyRelease root checker compiler = do
   let primary = compiler == "9.10.3"
       project = root </> if primary then "stack.yaml" else "packaging/stack" </> compiler <.> "yaml"
   locked <- and <$> mapM doesFileExist [project,project ++ ".lock"]
@@ -85,7 +92,7 @@ main = do
     dirty <- output "git" ["status","--porcelain"]
     require (null dirty) "Exact revision verification requires a clean checkout"
   putStrLn ("Verifying Ollama API " ++ revision ++ " with GHC " ++ compiler)
-  callProcess "python3" ["tools/docs/RenderManual.py","--check"]
+  callProcess "tools/generate-manual" ["--check"]
   path <- getEnv "PATH"
   policyBin <- setting "OLLAMA_VERIFY_POLICY_GHC_BIN"
   let policyPath = maybe path (\d -> d ++ [searchPathSeparator] ++ path) policyBin
@@ -102,13 +109,9 @@ main = do
   bracket (mkdtemp (fromMaybe absolute retained </> "ollama-api.verify.")) cleanup $ \work ->
     withVar "TMPDIR" work $ do
       putStrLn ("Verification files in " ++ work)
-      let checker = work </> "check-package"
-          check = callProcess checker
+      let check = callProcess checker
       withVar "PATH" policyPath $ do
         output "ghc" ["--numeric-version"] >>= \v -> require (v == "9.10.3") "Wrong policy compiler"
-        stack ["--stack-yaml",root </> "stack.yaml","exec","--package","zlib","--",
-               "ghc","-itools/verification","-package","Cabal","-package","zlib","-Wall","-Wcompat","-Werror",
-               "-outputdir",work,"-o",checker,"tools/verification/CheckPackage.hs"]
         check ["source",root]
         importFixtures checker work
       let stage = work </> "staging"
@@ -135,8 +138,9 @@ main = do
       callProcess "cmp" ["ollama-api.cabal",stage </> "ollama-api.cabal"]
       let backslash = work </> "source\\with-backslash"
       copyTree stage backslash
-      createDirectory (backslash </> "tools")
-      copyTree "tools/verification" (backslash </> "tools/verification")
+      let manifest = "tools/verification/legacy-0.1.2.0.sha256"
+      createDirectoryIfMissing True (takeDirectory (backslash </> manifest))
+      copyFile manifest (backslash </> manifest)
       withVar "PATH" policyPath (check ["source",backslash])
       check ["archive-fixtures"]
       let candidates = [("stack", work </> package <.> "tar.gz"),
@@ -156,14 +160,10 @@ main = do
           configure "." [package,"consumer"]
           consumerChecks checker root archives
       putStrLn ("Verified both archive consumers at Git revision " ++ revision)
-  where
-    validVersion v = length parts == 3 && intercalate "." parts == v && all (all digit) parts
-      where parts = words [if c == '.' then ' ' else c | c <- v]
-            digit c = c >= '0' && c <= '9'
 
 importFixtures :: FilePath -> FilePath -> IO ()
 importFixtures checker work = do
-  let args f = ["imports","tools/verification/import-fixtures" </> f <.> "hs"]
+  let args f = ["imports","tools/verification/fixtures/imports" </> f <.> "hs"]
   callProcess checker (args "PureLayout")
   forM_ [("SameLineClock","import GHC.Clock: module is outside the pure import allowlist"),
          ("CommentedConcurrent","import Control.Concurrent: module is outside the pure import allowlist"),
@@ -280,7 +280,7 @@ consumerChecks checker root work = do
     forM_ needles $ \needle -> require (isInfixOf needle html) ("Missing in Haddock " ++ page ++ ": " ++ needle)
   putStrLn ("Checking Markdown link targets in Haddock output: " ++ docRoot)
   callProcess checker ["doc-links",docRoot]
-  callProcess "python3" [root </> "tools/docs/RenderManual.py","--check-haddock",docRoot]
+  callProcess (root </> "tools/generate-manual") ["--check-haddock",docRoot]
   registrationChecks checker work
   let reject f msgs args = expectFailure ("probes" </> f <.> "log") msgs "stack" (stackFlags ++ ghcArgs ++ args)
       prompt f msgs = reject f msgs (["-fno-code","-i"] ++ visibility ++ ["-Werror=missing-fields"] ++ packages ["base",package] ++ [consumer (f <.> "hs")])
