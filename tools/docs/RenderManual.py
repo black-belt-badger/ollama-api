@@ -7,8 +7,9 @@ from pathlib import Path
 from urllib.parse import unquote, urlsplit, urlunsplit
 
 
-ROOT = Path(__file__).resolve().parents[1]
-PAGES = ("public-api-guide", "cookbook", "prepared-operations", "native-coverage")
+ROOT = Path(__file__).resolve().parents[2]
+MANUAL = Path("docs/user-manual")
+PAGES = ("README", "public-api-guide", "cookbook", "prepared-operations", "native-coverage")
 GUIDE = "public-api-guide.html"
 COOKBOOK = "cookbook.html"
 CHAT = "chat-and-generate"
@@ -33,7 +34,7 @@ def render(source):
     parser = Markdown(extensions=["fenced_code", "tables", "toc", ManualExtension()])
     title = source.splitlines()[0].removeprefix("# ")
     return f"""<!doctype html>
-<!-- Generated from the matching Markdown by ci/RenderManual.py. -->
+<!-- Generated from the matching Markdown by tools/docs/RenderManual.py. -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -77,7 +78,7 @@ class Document(HTMLParser):
 
 def check_links(root):
     root = root.resolve()
-    manual = root / "manual"
+    manual = root / MANUAL
     pages = {manual / f"{stem}.html": Document(manual / f"{stem}.html") for stem in PAGES}
     for path, document in pages.items():
         for href in sorted(document.links):
@@ -94,10 +95,14 @@ def check_links(root):
         raise SystemExit("Rendered guide is missing its clickable Chat recipe link")
     if pages[manual / COOKBOOK].anchors.get(CHAT) != "h2":
         raise SystemExit("Rendered cookbook is missing the Chat and Generate heading")
+    if "README.html" not in pages[manual / GUIDE].links:
+        raise SystemExit("Rendered guide is missing its manual contents link")
+    if f"{GUIDE}#run-the-chat-example" not in pages[manual / "README.html"].links:
+        raise SystemExit("Rendered manual contents are missing the Chat quickstart link")
     for module, href in (
-        ("Operations", f"manual/{GUIDE}#run-the-chat-example"),
-        ("Operations", f"manual/{COOKBOOK}#{CHAT}"),
-        ("Framing", f"manual/{GUIDE}#display-the-same-answer-a-piece-at-a-time"),
+        ("Operations", f"{MANUAL}/{GUIDE}#run-the-chat-example"),
+        ("Operations", f"{MANUAL}/{COOKBOOK}#{CHAT}"),
+        ("Framing", f"{MANUAL}/{GUIDE}#display-the-same-answer-a-piece-at-a-time"),
     ):
         page = root / f"Ollama-Native-{module}.html"
         target, fragment = href.split("#")
@@ -116,12 +121,12 @@ def main():
         check_links(args.check_haddock)
         return
     for stem in PAGES:
-        page = ROOT / "manual" / stem
+        page = ROOT / MANUAL / stem
         html = render(page.with_suffix(".md").read_text(encoding="utf-8"))
         output = page.with_suffix(".html")
         if args.check:
             if not output.is_file() or output.read_text(encoding="utf-8") != html:
-                raise SystemExit(f"Regenerate {output.relative_to(ROOT)} with python3 ci/RenderManual.py")
+                raise SystemExit(f"Regenerate {output.relative_to(ROOT)} with python3 tools/docs/RenderManual.py")
         else:
             output.write_text(html, encoding="utf-8")
 

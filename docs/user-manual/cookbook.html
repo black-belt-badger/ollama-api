@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Generated from the matching Markdown by ci/RenderManual.py. -->
+<!-- Generated from the matching Markdown by tools/docs/RenderManual.py. -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -29,8 +29,8 @@ executable.</p>
 recipe checks and prints the prepared method, path and query, destination,
 identity, content type, request body, supplied HTTP status and reply bytes,
 and the projected result. All fixtures run offline. The native test suite
-runs the same recipes by name. See the <a href="../examples/EndpointRecipes.hs">recipe source</a>
-and <a href="../test/native/ExampleSpec.hs">test registration</a>.</p>
+runs the same recipes by name. See the <a href="../../examples/EndpointRecipes.hs">recipe source</a>
+and <a href="../../test/native/ExampleSpec.hs">test registration</a>.</p>
 <p>The default destination in these tables is the configured server. A GET or
 HEAD has no request body. POST bodies are JSON except for bodyless session
 routes and the caller-provided blob upload. The fixture status is HTTP 200
@@ -210,7 +210,7 @@ keep the name <code>fixture</code>, report the boolean <code>remote_model</code>
 <code>DiscoveryMalformed</code>, and report the absent <code>remote_host</code> as
 <code>DiscoveryUnknown</code>. Discovery still requires a JSON body and a valid
 catalog structure with a <code>models</code> array of objects. An empty HTTP 204
-yields <code>MissingBody</code>. <a href="../examples/EndpointRecipes.hs">Runnable inventory fixtures</a> · <a href="prepared-operations.html#opt-in-discovery-projections">Projection reference</a></p>
+yields <code>MissingBody</code>. <a href="../../examples/EndpointRecipes.hs">Runnable inventory fixtures</a> · <a href="prepared-operations.html#opt-in-discovery-projections">Projection reference</a></p>
 <table>
 <thead>
 <tr>
@@ -472,7 +472,7 @@ Both expect JSON <code>null</code> at HTTP 200. <a href="prepared-operations.htm
 <h2 id="public-module-index">Public module index</h2>
 <p>The first two entries use the Chat quickstart. Every other entry has a
 runner command and a worked snippet in
-<a href="../examples/ModuleExamples.hs">ModuleExamples.hs</a>. For prepared work,
+<a href="../../examples/ModuleExamples.hs">ModuleExamples.hs</a>. For prepared work,
 import shared names such as <code>mkModel</code> and <code>validateObject</code> from
 <code>Ollama.Native.Contracts</code>. These are identical re-exports of the original
 definitions. Import a module directly when you need an additional

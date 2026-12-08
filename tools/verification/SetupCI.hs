@@ -23,4 +23,4 @@ main = getArgs >>= run
         callProcess "sudo" ["apt-get", "update"]
         callProcess "sudo" ["apt-get", "install", "-y", "--no-install-recommends", "icu-devtools"]
       else pure ()
-    run _ = die "Usage: runghc ci/SetupCI.hs record-policy|ensure-icu"
+    run _ = die "Usage: runghc tools/verification/SetupCI.hs record-policy|ensure-icu"

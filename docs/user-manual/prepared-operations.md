@@ -2,7 +2,7 @@
 
 The available pure API covers inference, embedding and blobs from 0.1.1.0
 and adds discovery, management, System One, account and web operations in
-0.1.2.0. The [development history](../CHANGELOG.md) records the reconciled
+0.1.2.0. The [development history](../../CHANGELOG.md) records the reconciled
 legacy baseline. Start with the [offline Chat quickstart](public-api-guide.md)
 and use the [cookbook](cookbook.md) for executable fixture recipes by route.
 
@@ -151,7 +151,7 @@ origin fields. This tightens prepared Chat replies that previously passed
 with malformed metadata. The frozen `Ollama.Chat` codec retains its
 best-effort metadata projection.
 [Pinned Chat response type](https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/api/types.go#L646-L691) ·
-[Legacy Chat codec](../src/Ollama/Chat.hs)
+[Legacy Chat codec](../../src/Ollama/Chat.hs)
 
 ### Offline inference fixtures
 
@@ -168,7 +168,7 @@ Server behavior below comes from tracing the pinned source. The fixtures
 exercise the public prepared operations offline at HTTP 200.
 [Ollama pin](https://github.com/ollama/ollama/commit/8ae8acb81afba9c3c67adf08190964eb7d1207ef) ·
 [Python SDK pin](https://github.com/ollama/ollama-python/commit/29b7d09d10df5e46810af4d7f1742ccd6ae0a290) ·
-[Fixtures](../test/native/NativeSpec.hs)
+[Fixtures](../../test/native/NativeSpec.hs)
 
 The compatibility baseline is `5965f650a216f79d350f7cdf71206684891fb6d4`.
 The legacy Generate encoder has its own order. Its response codec requires a
@@ -178,8 +178,8 @@ detailed metrics and logprobs best effort. These legacy behaviors are
 preserved byte for byte. The prepared verdicts below keep the exported types
 and signatures. The PVP notes distinguish changes to observed behavior from
 changes that would require a major version under the Haskell PVP.
-[Legacy codec](../src/Ollama/Generate.hs) ·
-[Legacy projections](../src/Ollama/GenerationFields.hs) ·
+[Legacy codec](../../src/Ollama/Generate.hs) ·
+[Legacy projections](../../src/Ollama/GenerationFields.hs) ·
 [Prepared baseline](https://github.com/black-belt-badger/ollama-api/blob/5965f650a216f79d350f7cdf71206684891fb6d4/src/Ollama/Internal/NativeInference.hs) ·
 [Haskell PVP](https://pvp.haskell.org/#version-numbers)
 
@@ -789,7 +789,7 @@ upstream statuses. The application owns the raw response bytes and any
 diagnostic handling for those responses.
 [Pinned web proxy](https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/cloud_proxy.go#L180-L259),
 [upstream rate-limit fixture](https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes_web_experimental_test.go#L128-L173),
-[offline library fixtures](../test/native/NativeSpec.hs).
+[offline library fixtures](../../test/native/NativeSpec.hs).
 
 ## Effectful execution with ollama-client
 

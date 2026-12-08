@@ -37,16 +37,20 @@ extra-doc-files:
     CHANGELOG.md
     CONTRIBUTING.md
     SECURITY.md
-    manual/cookbook.md
-    manual/native-coverage.md
-    manual/prepared-operations.md
-    manual/public-api-guide.md
-    manual/cookbook.html
-    manual/native-coverage.html
-    manual/prepared-operations.html
-    manual/public-api-guide.html
-    design/public-surface-recommendations.md
-    design/requirements.md
+    docs/README.md
+    docs/user-manual/README.md
+    docs/user-manual/cookbook.md
+    docs/user-manual/native-coverage.md
+    docs/user-manual/prepared-operations.md
+    docs/user-manual/public-api-guide.md
+    docs/user-manual/cookbook.html
+    docs/user-manual/native-coverage.html
+    docs/user-manual/prepared-operations.html
+    docs/user-manual/public-api-guide.html
+    docs/user-manual/README.html
+    docs/requirements/README.md
+    docs/requirements/architecture/README.md
+    docs/requirements/architecture/public-surface-recommendations.md
     .agents/memory/current-state.md
     .agents/memory/events.md
     LICENSE

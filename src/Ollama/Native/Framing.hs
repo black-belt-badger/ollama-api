@@ -4,7 +4,7 @@
 -- | Incremental, byte-limited LF framing for NDJSON. This module handles
 -- record boundaries only. Apply the decoder from "Ollama.Native.Operations"
 -- to each nonblank record to interpret provider responses and completion.
--- The <manual/public-api-guide.html#display-the-same-answer-a-piece-at-a-time Chat walkthrough>
+-- The <docs/user-manual/public-api-guide.html#display-the-same-answer-a-piece-at-a-time Chat walkthrough>
 -- demonstrates this with synthetic reads that split a record across chunks.
 module Ollama.Native.Framing
   ( PositiveByteCount, positiveByteCount

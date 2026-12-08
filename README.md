@@ -16,7 +16,7 @@ managed HTTP execution. Both packages are preparing for a
 - `Ollama.Native.Operations` prepares single, streaming and blob-upload
   operations and exposes their request and response views.
 
-Start with the [offline Chat quickstart](manual/public-api-guide.md).
+Start with the [offline Chat quickstart](docs/user-manual/public-api-guide.md).
 It takes you from a prepared request to a tested cookbook recipe in a
 Git checkout or an unpacked source archive.
 Use the private reporting path in the [security policy](SECURITY.md).
@@ -49,7 +49,7 @@ They also check the installed package's exports, hidden modules and opaque
 constructors. The tests cover exact JSON bytes and numeric tokens, malformed
 input and error precedence, and NDJSON framing, completion and EOF.
 
-The 9.10.3 plan uses the top-level Stack lock. The profiles in `ci/stack`
+The 9.10.3 plan uses the top-level Stack lock. The profiles in `packaging/stack/`
 select the other compiler versions and pin dependency replacements. The
 older compilers use newer `bytestring` and `text` where their bundled
 versions fall below the existing bounds. The profile locks track affected
@@ -67,9 +67,8 @@ compiler's bundled `template-haskell`.
 
 ## Documentation
 
-- [Endpoint cookbook and module index](manual/cookbook.md)
-- [Prepared-operations reference](manual/prepared-operations.md)
-- [Pinned server coverage](manual/native-coverage.md)
-- [Public API recommendations and compatibility implications](design/public-surface-recommendations.md)
+- [User manual](docs/user-manual/README.md)
+- [Requirements and architecture](docs/requirements/README.md)
+- [Documentation index](docs/README.md)
 
 For maintenance enquiries, contact [Marek Dudek](mailto:marek.dudek@gmail.com).

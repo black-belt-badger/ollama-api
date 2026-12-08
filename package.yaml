@@ -31,13 +31,16 @@ extra-doc-files:
   - CHANGELOG.md
   - CONTRIBUTING.md
   - SECURITY.md
-  - manual/cookbook.md
-  - manual/native-coverage.md
-  - manual/prepared-operations.md
-  - manual/public-api-guide.md
-  - manual/*.html
-  - design/public-surface-recommendations.md
-  - design/requirements.md
+  - docs/README.md
+  - docs/user-manual/README.md
+  - docs/user-manual/cookbook.md
+  - docs/user-manual/native-coverage.md
+  - docs/user-manual/prepared-operations.md
+  - docs/user-manual/public-api-guide.md
+  - docs/user-manual/*.html
+  - docs/requirements/README.md
+  - docs/requirements/architecture/README.md
+  - docs/requirements/architecture/public-surface-recommendations.md
   - .agents/memory/current-state.md
   - .agents/memory/events.md
   # Targets of relative links in the manuals copied into Haddock output.

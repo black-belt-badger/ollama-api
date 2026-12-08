@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Generated from the matching Markdown by ci/RenderManual.py. -->
+<!-- Generated from the matching Markdown by tools/docs/RenderManual.py. -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -21,7 +21,7 @@
 <h1 id="prepared-native-operations">Prepared native operations</h1>
 <p>The available pure API covers inference, embedding and blobs from 0.1.1.0
 and adds discovery, management, System One, account and web operations in
-0.1.2.0. The <a href="../CHANGELOG.md">development history</a> records the reconciled
+0.1.2.0. The <a href="../../CHANGELOG.md">development history</a> records the reconciled
 legacy baseline. Start with the <a href="public-api-guide.html">offline Chat quickstart</a>
 and use the <a href="cookbook.html">cookbook</a> for executable fixture recipes by route.</p>
 <h2 id="available-pure-api">Available pure API</h2>
@@ -155,7 +155,7 @@ origin fields. This tightens prepared Chat replies that previously passed
 with malformed metadata. The frozen <code>Ollama.Chat</code> codec retains its
 best-effort metadata projection.
 <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/api/types.go#L646-L691">Pinned Chat response type</a> ·
-<a href="../src/Ollama/Chat.hs">Legacy Chat codec</a></p>
+<a href="../../src/Ollama/Chat.hs">Legacy Chat codec</a></p>
 <h3 id="offline-inference-fixtures">Offline inference fixtures</h3>
 <p>For runnable success fixtures, see the <a href="cookbook.html#chat-and-generate">Chat and Generate recipes</a>.
 The cookbook also covers <a href="cookbook.html#stream-completion">stream completion and errors</a>.</p>
@@ -168,7 +168,7 @@ Server behavior below comes from tracing the pinned source. The fixtures
 exercise the public prepared operations offline at HTTP 200.
 <a href="https://github.com/ollama/ollama/commit/8ae8acb81afba9c3c67adf08190964eb7d1207ef">Ollama pin</a> ·
 <a href="https://github.com/ollama/ollama-python/commit/29b7d09d10df5e46810af4d7f1742ccd6ae0a290">Python SDK pin</a> ·
-<a href="../test/native/NativeSpec.hs">Fixtures</a></p>
+<a href="../../test/native/NativeSpec.hs">Fixtures</a></p>
 <p>The compatibility baseline is <code>5965f650a216f79d350f7cdf71206684891fb6d4</code>.
 The legacy Generate encoder has its own order. Its response codec requires a
 text field, prioritizes a string error over metadata, rejects errors mixed
@@ -177,8 +177,8 @@ detailed metrics and logprobs best effort. These legacy behaviors are
 preserved byte for byte. The prepared verdicts below keep the exported types
 and signatures. The PVP notes distinguish changes to observed behavior from
 changes that would require a major version under the Haskell PVP.
-<a href="../src/Ollama/Generate.hs">Legacy codec</a> ·
-<a href="../src/Ollama/GenerationFields.hs">Legacy projections</a> ·
+<a href="../../src/Ollama/Generate.hs">Legacy codec</a> ·
+<a href="../../src/Ollama/GenerationFields.hs">Legacy projections</a> ·
 <a href="https://github.com/black-belt-badger/ollama-api/blob/5965f650a216f79d350f7cdf71206684891fb6d4/src/Ollama/Internal/NativeInference.hs">Prepared baseline</a> ·
 <a href="https://pvp.haskell.org/#version-numbers">Haskell PVP</a></p>
 <h3 id="1-request-object-key-order">1. Request object key order</h3>
@@ -985,7 +985,7 @@ upstream statuses. The application owns the raw response bytes and any
 diagnostic handling for those responses.
 <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/cloud_proxy.go#L180-L259">Pinned web proxy</a>,
 <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes_web_experimental_test.go#L128-L173">upstream rate-limit fixture</a>,
-<a href="../test/native/NativeSpec.hs">offline library fixtures</a>.</p>
+<a href="../../test/native/NativeSpec.hs">offline library fixtures</a>.</p>
 <h2 id="effectful-execution-with-ollama-client">Effectful execution with ollama-client</h2>
 <p>The <a href="public-api-guide.html#execute-a-prepared-operation-with-ollama-client">public API guide</a>
 covers the separate <code>ollama-client</code> package and its executors for prepared

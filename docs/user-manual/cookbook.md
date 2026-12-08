@@ -13,8 +13,8 @@ Pass any recipe name in the tables to the same executable. Each endpoint
 recipe checks and prints the prepared method, path and query, destination,
 identity, content type, request body, supplied HTTP status and reply bytes,
 and the projected result. All fixtures run offline. The native test suite
-runs the same recipes by name. See the [recipe source](../examples/EndpointRecipes.hs)
-and [test registration](../test/native/ExampleSpec.hs).
+runs the same recipes by name. See the [recipe source](../../examples/EndpointRecipes.hs)
+and [test registration](../../test/native/ExampleSpec.hs).
 
 The default destination in these tables is the configured server. A GET or
 HEAD has no request body. POST bodies are JSON except for bodyless session
@@ -83,7 +83,7 @@ keep the name `fixture`, report the boolean `remote_model` as
 `DiscoveryMalformed`, and report the absent `remote_host` as
 `DiscoveryUnknown`. Discovery still requires a JSON body and a valid
 catalog structure with a `models` array of objects. An empty HTTP 204
-yields `MissingBody`. [Runnable inventory fixtures](../examples/EndpointRecipes.hs) · [Projection reference](prepared-operations.md#opt-in-discovery-projections)
+yields `MissingBody`. [Runnable inventory fixtures](../../examples/EndpointRecipes.hs) · [Projection reference](prepared-operations.md#opt-in-discovery-projections)
 
 | Route | Recipe name | Input, prepared request and result | If it fails |
 | --- | --- | --- | --- |
@@ -143,7 +143,7 @@ Both expect JSON `null` at HTTP 200. [Session route details](prepared-operations
 
 The first two entries use the Chat quickstart. Every other entry has a
 runner command and a worked snippet in
-[ModuleExamples.hs](../examples/ModuleExamples.hs). For prepared work,
+[ModuleExamples.hs](../../examples/ModuleExamples.hs). For prepared work,
 import shared names such as `mkModel` and `validateObject` from
 `Ollama.Native.Contracts`. These are identical re-exports of the original
 definitions. Import a module directly when you need an additional

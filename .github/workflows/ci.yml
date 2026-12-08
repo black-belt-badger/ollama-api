@@ -38,7 +38,7 @@ jobs:
           enable-stack: true
           cabal-update: false
       - name: Record the import-policy compiler directory
-        run: runghc ci/SetupCI.hs record-policy
+        run: runghc tools/verification/SetupCI.hs record-policy
       - name: Install the matrix compiler
         if: matrix.ghc != '9.10.3'
         uses: haskell-actions/setup@0f8e8c99d88aeb3fbfd523f1ef2c6f762d10d64d # v2.12.1
@@ -49,19 +49,19 @@ jobs:
           enable-stack: true
           cabal-update: false
       - name: Ensure ICU Unicode tooling is installed
-        run: runghc ci/SetupCI.hs ensure-icu
+        run: runghc tools/verification/SetupCI.hs ensure-icu
       - name: Install the pinned manual renderer
         run: |
           python3 -m venv "$HOME/.local/bin/ollama-api-docs"
           "$HOME/.local/bin/ollama-api-docs/bin/python3" -m pip install \
-            --require-hashes --only-binary=:all: -r ci/manual-requirements.txt
+            --require-hashes --only-binary=:all: -r tools/docs/manual-requirements.txt
           echo "$HOME/.local/bin/ollama-api-docs/bin" >> "$GITHUB_PATH"
       - name: Cache compiled Stack dependencies
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/.stack/snapshots
-          key: stack-snapshots-v1-${{ runner.os }}-${{ runner.arch }}-ghc-${{ matrix.ghc }}-stack-3.11.1-${{ hashFiles('stack.yaml', 'stack.yaml.lock', format('ci/stack/{0}.yaml', matrix.ghc), format('ci/stack/{0}.yaml.lock', matrix.ghc)) }}
+          key: stack-snapshots-v1-${{ runner.os }}-${{ runner.arch }}-ghc-${{ matrix.ghc }}-stack-3.11.1-${{ hashFiles('stack.yaml', 'stack.yaml.lock', format('packaging/stack/{0}.yaml', matrix.ghc), format('packaging/stack/{0}.yaml.lock', matrix.ghc)) }}
       - name: Verify source, archive and consumer
         env:
           EXPECTED_SHA: ${{ matrix.revision == 'head' && github.event.pull_request.head.sha || github.sha }}
-        run: runghc ci/Verify.hs ${{ matrix.ghc }}
+        run: runghc tools/verification/Verify.hs ${{ matrix.ghc }}
