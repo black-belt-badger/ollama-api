@@ -348,7 +348,7 @@ checkHaddockLinks :: FilePath -> IO ()
 checkHaddockLinks root = do
   -- The public reader baseline contains these guides for the development
   -- version. The v0.1.2.0 tag predates their introduction.
-  let pin = "2fef0de572c7d81ca0da40500d470ee5bcf54f0c"
+  let pin = "e0bb0d099b2f511764c1ed2db1586d1ee4fdd22c"
       base = "https://github.com/black-belt-badger/ollama-api/blob/" ++ pin ++ "/"
       guide = "public-api-guide.md"
       cookbook = "cookbook.md"

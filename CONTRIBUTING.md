@@ -110,9 +110,7 @@ To exercise archive fixtures without a full build, run:
 
 Maintain the user manual in Markdown under `docs/user/`. Haddock links
 to a public repository commit so readers get the guide and recipes for the
-documented package. The pin for the current development version uses the
-[reader walkthrough for #61](https://github.com/black-belt-badger/ollama-api/issues/61).
-When updating those destinations, choose a public revision that contains the
+documented package. When updating those destinations, choose a public revision that contains the
 corresponding guide and examples. Update the Haddock links and the revision in
 `tools/verification/CheckPackage.hs` together, and open the rendered links to
 confirm the destination headings. The verifier checks the rendered links,
