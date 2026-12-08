@@ -6,18 +6,20 @@ cabal-version: 1.12
 
 name:           ollama-api-tools
 version:        0.1.0.0
-synopsis:       Local release verification for ollama-api
+synopsis:       Local release verification and manual generation for ollama-api
 license:        MIT
 build-type:     Simple
 
 executable check-package
   main-is: CheckPackage.hs
   other-modules:
+      DocLinks
       ImportPolicy
       SourceArchive
       SourceArchiveFixtures
   hs-source-dirs:
       verification
+      common
   ghc-options: -Wall -Wcompat -Werror
   build-depends:
       Cabal
@@ -31,6 +33,26 @@ executable check-package
     , text
     , unix
     , zlib
+  default-language: Haskell2010
+
+executable generate-manual
+  main-is: GenerateManual.hs
+  other-modules:
+      DocLinks
+  hs-source-dirs:
+      docs
+      common
+  ghc-options: -Wall -Wcompat -Werror
+  build-depends:
+      base ==4.20.*
+    , bytestring
+    , containers
+    , directory
+    , filepath
+    , process
+    , tagsoup
+    , text
+    , unix
   default-language: Haskell2010
 
 executable verify-release

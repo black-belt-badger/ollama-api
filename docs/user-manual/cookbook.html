@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Generated from the matching Markdown by tools/docs/RenderManual.py. -->
+<!-- Generated from the matching Markdown by ./tools/generate-manual. -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -41,7 +41,7 @@ unless the row gives another status.</p>
 identity requirement while keeping the request body and reply the same.</p>
 <pre><code class="language-sh">&quot;$runner&quot; prepareChat prepareChat/cloud
 </code></pre>
-<p>Both print <code>Result "Hello!"</code>. The first prints <code>ConfiguredServer</code> and
+<p>Both print <code>Result &quot;Hello!&quot;</code>. The first prints <code>ConfiguredServer</code> and
 <code>ConfiguredByExecutor</code>. The second prints <code>OllamaCloud</code> and
 <code>DirectCloudBearer</code>.</p>
 <p>Use the streaming counterparts for incremental output and the native
@@ -77,7 +77,7 @@ variants for extensions such as runner selection or continuation context.</p>
 <tr>
 <td></td>
 <td><code>prepareNativeChat</code></td>
-<td>Add <code>runner:"mlx"</code> and select single mode. Extract <code>Hello!</code> from the native inference wrapper.</td>
+<td>Add <code>runner:&quot;mlx&quot;</code> and select single mode. Extract <code>Hello!</code> from the native inference wrapper.</td>
 <td><a href="#destination-and-identity">Read the route metadata</a></td>
 </tr>
 <tr>
@@ -101,7 +101,7 @@ variants for extensions such as runner selection or continuation context.</p>
 <tr>
 <td></td>
 <td><code>prepareGenerateStream</code></td>
-<td>Set <code>stream:true</code>. Progress emits <code>Blue</code> and completion emits <code>sky.</code>.</td>
+<td>Set <code>stream:true</code>. Progress emits <code>Blue </code> and completion emits <code>sky.</code>.</td>
 <td><a href="#stream-completion">Handle a truncated stream</a></td>
 </tr>
 <tr>
@@ -132,7 +132,7 @@ variants for extensions such as runner selection or continuation context.</p>
 <tr>
 <td><code>POST /api/embed</code></td>
 <td><code>prepareEmbed</code></td>
-<td>Prepare the portable text batch <code>["red","blue"]</code> for <code>fixture</code>. The two vectors are <code>[[1,0],[0,1]]</code> in input order.</td>
+<td>Prepare the portable text batch <code>[&quot;red&quot;,&quot;blue&quot;]</code> for <code>fixture</code>. The two vectors are <code>[[1,0],[0,1]]</code> in input order.</td>
 <td><a href="#request-bound-validation">Check the reply against its request</a></td>
 </tr>
 <tr>
@@ -150,7 +150,7 @@ variants for extensions such as runner selection or continuation context.</p>
 <tr>
 <td><code>POST /api/embeddings</code></td>
 <td><code>prepareLegacyEmbeddings</code></td>
-<td>Prepare a single <code>prompt:"red"</code> with <code>options:null</code>. The legacy <code>embedding</code> field gives <code>[1,0]</code>.</td>
+<td>Prepare a single <code>prompt:&quot;red&quot;</code> with <code>options:null</code>. The legacy <code>embedding</code> field gives <code>[1,0]</code>.</td>
 <td><a href="#request-bound-validation">Check the reply against its request</a></td>
 </tr>
 <tr>
@@ -205,7 +205,7 @@ results, or append <code>/cloud</code> to each name for the public cloud catalog
 </tr>
 </tbody>
 </table>
-<p>Run <code>"$runner" prepareTagsDiscovery/partial-metadata</code> to see discovery
+<p>Run <code>&quot;$runner&quot; prepareTagsDiscovery/partial-metadata</code> to see discovery
 keep the name <code>fixture</code>, report the boolean <code>remote_model</code> as
 <code>DiscoveryMalformed</code>, and report the absent <code>remote_host</code> as
 <code>DiscoveryUnknown</code>. Discovery still requires a JSON body and a valid
@@ -236,7 +236,7 @@ yields <code>MissingBody</code>. <a href="../../examples/EndpointRecipes.hs">Run
 <tr>
 <td><code>GET /api/version</code></td>
 <td><code>prepareVersion</code></td>
-<td>Extract <code>ServerVersion "0.1.2"</code> from the version object.</td>
+<td>Extract <code>ServerVersion &quot;0.1.2&quot;</code> from the version object.</td>
 <td><a href="#status-and-body-rules">Select the status first</a></td>
 </tr>
 <tr>
@@ -266,7 +266,7 @@ yields <code>MissingBody</code>. <a href="../../examples/EndpointRecipes.hs">Run
 <tr>
 <td></td>
 <td><code>prepareTagsDiscovery</code>, <code>prepareTagsDiscovery/cloud</code></td>
-<td>Read the name and the remote host as <code>DiscoveryPresent "https://example.com"</code> on the same fixture.</td>
+<td>Read the name and the remote host as <code>DiscoveryPresent &quot;https://example.com&quot;</code> on the same fixture.</td>
 <td><a href="#discovery-projections">Use the intended inventory projection</a></td>
 </tr>
 <tr>
@@ -290,7 +290,7 @@ yields <code>MissingBody</code>. <a href="../../examples/EndpointRecipes.hs">Run
 <tr>
 <td></td>
 <td><code>prepareShowDiscovery</code></td>
-<td>Use the same input and response. Read <code>DiscoveryPresent ["completion"]</code> from its discovery projection.</td>
+<td>Use the same input and response. Read <code>DiscoveryPresent [&quot;completion&quot;]</code> from its discovery projection.</td>
 <td><a href="#discovery-projections">Use the intended inventory projection</a></td>
 </tr>
 <tr>
@@ -565,33 +565,33 @@ or <code>Ollama.GenerationFields.keepAliveField</code> for serializing a field.<
 </tbody>
 </table>
 <h3 id="native-framing">Native Framing</h3>
-<p>Run <code>"$runner" Native.Framing</code>. Feed <code>{"n":</code> to <code>frameNext</code> and
-retain <code>NeedInput pending</code>. Feed <code>1}\n{"n":2}</code> to <code>pending</code>. The first
-record is <code>{"n":1}</code> and the untouched remainder is <code>{"n":2}</code>.</p>
+<p>Run <code>&quot;$runner&quot; Native.Framing</code>. Feed <code>{&quot;n&quot;:</code> to <code>frameNext</code> and
+retain <code>NeedInput pending</code>. Feed <code>1}\n{&quot;n&quot;:2}</code> to <code>pending</code>. The first
+record is <code>{&quot;n&quot;:1}</code> and the untouched remainder is <code>{&quot;n&quot;:2}</code>.</p>
 <h3 id="account">Account</h3>
-<p>Run <code>"$runner" Account</code>. <code>encodeUsageQuery</code> gives
+<p>Run <code>&quot;$runner&quot; Account</code>. <code>encodeUsageQuery</code> gives
 <code>?range=7d&amp;scope=self</code> including the question mark. Pass the same query to
 <code>decodeUsage</code> and count eight buckets in the decoded value.</p>
 <h3 id="blobdigest">BlobDigest</h3>
-<p>Run <code>"$runner" BlobDigest</code>. <code>parseBlobDigest</code> accepts a <code>sha256:</code>
+<p>Run <code>&quot;$runner&quot; BlobDigest</code>. <code>parseBlobDigest</code> accepts a <code>sha256:</code>
 digest with 64 uppercase hex digits. <code>blobPath</code> builds an origin-relative
 <code>/api/blobs/sha256:…</code> path whose hex digits are lowercase.
 The contracts facade also exports the parser and the canonical digest text.</p>
 <h3 id="chat">Chat</h3>
-<p>Run <code>"$runner" Chat</code>. <code>encodeChatRequest</code> encodes a legacy
+<p>Run <code>&quot;$runner&quot; Chat</code>. <code>encodeChatRequest</code> encodes a legacy
 <code>UserMessage</code>. <code>decodeChatResponse False False</code> returns a <code>ChatReply</code>
 whose text is <code>Hello!</code> and whose <code>chatDone</code> is true.</p>
 <h3 id="delete">Delete</h3>
-<p>Run <code>"$runner" Delete</code>. Build the deletion with <code>mkDeleteRequest</code>
+<p>Run <code>&quot;$runner&quot; Delete</code>. Build the deletion with <code>mkDeleteRequest</code>
 (also in <code>Native.Contracts</code>), then <code>encodeDeleteRequest</code> gives
-<code>{"model":"fixture-copy"}</code>. After accepting the HTTP status, call
+<code>{&quot;model&quot;:&quot;fixture-copy&quot;}</code>. After accepting the HTTP status, call
 <code>decodeDeleteSuccessBody</code> on zero bytes to obtain <code>()</code>.</p>
 <h3 id="embed">Embed</h3>
-<p>Run <code>"$runner" Embed</code>. <code>encodeEmbed</code> writes input <code>red</code> with
-<code>truncate:true</code>. Pass the same <code>SingleInput "red"</code> to <code>decodeEmbed</code>
+<p>Run <code>&quot;$runner&quot; Embed</code>. <code>encodeEmbed</code> writes input <code>red</code> with
+<code>truncate:true</code>. Pass the same <code>SingleInput &quot;red&quot;</code> to <code>decodeEmbed</code>
 and read one vector, <code>[1,0]</code>.</p>
 <h3 id="endpoint">Endpoint</h3>
-<p>Run <code>"$runner" Endpoint</code>. Apply <code>endpointMethod</code> and <code>endpointPath</code>
+<p>Run <code>&quot;$runner&quot; Endpoint</code>. Apply <code>endpointMethod</code> and <code>endpointPath</code>
 to <code>Ollama.Chat.chatEndpoint</code> and <code>Ollama.Generate.generateEndpoint</code> to see
 <code>POST /api/chat</code> and <code>POST /api/generate</code>. The original modules still
 export these legacy constants.</p>
@@ -600,45 +600,45 @@ export these legacy constants.</p>
 <li><code>Ollama.Generate</code> exports <code>generateMethod</code>, <code>generatePath</code>, <code>generateContentType</code> and <code>generateSuccessStatus</code>.</li>
 </ul>
 <h3 id="generate">Generate</h3>
-<p>Run <code>"$runner" Generate</code>. Apply <code>decodeGenerateResponse</code> to the
+<p>Run <code>&quot;$runner&quot; Generate</code>. Apply <code>decodeGenerateResponse</code> to the
 fixture and read <code>responseText</code> from <code>Generated chunk</code> to get <code>Blue sky.</code>.</p>
 <h3 id="generationfields">GenerationFields</h3>
-<p>Run <code>"$runner" GenerationFields</code>. Use <code>keepAliveField</code> to encode
-<code>UnloadImmediately</code> as <code>{"keep_alive":0}</code>. Prepared generation options
+<p>Run <code>&quot;$runner&quot; GenerationFields</code>. Use <code>keepAliveField</code> to encode
+<code>UnloadImmediately</code> as <code>{&quot;keep_alive&quot;:0}</code>. Prepared generation options
 take the same <code>KeepAlive</code> from <code>Native.Contracts</code>.</p>
 <h3 id="image">Image</h3>
-<p>Run <code>"$runner" Image</code>. Decode the legacy frames with
+<p>Run <code>&quot;$runner&quot; Image</code>. Decode the legacy frames with
 <code>decodeImageFrame</code>, keep the image from the first frame with <code>gatherImage</code>,
 and pass the final <code>done:true</code> frame to <code>completeImage</code>. The result is the
 three fixture bytes <code>abc</code>. This codec is for compatible server profiles.</p>
 <h3 id="json">JSON</h3>
-<p>Run <code>"$runner" JSON</code>. Check <code>{ "temperature":0 }</code> with
+<p>Run <code>&quot;$runner&quot; JSON</code>. Check <code>{ &quot;temperature&quot;:0 }</code> with
 <code>validateObject</code> and use <code>objectEncoding</code> to see the original whitespace
 and number spelling. The same validator is available through
 <code>Native.Contracts</code> for prepared options and schemas.</p>
 <h3 id="model">Model</h3>
-<p>Run <code>"$runner" Model</code>. Validate <code>fixture</code> through <code>Ollama.Model</code>,
+<p>Run <code>&quot;$runner&quot; Model</code>. Validate <code>fixture</code> through <code>Ollama.Model</code>,
 recover its spelling with <code>modelText</code> and compare the value with
-<code>Ollama.Native.Contracts.mkModel "fixture"</code>. Both imports give the same
+<code>Ollama.Native.Contracts.mkModel &quot;fixture&quot;</code>. Both imports give the same
 opaque <code>Model</code> type.</p>
 <h3 id="models">Models</h3>
-<p>Run <code>"$runner" Models</code>. Decode the common catalog fixture with
+<p>Run <code>&quot;$runner&quot; Models</code>. Decode the common catalog fixture with
 <code>decodeModels</code> and map <code>availableName</code> over the reply to get <code>fixture</code>.</p>
 <h3 id="native">Native</h3>
-<p>Run <code>"$runner" Native</code>. Decode a transfer record using
+<p>Run <code>&quot;$runner&quot; Native</code>. Decode a transfer record using
 <code>decodeProgress</code>, then read status <code>downloading</code> and counts 2 of 4.
 The result accessors also work when imported through <code>Native.Contracts</code>.</p>
 <h3 id="reply">Reply</h3>
-<p>Run <code>"$runner" Reply</code>. From a single decoded version reply,
-<code>replyValue</code> gives <code>ServerVersion "0.1.2"</code> and <code>replyBytes</code> gives the
+<p>Run <code>&quot;$runner&quot; Reply</code>. From a single decoded version reply,
+<code>replyValue</code> gives <code>ServerVersion &quot;0.1.2&quot;</code> and <code>replyBytes</code> gives the
 original JSON including surrounding spaces. Both accessors are also
 available through <code>Native.Contracts</code>.</p>
 <h3 id="systemone">SystemOne</h3>
-<p>Run <code>"$runner" SystemOne</code>. Supply the prepared recipe’s original
+<p>Run <code>&quot;$runner&quot; SystemOne</code>. Supply the prepared recipe’s original
 decision input to the lower-level <code>decodeSystemOneResponse</code> and read the
 validated <code>ready</code> answer, <code>NoulAnswer 0.75</code>.</p>
 <h3 id="web">Web</h3>
-<p>Run <code>"$runner" Web</code>. Build the search input with <code>mkSearchRequest</code>,
+<p>Run <code>&quot;$runner&quot; Web</code>. Build the search input with <code>mkSearchRequest</code>,
 encode with <code>encodeSearch</code> and decode with <code>decodeSearch</code> to read the
 same titles in order. <code>Native.Contracts</code> also exports the input constructor
 and result types.</p>

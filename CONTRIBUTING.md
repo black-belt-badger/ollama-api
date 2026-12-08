@@ -68,8 +68,7 @@ there, and use a matching checkout to [review the archive](#review-a-source-arch
 On Linux, put GHC and Haddock 9.10.3,
 Stack 3.11.1 and cabal-install 3.16.1.0 on `PATH`. Install Git, GNU
 coreutils, tar, gzip, zlib development headers (`zlib1g-dev` on Debian or
-Ubuntu), ICU's `uconv` (`icu-devtools`), and Python 3.10 or later
-with venv support (`python3-venv`). Set up the renderer as described under
+Ubuntu), and ICU's `uconv` (`icu-devtools`). Set up Pandoc as described under
 [Generate the manuals](#generate-the-manuals).
 The first build may fetch dependencies using the checked-in Stack locks.
 Use a writable, executable temporary directory with room for a second
@@ -99,21 +98,31 @@ To exercise archive fixtures without a full build, run:
 
 The Markdown files in `docs/user-manual/` are the source for the HTML
 manuals shipped with Haddock. From a Git checkout, set up the pinned
-renderer and run the standalone command after editing the Markdown.
-Manual generation requires Python 3.10 or later with venv support.
+renderer and run the standalone command after editing the Markdown. Put
+[Pandoc 3.8.3](https://github.com/jgm/pandoc/releases/tag/3.8.3) on `PATH`
+along with Stack 3.11.1 and GHC 9.10.3. If another GHC is first on `PATH`,
+set `OLLAMA_VERIFY_POLICY_GHC_BIN` to the GHC 9.10.3 bin directory.
 
 ```sh
-python3 -m venv .stack-work/manual-docs
-. .stack-work/manual-docs/bin/activate
-python3 -m pip install --require-hashes --only-binary=:all: -r tools/docs/manual-requirements.txt
 ./tools/generate-manual
+./tools/generate-manual --check
 ```
 
-Include the regenerated HTML in the patch. The release verifier calls the
-same command with `--check` to compare the generated pages, then with
-`--check-haddock DIR` to check the guide, cookbook, and recipe links in each
-archive's Haddock output. [#67](https://github.com/black-belt-badger/ollama-api/issues/67)
-tracks renderer selection and link verification behind this command.
+Include the regenerated HTML in the patch. The release verifier uses the same
+executable to compare generated pages and check relative links in the checkout
+and in each unpacked archive. From the checkout, run
+`./tools/generate-manual --check SOURCE_DIR` to check a specific extraction.
+Use `--check-haddock DIR` to check the guide, cookbook, and recipe links in a
+built Haddock tree.
+
+The [renderer comparison for #67](https://github.com/black-belt-badger/ollama-api/issues/67)
+used Pandoc 3.8.3 with `commonmark+pipe_tables+gfm_auto_identifiers` and the
+project's HTML template. Across five shipped pages, the generated manuals
+preserved all 74 heading IDs, all 286 link destinations and all 16 code
+blocks, including their language classes and copyable text. CommonMark
+renders three list markers as bullets where the old pages showed literal
+hyphens. The Haskell tool rewrites links to the generated pages, preserves
+query and fragment spelling, and checks relative targets and anchors.
 
 ### Checkout tooling layout
 
@@ -122,7 +131,8 @@ tracks renderer selection and link verification behind this command.
 | `tools/verify-release` | Contributor and CI launcher for the `verify-release` executable in `tools/verification/VerifyRelease.hs`. |
 | `tools/package.yaml`, `tools/stack.yaml` and its lock | Local `ollama-api-tools` package and GHC 9.10.3 maintainer plan. |
 | `tools/verification/` | `CheckPackage.hs` implements source, archive, link and registration checks. `ImportPolicy.hs` uses the GHC parser and samples from `fixtures/imports/`. `SourceArchive.hs`, `SourceArchiveFixtures.hs` and the legacy checksum live alongside them. |
-| `tools/generate-manual`, `tools/docs/` | Standalone documentation command, currently implemented in `tools/docs/RenderManual.py` with hash-pinned requirements. |
+| `tools/generate-manual`, `tools/docs/` | Standalone Haskell command in `GenerateManual.hs` and the Pandoc HTML template. |
+| `tools/common/DocLinks.hs` | URL and filesystem checks shared by the package and manual tools. |
 | `stack.yaml`, `packaging/stack/` | Locked library compiler plans. |
 | `packaging/consumer/` | Separate downstream package template and compiler probes used with the independently unpacked library. |
 | `.github/workflows/ci.yml` | Selects the compiler and revision, provisions dependencies and calls the contributor launcher. |

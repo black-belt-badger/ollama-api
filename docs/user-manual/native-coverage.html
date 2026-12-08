@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Generated from the matching Markdown by tools/docs/RenderManual.py. -->
+<!-- Generated from the matching Markdown by ./tools/generate-manual. -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -30,7 +30,7 @@ define the local profile. Separately, the hosted API references describe
 published contract for the named cloud destination. Both profiles depend
 on model capabilities. Version 0.1.2.0 extends the prepared inference,
 embedding and blob operations introduced in 0.1.1.0. The table distinguishes
-prepared operations, a legacy codec and surfaces outside this package's
+prepared operations, a legacy codec and surfaces outside this package&#39;s
 implemented contracts. Evidence is static.</p>
 <table>
 <thead>
@@ -84,7 +84,7 @@ implemented contracts. Evidence is static.</p>
 <tr>
 <td>Prepared in 0.1.2.0 development</td>
 <td><code>HEAD /</code>, <code>GET /</code>, <code>HEAD /api/version</code>, <code>HEAD /api/tags</code>, <code>GET /api/status</code></td>
-<td>Configured-server readiness and status. HEAD replies deliver zero body bytes. The GETs return the root message and the server's current cloud settings. <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L2400-L2415">Route table</a>, <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L2684-L2692">status handler</a>, <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/api/types.go#L1082-L1090">status types</a>.</td>
+<td>Configured-server readiness and status. HEAD replies deliver zero body bytes. The GETs return the root message and the server&#39;s current cloud settings. <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L2400-L2415">Route table</a>, <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L2684-L2692">status handler</a>, <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/api/types.go#L1082-L1090">status types</a>.</td>
 </tr>
 <tr>
 <td>Prepared in 0.1.2.0 development</td>
@@ -111,112 +111,114 @@ implemented contracts. Evidence is static.</p>
 <h2 id="discovery-and-lifecycle-fields">Discovery and lifecycle fields</h2>
 <ul>
 <li>The documented direct-cloud catalog is public <code>GET /api/tags</code>. Prepared
-  tags and runtime preserve the typed <code>AvailableModel</code> and <code>RunningModel</code>
-  projections. Catalog capabilities and runner/length fields added to
-  catalog/runtime details remain available in the full <code>Reply</code> document.
-  The published show API describes the configured-server route. The pinned
-  handler itself can proxy a cloud model reference and clears local runner
-  and all-manifest options before proxying. <a href="https://docs.ollama.com/cloud/models#model-names">Hosted catalog</a>,
-  <a href="https://docs.ollama.com/api-reference/show-model-details">show reference</a>,
-  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L1761-L1857">pinned show handler</a>.</li>
+tags and runtime preserve the typed <code>AvailableModel</code> and <code>RunningModel</code>
+projections. Catalog capabilities and runner/length fields added to
+catalog/runtime details remain available in the full <code>Reply</code> document.
+The published show API describes the configured-server route. The pinned
+handler itself can proxy a cloud model reference and clears local runner
+and all-manifest options before proxying. <a href="https://docs.ollama.com/cloud/models#model-names">Hosted catalog</a>,
+<a href="https://docs.ollama.com/api-reference/show-model-details">show reference</a>,
+<a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L1761-L1857">pinned show handler</a>.</li>
 <li>Prepared show writes <code>model</code> and <code>verbose</code>, and optionally <code>runner</code>
-  or <code>all_manifests</code>, <code>system</code> and checked <code>options</code>. The pinned handler
-  uses a nonempty system override and applies options to the generated
-  Modelfile. The deprecated request fields <code>name</code> and <code>template</code> are
-  excluded. Legacy <code>encodeShow</code> still writes only model and verbose.
-  <code>DefaultManifest</code> and <code>SelectRunner</code> return <code>ShowModel</code> with one
-  <code>ShowDescription</code>. Its optional <code>manifests</code> array contains summaries with
-  digest, runner, format and selected. For local models, <code>AllManifests</code>
-  returns <code>ShowAllManifests</code> with an optional aggregate license and a
-  <code>manifests</code> array of per-runner descriptions. Each entry has an optional
-  runner and a full <code>ShowDescription</code> decoded from the same JSON object,
-  including any nested manifest summaries. Explicit cloud references use
-  <code>ShowModel</code> because the configured server clears the manifest option when
-  proxying them. <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/api/types.go">Pinned types</a>,
-  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/show_manifest.go">all-manifests handler</a>,
-  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/internal/modelref/modelref.go">cloud reference syntax</a>.</li>
+or <code>all_manifests</code>, <code>system</code> and checked <code>options</code>. The pinned handler
+uses a nonempty system override and applies options to the generated
+Modelfile. The deprecated request fields <code>name</code> and <code>template</code> are
+excluded. Legacy <code>encodeShow</code> still writes only model and verbose.
+<code>DefaultManifest</code> and <code>SelectRunner</code> return <code>ShowModel</code> with one
+<code>ShowDescription</code>. Its optional <code>manifests</code> array contains summaries with
+digest, runner, format and selected. For local models, <code>AllManifests</code>
+returns <code>ShowAllManifests</code> with an optional aggregate license and a
+<code>manifests</code> array of per-runner descriptions. Each entry has an optional
+runner and a full <code>ShowDescription</code> decoded from the same JSON object,
+including any nested manifest summaries. Explicit cloud references use
+<code>ShowModel</code> because the configured server clears the manifest option when
+proxying them. <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/api/types.go">Pinned types</a>,
+<a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/show_manifest.go">all-manifests handler</a>,
+<a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/internal/modelref/modelref.go">cloud reference syntax</a>.</li>
 </ul>
 <p>A <code>ShowDescription</code> includes modelfile, system, messages, remote
-  model/host, projector info, capabilities, voices and minimum version.
-  Its details add runner, context length and embedding length to the common
-  model details. Model/projector metadata, messages, tensors and thinking
-  retain JSON objects. A missing or null <code>model_info</code> maps to <code>Nothing</code>.
-  The original response bytes and document retain all fields.
-  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L1931-L2053">pinned model info generation</a>.
-- Create binds model and mode to the checked configuration. Accepted
-  configuration keys are <code>from</code>, <code>list</code>, <code>remote_host</code>, <code>files</code>,
-  <code>draft_files</code>, <code>quantize</code>, <code>draft_quantize</code>, <code>template</code>, <code>system</code>,
-  <code>license</code>, <code>parameters</code>, <code>messages</code>, <code>renderer</code>, <code>parser</code>,
-  <code>requires</code>, <code>capabilities</code> and <code>info</code>. File references use canonical
-  blob digests. Other validated fragments keep their wire representation.
-  The pinned handler limits creation quantization to safetensors imports
-  and rejects LoRA adapters. The deprecated aliases <code>name</code> and
-  <code>quantization</code> are excluded. Provider-specific combinations and
-  parameter semantics, including rejection of <code>typical_p</code>, are checked
-  by the server. <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/create.go">Pinned create handler</a>.
-- Pull writes <code>model</code>, <code>stream</code>, and an optional <code>runner</code>. Push uses
-  <code>model</code> and <code>stream</code>. Both can send <code>insecure:true</code> for compatibility
-  with the pinned handlers, which still pass the field to their registry
-  options even though the SDK deprecates it for pull. A false flag omits
-  the key. Deprecated model-name aliases and ignored embedded credentials
-  are excluded. <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L1496-L1620">Pinned transfer handlers</a>.</p>
+model/host, projector info, capabilities, voices and minimum version.
+Its details add runner, context length and embedding length to the common
+model details. Model/projector metadata, messages, tensors and thinking
+retain JSON objects. A missing or null <code>model_info</code> maps to <code>Nothing</code>.
+The original response bytes and document retain all fields.
+<a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L1931-L2053">pinned model info generation</a>.</p>
+<ul>
+<li>Create binds model and mode to the checked configuration. Accepted
+configuration keys are <code>from</code>, <code>list</code>, <code>remote_host</code>, <code>files</code>,
+<code>draft_files</code>, <code>quantize</code>, <code>draft_quantize</code>, <code>template</code>, <code>system</code>,
+<code>license</code>, <code>parameters</code>, <code>messages</code>, <code>renderer</code>, <code>parser</code>,
+<code>requires</code>, <code>capabilities</code> and <code>info</code>. File references use canonical
+blob digests. Other validated fragments keep their wire representation.
+The pinned handler limits creation quantization to safetensors imports
+and rejects LoRA adapters. The deprecated aliases <code>name</code> and
+<code>quantization</code> are excluded. Provider-specific combinations and
+parameter semantics, including rejection of <code>typical_p</code>, are checked
+by the server. <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/create.go">Pinned create handler</a>.</li>
+<li>Pull writes <code>model</code>, <code>stream</code>, and an optional <code>runner</code>. Push uses
+<code>model</code> and <code>stream</code>. Both can send <code>insecure:true</code> for compatibility
+with the pinned handlers, which still pass the field to their registry
+options even though the SDK deprecates it for pull. A false flag omits
+the key. Deprecated model-name aliases and ignored embedded credentials
+are excluded. <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L1496-L1620">Pinned transfer handlers</a>.</li>
+</ul>
 <h2 id="decision-account-and-web-profiles">Decision, account and web profiles</h2>
 <ul>
 <li>System One uses a configured server to run a supported local decision
-  model. Newer servers may also proxy a cloud model using server sign-in.
-  Direct cloud uses the hosted model name and executor-provided bearer
-  identity. The pinned local handler applies a 32 MiB body limit and a
-  renderer-dependent text/schema cap. Hosted rules include up to 64
-  questions, restricted question names and model-specific context and
-  media limits. The common request codec preserves the questions in their
-  submitted form and uses them to validate the answers in both profiles.
-  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L958">Pinned handler</a>,
-  <a href="https://docs.ollama.com/capabilities/decision#use-a-cloud-model">hosted decision profile</a>.</li>
-<li>The pinned account and experimental web proxies use the configured server's
-  signed-in identity. Direct account and web requests use the executor's API
-  key. The local web handlers discard the caller's Authorization header and
-  sign their own requests to the hosted web paths. <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L2694-L2734">Local proxies</a>,
-  <a href="https://docs.ollama.com/api/cloud-usage">hosted usage</a>, <a href="https://docs.ollama.com/api/balance">hosted balance</a>,
-  <a href="https://docs.ollama.com/capabilities/web-search">hosted web APIs</a>.</li>
+model. Newer servers may also proxy a cloud model using server sign-in.
+Direct cloud uses the hosted model name and executor-provided bearer
+identity. The pinned local handler applies a 32 MiB body limit and a
+renderer-dependent text/schema cap. Hosted rules include up to 64
+questions, restricted question names and model-specific context and
+media limits. The common request codec preserves the questions in their
+submitted form and uses them to validate the answers in both profiles.
+<a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L958">Pinned handler</a>,
+<a href="https://docs.ollama.com/capabilities/decision#use-a-cloud-model">hosted decision profile</a>.</li>
+<li>The pinned account and experimental web proxies use the configured server&#39;s
+signed-in identity. Direct account and web requests use the executor&#39;s API
+key. The local web handlers discard the caller&#39;s Authorization header and
+sign their own requests to the hosted web paths. <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L2694-L2734">Local proxies</a>,
+<a href="https://docs.ollama.com/api/cloud-usage">hosted usage</a>, <a href="https://docs.ollama.com/api/balance">hosted balance</a>,
+<a href="https://docs.ollama.com/capabilities/web-search">hosted web APIs</a>.</li>
 </ul>
 <h2 id="embedding-input-profiles">Embedding input profiles</h2>
 <ul>
 <li>The <a href="https://docs.ollama.com/api/embed">hosted API reference</a> lists text or
-  arrays of text. The pinned <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/docs/api.md#generate-embeddings">bundled docs</a>
-  also describe local <code>text</code>, <code>image</code> and <code>audio</code> objects, alone or mixed
-  with strings in a batch. The pinned handler base64-decodes media and
-  forwards it to the selected runner, which determines model capability.
-  It rejects <code>video</code>, unknown object keys and invalid field types.</li>
+arrays of text. The pinned <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/docs/api.md#generate-embeddings">bundled docs</a>
+also describe local <code>text</code>, <code>image</code> and <code>audio</code> objects, alone or mixed
+with strings in a batch. The pinned handler base64-decodes media and
+forwards it to the selected runner, which determines model capability.
+It rejects <code>video</code>, unknown object keys and invalid field types.</li>
 <li>The pinned local server treats omitted or null input, an empty scalar
-  string and an empty array as zero items. Once model resolution and
-  scheduling succeed, it emits a 200 with an empty embedding array. A
-  string inside an array occupies a slot even when empty. An object
-  without text or media is rejected. The handler proxies a cloud model
-  reference before local input interpretation, so the local rules give
-  no guarantee for remote execution. <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L1037-L1164">Pinned embedding handler</a>.</li>
+string and an empty array as zero items. Once model resolution and
+scheduling succeed, it emits a 200 with an empty embedding array. A
+string inside an array occupies a slot even when empty. An object
+without text or media is rejected. The handler proxies a cloud model
+reference before local input interpretation, so the local rules give
+no guarantee for remote execution. <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L1037-L1164">Pinned embedding handler</a>.</li>
 <li><code>PortableEmbed</code> accepts a nonempty text scalar or a nonempty batch of
-  text entries. <code>LocalEmbedExtensions</code> adds media and the explicit empty
-  array, assuming a model served by the configured server under the pinned
-  profile. The prepared decoder checks one vector per submitted item.
-  The legacy module remains text-only and expects nonempty vectors.
-  <a href="prepared-operations.html#embeddings">Embedding design and fixtures</a>.</li>
+text entries. <code>LocalEmbedExtensions</code> adds media and the explicit empty
+array, assuming a model served by the configured server under the pinned
+profile. The prepared decoder checks one vector per submitted item.
+The legacy module remains text-only and expects nonempty vectors.
+<a href="prepared-operations.html#embeddings">Embedding design and fixtures</a>.</li>
 </ul>
 <h2 id="inference-destination-and-model-support">Inference destination and model support</h2>
 <ul>
 <li>The hosted capability reference states that Ollama Cloud does not support
-  structured outputs. The prepared request retains the supplied <code>format</code>
-  bytes for either destination. Use a compatible configured server and
-  model when depending on JSON or schema output. <a href="https://docs.ollama.com/capabilities/structured-outputs">Hosted structured outputs</a>.</li>
+structured outputs. The prepared request retains the supplied <code>format</code>
+bytes for either destination. Use a compatible configured server and
+model when depending on JSON or schema output. <a href="https://docs.ollama.com/capabilities/structured-outputs">Hosted structured outputs</a>.</li>
 <li>The pinned server selects thinking behavior and input modalities based
-  on the model. Tools, images, logprobs, thinking levels and insert/suffix
-  generation depend on provider and model support. Explicit JSON null for
-  thinking requests the provider default. Raw generation omits the system
-  field because the pinned server rejects a nonempty system override in raw
-  mode. <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L444-L530">Pinned Generate handler</a>,
-  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L2910">pinned Chat handler</a>,
-  <a href="https://docs.ollama.com/capabilities/thinking">hosted thinking capability</a>.</li>
+on the model. Tools, images, logprobs, thinking levels and insert/suffix
+generation depend on provider and model support. Explicit JSON null for
+thinking requests the provider default. Raw generation omits the system
+field because the pinned server rejects a nonempty system override in raw
+mode. <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L444-L530">Pinned Generate handler</a>,
+<a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L2910">pinned Chat handler</a>,
+<a href="https://docs.ollama.com/capabilities/thinking">hosted thinking capability</a>.</li>
 <li>The prepared Generate response rules and their offline fixtures are
-  recorded in the <a href="prepared-operations.html#native-generate-contract-decisions">native Generate contract decisions</a>.</li>
+recorded in the <a href="prepared-operations.html#native-generate-contract-decisions">native Generate contract decisions</a>.</li>
 </ul>
 <h2 id="field-inventory-at-v04019">Field inventory at v0.40.19</h2>
 <p>This audit compares the pin with Haskell revision
@@ -521,7 +523,7 @@ The provider defines the JSON fields of forwarded errors.
 </tr>
 <tr>
 <td>Chat: <code>tools[]</code> with <code>type</code>, <code>items</code>, <code>function</code></td>
-<td>Function definitions expose <code>function.name</code>, <code>description</code>, <code>parameters</code>, including <code>type</code>, <code>$defs</code>, <code>items</code>, <code>required</code>, <code>properties</code>, extra schema keywords and recursive <code>anyOf</code>, <code>type</code>, <code>items</code>, <code>description</code>, <code>enum</code>, <code>properties</code>, <code>required</code>. The base emits outer <code>type: "function"</code>, requires a nonempty function name and omits outer <code>items</code>. Native Chat accepts both outer fields through <code>NativeToolDefinition</code> and can omit <code>function</code> or supply a <code>NativeToolFunction</code> with optional members, including an explicit empty name. The general Go chat-template path passes through both outer fields on individual <code>.Tools</code> entries and sees an empty name when <code>function</code> or its name is omitted. The Inkling2 renderer also uses the type string</td>
+<td>Function definitions expose <code>function.name</code>, <code>description</code>, <code>parameters</code>, including <code>type</code>, <code>$defs</code>, <code>items</code>, <code>required</code>, <code>properties</code>, extra schema keywords and recursive <code>anyOf</code>, <code>type</code>, <code>items</code>, <code>description</code>, <code>enum</code>, <code>properties</code>, <code>required</code>. The base emits outer <code>type: &quot;function&quot;</code>, requires a nonempty function name and omits outer <code>items</code>. Native Chat accepts both outer fields through <code>NativeToolDefinition</code> and can omit <code>function</code> or supply a <code>NativeToolFunction</code> with optional members, including an explicit empty name. The general Go chat-template path passes through both outer fields on individual <code>.Tools</code> entries and sees an empty name when <code>function</code> or its name is omitted. The Inkling2 renderer also uses the type string</td>
 </tr>
 <tr>
 <td>Both: <code>_debug_render_only</code> / <code>_debug_info</code></td>
@@ -568,137 +570,137 @@ The provider defines the JSON fields of forwarded errors.
 <h3 id="nested-fields-and-remaining-branch-evidence">Nested fields and remaining branch evidence</h3>
 <ul>
 <li><code>details</code> contains <code>parent_model</code>, <code>format</code>, <code>family</code>, <code>families</code>,
-  <code>parameter_size</code>, <code>quantization_level</code>, <code>context_length</code>,
-  <code>embedding_length</code>, <code>runner</code>. Show has typed fields for all nine. Tags
-  and PS retain extra details in the reply; the pinned PS handler emits
-  the runner and context length on each model row. Show descriptions
-  contain <code>thinking</code> (<code>values</code>, <code>default</code>), <code>license</code>, <code>modelfile</code>,
-  <code>parameters</code>, <code>template</code>, <code>system</code>, <code>renderer</code>, <code>parser</code>,
-  <code>template_source</code>, <code>details</code>, <code>messages[]</code> (the Chat message shape),
-  <code>remote_model</code>, <code>remote_host</code>, <code>model_info</code>, <code>projector_info</code>,
-  <code>tensors[]</code> (<code>name</code>, <code>type</code>, <code>shape</code>), <code>capabilities</code>, <code>voices</code>,
-  <code>manifests[]</code> (<code>digest</code>, <code>runner</code>, <code>format</code>, <code>selected</code>), <code>modified_at</code>,
-  and <code>requires</code>. All-manifests returns top-level <code>license</code> and
-  <code>manifests[]</code> of descriptions with a per-entry <code>runner</code>. Explicit cloud
-  references clear both selectors and return a description, including
-  when the server serves its cached cloud description.
-  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/api/types.go#L910-L1089">Go discovery fields</a>,
-  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/api/types.go#L1162-L1198">model details and tensor types</a>,
-  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L1719-L2271">model and blob handlers</a>,
-  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/model_list.go#L173-L226">tag catalogue rows</a>,
-  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/show_manifest.go">show aggregate</a>,
-  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L2823-L2880">PS handler</a>.</li>
+<code>parameter_size</code>, <code>quantization_level</code>, <code>context_length</code>,
+<code>embedding_length</code>, <code>runner</code>. Show has typed fields for all nine. Tags
+and PS retain extra details in the reply; the pinned PS handler emits
+the runner and context length on each model row. Show descriptions
+contain <code>thinking</code> (<code>values</code>, <code>default</code>), <code>license</code>, <code>modelfile</code>,
+<code>parameters</code>, <code>template</code>, <code>system</code>, <code>renderer</code>, <code>parser</code>,
+<code>template_source</code>, <code>details</code>, <code>messages[]</code> (the Chat message shape),
+<code>remote_model</code>, <code>remote_host</code>, <code>model_info</code>, <code>projector_info</code>,
+<code>tensors[]</code> (<code>name</code>, <code>type</code>, <code>shape</code>), <code>capabilities</code>, <code>voices</code>,
+<code>manifests[]</code> (<code>digest</code>, <code>runner</code>, <code>format</code>, <code>selected</code>), <code>modified_at</code>,
+and <code>requires</code>. All-manifests returns top-level <code>license</code> and
+<code>manifests[]</code> of descriptions with a per-entry <code>runner</code>. Explicit cloud
+references clear both selectors and return a description, including
+when the server serves its cached cloud description.
+<a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/api/types.go#L910-L1089">Go discovery fields</a>,
+<a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/api/types.go#L1162-L1198">model details and tensor types</a>,
+<a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L1719-L2271">model and blob handlers</a>,
+<a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/model_list.go#L173-L226">tag catalogue rows</a>,
+<a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/show_manifest.go">show aggregate</a>,
+<a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L2823-L2880">PS handler</a>.</li>
 <li>Create/pull/push share <code>status</code>, <code>digest</code>, <code>total</code>, <code>completed</code> and
-  terminate successfully with <code>status:"success"</code>. Progress can include
-  warning text, including when a manifest list narrows. If the worker
-  fails before the first record, the stream writer sends an HTTP error
-  status and <code>{"error":...}</code>. Create can return 503 when MLX runtime
-  validation fails at this stage. Pull and Push use the writer's default
-  500 for early worker errors. After progress, it writes only <code>error</code>
-  in the final HTTP 200 NDJSON record. At <code>stream:false</code> the server sends
-  the last progress record on success or an HTTP error status and
-  <code>{"error":...}</code> on failure. All progress fields and the warning/success
-  distinction are already expressible. The executor owns non-200 bodies.
-  The 200 stream decoder exposes the provider message.
-  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/api/types.go#L831-L907">Go lifecycle fields</a>,
-  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/api/types.go#L972-L1009">transfers and progress fields</a>,
-  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/create.go#L70-L335">create branches</a>,
-  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/create/pipeline.go#L84-L104">MLX validation before progress</a>,
-  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/create.go#L399-L412">Create worker status mapping</a>,
-  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/create.go#L947-L989">manifest list worker</a>,
-  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L1496-L1618">transfer handlers</a>,
-  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L2608-L2664">lifecycle stream writers</a>.</li>
-<li>Modern embed's scalar, mixed batch and zero-item cases are described in
-  the embedding profile above. Omission, null, empty string and empty
-  array normalize to the same local zero-item case. Only the empty array
-  is needed to request that behavior. Explicit cloud references clear
-  <code>runner</code> and proxy before local parsing. Vectors are Go float32 on the
-  server and wire decimals in Haskell, without a second rounding step.
-  Legacy embed returns float64 and handles empty prompt, including a
-  zero-length vector. It also clears <code>runner</code> on explicit cloud references.
-  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/api/types.go#L767-L829">Go embedding fields</a>,
-  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L1098-L1494">embedding handlers</a>.</li>
+terminate successfully with <code>status:&quot;success&quot;</code>. Progress can include
+warning text, including when a manifest list narrows. If the worker
+fails before the first record, the stream writer sends an HTTP error
+status and <code>{&quot;error&quot;:...}</code>. Create can return 503 when MLX runtime
+validation fails at this stage. Pull and Push use the writer&#39;s default
+500 for early worker errors. After progress, it writes only <code>error</code>
+in the final HTTP 200 NDJSON record. At <code>stream:false</code> the server sends
+the last progress record on success or an HTTP error status and
+<code>{&quot;error&quot;:...}</code> on failure. All progress fields and the warning/success
+distinction are already expressible. The executor owns non-200 bodies.
+The 200 stream decoder exposes the provider message.
+<a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/api/types.go#L831-L907">Go lifecycle fields</a>,
+<a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/api/types.go#L972-L1009">transfers and progress fields</a>,
+<a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/create.go#L70-L335">create branches</a>,
+<a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/create/pipeline.go#L84-L104">MLX validation before progress</a>,
+<a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/create.go#L399-L412">Create worker status mapping</a>,
+<a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/create.go#L947-L989">manifest list worker</a>,
+<a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L1496-L1618">transfer handlers</a>,
+<a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L2608-L2664">lifecycle stream writers</a>.</li>
+<li>Modern embed&#39;s scalar, mixed batch and zero-item cases are described in
+the embedding profile above. Omission, null, empty string and empty
+array normalize to the same local zero-item case. Only the empty array
+is needed to request that behavior. Explicit cloud references clear
+<code>runner</code> and proxy before local parsing. Vectors are Go float32 on the
+server and wire decimals in Haskell, without a second rounding step.
+Legacy embed returns float64 and handles empty prompt, including a
+zero-length vector. It also clears <code>runner</code> on explicit cloud references.
+<a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/api/types.go#L767-L829">Go embedding fields</a>,
+<a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L1098-L1494">embedding handlers</a>.</li>
 <li>System One question objects have <code>type</code>, <code>instructions</code> and
-  <code>criteria</code>. Choice criteria map nonblank names to JSON descriptions.
-  Noul criteria optionally map <code>true</code> and <code>false</code> to JSON descriptions.
-  Kev, Clef and PPLX render these descriptions. Score criteria are ordered
-  JSON values for Clef, Kev and PPLX. Clef returns the submitted JSON values
-  in the legend. Kev returns rendered strings, including an empty string for
-  a null criterion. D3 and AutoTrust accept ordinary
-  string score criteria with <code>instructions</code> omitted. D3 accepts 2–10
-  levels and AutoTrust requires exactly six. Kev accepts JSON string,
-  object, array, Boolean, number and null <code>state</code>, and renders JSON
-  <code>instructions</code> when supplied.
-  The base encodes structured state as a string and requires string
-  instructions. The standard local limit and the base score codec use
-  2–10 score levels. Kev has its own criteria parser with a 1–255 option
-  bound. The opt-in builder preserves choice, noul and score criteria as
-  submitted, accepts one-option choices and supports 1–255 JSON score
-  levels. The server applies the selected renderer's limits, including
-  the D3 choice minimum. Answers expose
-  <code>type</code>, <code>noul</code> or <code>choice</code>/<code>probabilities</code>/<code>confidence</code> or
-  <code>score</code>/<code>legend</code>/<code>probabilities</code>/<code>confidence</code>; usage exposes
-  <code>input_tokens</code> and <code>output_tokens</code>. The GGUF handler forwards raw
-  state and questions to its runner and wraps its answers and usage.
-  The scorer path can return the additional cached count. Kev rounds each
-  probability independently to four decimal places. For distributions of
-  up to 255 probabilities that are all multiples of <code>0.0001</code>, the opt-in
-  decoder allows <code>0.00005</code> per alternative when it exceeds the fixed
-  <code>0.0001</code> tolerance. The Strands scorer sums weighted probabilities in
-  float64 and can round a score above the scale endpoint. The opt-in
-  decoder allows a small upper-endpoint rounding margin and preserves
-  the returned score. Legend and probability keys must match the submitted
-  scale indices. For string-only scales, the decoder accepts the submitted
-  ordered labels or their Go-trimmed form. <code>NativeScoreAnswer</code> exposes the
-  received legend values in scale order. The explicit-cloud
-  middleware rewrites the model name in the raw payload and leaves other
-  fields to the hosted endpoint.
-  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/api/types.go#L726-L765">Go decision types</a>,
-  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/decision/systemone.go">request validation and scoring</a>,
-  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/decision/kev.go#L137-L235">Kev state and scalar rendering</a>,
-  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/decision/kev.go#L17-L135">Kev request and criteria</a>,
-  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/decision/clef.go#L89-L136">Clef criteria</a>,
-  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/decision/clef_test.go#L106-L149">Clef JSON legend test</a>,
-  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/decision/pplx.go#L105-L135">PPLX criteria</a>,
-  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/decision/kev_test.go#L15-L60">Kev rendered score label test</a>,
-  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/decision/kev_test.go#L60-L73">Kev null state test</a>,
-  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/decision/kev.go#L238">Kev rounding</a>,
-  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/decision/systemone.go#L323-L337">float64 score calculation</a>,
-  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/decision/strands.go#L54-L65">Strands label trimming</a>,
-  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/decision/systemone.go#L350-L359">legend serialization</a>,
-  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/decision/d3.go#L12-L91">D3 and AutoTrust criteria</a>,
-  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/decision/autotrust_decision_test.go#L45-L68">D3 and AutoTrust scores with omitted instructions</a>,
-  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/decision/types.go">decision reply definitions</a>,
-  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L899-L1096">local decision runner branches</a>,
-  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/cloud_proxy.go#L71-L136">cloud passthrough</a>.</li>
-<li><code>keep_alive</code> shares Go's duration decoder across inference, embedding
-  and decision requests. The wire forms are a Go duration string or
-  numeric seconds. Negative durations keep a model resident and zero
-  requests immediate unload. The prepared inference and embedding types
-  encode duration strings plus numeric zero and minus one. System One
-  also exposes integer seconds through its existing keep-alive codec.
-  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/api/types.go#L1387-L1427">Duration decoder</a>.</li>
+<code>criteria</code>. Choice criteria map nonblank names to JSON descriptions.
+Noul criteria optionally map <code>true</code> and <code>false</code> to JSON descriptions.
+Kev, Clef and PPLX render these descriptions. Score criteria are ordered
+JSON values for Clef, Kev and PPLX. Clef returns the submitted JSON values
+in the legend. Kev returns rendered strings, including an empty string for
+a null criterion. D3 and AutoTrust accept ordinary
+string score criteria with <code>instructions</code> omitted. D3 accepts 2–10
+levels and AutoTrust requires exactly six. Kev accepts JSON string,
+object, array, Boolean, number and null <code>state</code>, and renders JSON
+<code>instructions</code> when supplied.
+The base encodes structured state as a string and requires string
+instructions. The standard local limit and the base score codec use
+2–10 score levels. Kev has its own criteria parser with a 1–255 option
+bound. The opt-in builder preserves choice, noul and score criteria as
+submitted, accepts one-option choices and supports 1–255 JSON score
+levels. The server applies the selected renderer&#39;s limits, including
+the D3 choice minimum. Answers expose
+<code>type</code>, <code>noul</code> or <code>choice</code>/<code>probabilities</code>/<code>confidence</code> or
+<code>score</code>/<code>legend</code>/<code>probabilities</code>/<code>confidence</code>; usage exposes
+<code>input_tokens</code> and <code>output_tokens</code>. The GGUF handler forwards raw
+state and questions to its runner and wraps its answers and usage.
+The scorer path can return the additional cached count. Kev rounds each
+probability independently to four decimal places. For distributions of
+up to 255 probabilities that are all multiples of <code>0.0001</code>, the opt-in
+decoder allows <code>0.00005</code> per alternative when it exceeds the fixed
+<code>0.0001</code> tolerance. The Strands scorer sums weighted probabilities in
+float64 and can round a score above the scale endpoint. The opt-in
+decoder allows a small upper-endpoint rounding margin and preserves
+the returned score. Legend and probability keys must match the submitted
+scale indices. For string-only scales, the decoder accepts the submitted
+ordered labels or their Go-trimmed form. <code>NativeScoreAnswer</code> exposes the
+received legend values in scale order. The explicit-cloud
+middleware rewrites the model name in the raw payload and leaves other
+fields to the hosted endpoint.
+<a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/api/types.go#L726-L765">Go decision types</a>,
+<a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/decision/systemone.go">request validation and scoring</a>,
+<a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/decision/kev.go#L137-L235">Kev state and scalar rendering</a>,
+<a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/decision/kev.go#L17-L135">Kev request and criteria</a>,
+<a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/decision/clef.go#L89-L136">Clef criteria</a>,
+<a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/decision/clef_test.go#L106-L149">Clef JSON legend test</a>,
+<a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/decision/pplx.go#L105-L135">PPLX criteria</a>,
+<a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/decision/kev_test.go#L15-L60">Kev rendered score label test</a>,
+<a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/decision/kev_test.go#L60-L73">Kev null state test</a>,
+<a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/decision/kev.go#L238">Kev rounding</a>,
+<a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/decision/systemone.go#L323-L337">float64 score calculation</a>,
+<a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/decision/strands.go#L54-L65">Strands label trimming</a>,
+<a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/decision/systemone.go#L350-L359">legend serialization</a>,
+<a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/decision/d3.go#L12-L91">D3 and AutoTrust criteria</a>,
+<a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/decision/autotrust_decision_test.go#L45-L68">D3 and AutoTrust scores with omitted instructions</a>,
+<a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/decision/types.go">decision reply definitions</a>,
+<a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L899-L1096">local decision runner branches</a>,
+<a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/cloud_proxy.go#L71-L136">cloud passthrough</a>.</li>
+<li><code>keep_alive</code> shares Go&#39;s duration decoder across inference, embedding
+and decision requests. The wire forms are a Go duration string or
+numeric seconds. Negative durations keep a model resident and zero
+requests immediate unload. The prepared inference and embedding types
+encode duration strings plus numeric zero and minus one. System One
+also exposes integer seconds through its existing keep-alive codec.
+<a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/api/types.go#L1387-L1427">Duration decoder</a>.</li>
 <li>Balance and usage proxy the hosted response and have no Go success
-  structs in this pin. The Haskell hosted balance projection covers
-  <code>included.balance_usd</code>, <code>included.allowance_usd</code>, <code>included.period</code>
-  (<code>from</code>, <code>until</code>), legacy <code>included.session</code>/<code>included.weekly</code>
-  (<code>remaining_percent</code>, <code>resets_at</code>), and <code>purchased.balance_usd</code>.
-  Usage projects <code>range</code>, <code>scope</code>, <code>granularity</code>, <code>group_by</code>,
-  <code>from</code>, <code>until</code>, <code>totals</code>, <code>buckets[]</code>. Summaries have
-  <code>request_count</code>, <code>usage_usd</code>, <code>input_tokens</code>, <code>cached_input_tokens</code>,
-  <code>output_tokens</code>; grouped summaries also have <code>groups[]</code> with
-  <code>model</code> and the same metrics, plus <code>remainder</code>. Buckets add
-  <code>from</code>, <code>until</code>, <code>partial</code>. Experimental web uses the same search
-  and fetch schemas as the hosted target. <code>signin_url</code> belongs to the
-  provider error envelope and is deliberately absent from redacted local
-  errors. The recommendations cache ingests a Go response envelope and
-  serves only its recommendation list.
-  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L2684-L2821">configured account/web handlers</a>,
-  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/api/types.go#L1012-L1125">web and discovery Go fields</a>,
-  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L2464-L2478">recommendations handler</a>,
-  <a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/model_recommendations.go">recommendation cache</a>,
-  <a href="https://docs.ollama.com/api/balance">hosted balance</a>,
-  <a href="https://docs.ollama.com/api/cloud-usage">hosted usage</a>.</li>
+structs in this pin. The Haskell hosted balance projection covers
+<code>included.balance_usd</code>, <code>included.allowance_usd</code>, <code>included.period</code>
+(<code>from</code>, <code>until</code>), legacy <code>included.session</code>/<code>included.weekly</code>
+(<code>remaining_percent</code>, <code>resets_at</code>), and <code>purchased.balance_usd</code>.
+Usage projects <code>range</code>, <code>scope</code>, <code>granularity</code>, <code>group_by</code>,
+<code>from</code>, <code>until</code>, <code>totals</code>, <code>buckets[]</code>. Summaries have
+<code>request_count</code>, <code>usage_usd</code>, <code>input_tokens</code>, <code>cached_input_tokens</code>,
+<code>output_tokens</code>; grouped summaries also have <code>groups[]</code> with
+<code>model</code> and the same metrics, plus <code>remainder</code>. Buckets add
+<code>from</code>, <code>until</code>, <code>partial</code>. Experimental web uses the same search
+and fetch schemas as the hosted target. <code>signin_url</code> belongs to the
+provider error envelope and is deliberately absent from redacted local
+errors. The recommendations cache ingests a Go response envelope and
+serves only its recommendation list.
+<a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L2684-L2821">configured account/web handlers</a>,
+<a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/api/types.go#L1012-L1125">web and discovery Go fields</a>,
+<a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L2464-L2478">recommendations handler</a>,
+<a href="https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/model_recommendations.go">recommendation cache</a>,
+<a href="https://docs.ollama.com/api/balance">hosted balance</a>,
+<a href="https://docs.ollama.com/api/cloud-usage">hosted usage</a>.</li>
 </ul>
 <h3 id="opt-in-additions-and-completeness">Opt-in additions and completeness</h3>
 <table>

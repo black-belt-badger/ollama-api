@@ -62,11 +62,13 @@ setting key = do
 main :: IO ()
 main = do
   root <- getCurrentDirectory
-  checker <- (</> "check-package") . takeDirectory <$> getExecutablePath
+  bin <- takeDirectory <$> getExecutablePath
+  let checker = bin </> "check-package"
+      manual = bin </> "generate-manual"
   args <- getArgs
   case args of
-    [] -> verifyRelease root checker "9.10.3"
-    [v] | validVersion v -> verifyRelease root checker v
+    [] -> verifyRelease root checker manual "9.10.3"
+    [v] | validVersion v -> verifyRelease root checker manual v
     ["--archive-fixtures"] -> callProcess checker ["archive-fixtures"]
     ["--help"] -> putStrLn usage
     _ -> hPutStrLn stderr usage >> exitWith (ExitFailure 2)
@@ -76,8 +78,8 @@ main = do
       where parts = words [if c == '.' then ' ' else c | c <- v]
             digit c = c >= '0' && c <= '9'
 
-verifyRelease :: FilePath -> FilePath -> String -> IO ()
-verifyRelease root checker compiler = do
+verifyRelease :: FilePath -> FilePath -> FilePath -> String -> IO ()
+verifyRelease root checker manual compiler = do
   let primary = compiler == "9.10.3"
       project = root </> if primary then "stack.yaml" else "packaging/stack" </> compiler <.> "yaml"
   locked <- and <$> mapM doesFileExist [project,project ++ ".lock"]
@@ -92,7 +94,7 @@ verifyRelease root checker compiler = do
     dirty <- output "git" ["status","--porcelain"]
     require (null dirty) "Exact revision verification requires a clean checkout"
   putStrLn ("Verifying Ollama API " ++ revision ++ " with GHC " ++ compiler)
-  callProcess "tools/generate-manual" ["--check"]
+  callProcess manual [root, "--check"]
   path <- getEnv "PATH"
   policyBin <- setting "OLLAMA_VERIFY_POLICY_GHC_BIN"
   let policyPath = maybe path (\d -> d ++ [searchPathSeparator] ++ path) policyBin
@@ -154,11 +156,15 @@ verifyRelease root checker compiler = do
         copyFile input archive
         check ["archive",root,archive,external]
         callProcess "sha256sum" ["--",archive]
-        when (label == "stack") (packageArchiveFixtures checker root work archive external)
-        linkFixtures checker archives (external </> package)
+        let extracted = external </> package
+        when (label == "stack") $ do
+          packageArchiveFixtures checker root work archive external
+          manualFixtures manual root archives extracted
+        callProcess manual [root, "--check", extracted]
+        linkFixtures checker archives extracted
         withCurrentDirectory external $ do
           configure "." [package,"consumer"]
-          consumerChecks checker root archives
+          consumerChecks checker manual root archives
       putStrLn ("Verified both archive consumers at Git revision " ++ revision)
 
 importFixtures :: FilePath -> FilePath -> IO ()
@@ -230,8 +236,46 @@ linkFixtures checker work source = do
   expectFailure (work </> "invalid-instruction-link.log")
     ["Expected shared instruction link in .github/copilot-instructions.md"] checker (check tree)
 
-consumerChecks :: FilePath -> FilePath -> FilePath -> IO ()
-consumerChecks checker root work = do
+manualFixtures :: FilePath -> FilePath -> FilePath -> FilePath -> IO ()
+manualFixtures manual root work source = do
+  let tree = work </> "manual-fixture"
+      template = "tools/docs/manual.html"
+      pages = tree </> "docs/user-manual"
+      guide = pages </> "public-api-guide.md"
+      cookbook = pages </> "cookbook.md"
+      check = [root, "--check", tree]
+  copyTree source tree
+  createDirectoryIfMissing True (takeDirectory (tree </> template))
+  copyFile (root </> template) (tree </> template)
+  writeFile (pages </> "file[1].txt") "local file"
+  appendFile cookbook "\n<span id=\"part[1]\"></span>\n"
+  appendFile guide (unlines
+    [ ""
+    , "[Cross-page](./cookbook.md?tag[]=x&next=[y]#part[1])"
+    , "[Encoded fragment](cookbook.md#part%5B1%5D)"
+    , "[Bracket path](file[1].txt?tag[]=x)"
+    , "[Encoded path](file%5B1%5D.txt)"
+    , "[External](https://[::1]/file[1]?tag[]=x#part[1])"
+    ])
+  expectFailure (work </> "manual-stale.log") ["Regenerate", "public-api-guide.html"] manual check
+  callProcess manual [tree]
+  callProcess manual check
+  html <- readFile (pages </> "public-api-guide.html")
+  forM_ ["./cookbook.html?tag[]=x&amp;next=[y]#part[1]", "cookbook.html#part%5B1%5D",
+         "file[1].txt?tag[]=x", "file%5B1%5D.txt", "https://[::1]/file[1]?tag[]=x#part[1]"] $ \href ->
+    require (("href=\"" ++ href ++ "\"") `isInfixOf` html) ("Changed browser URL: " ++ href)
+  appendFile guide "\n[Missing anchor](cookbook.md?tag[]=x#missing[1])\n"
+  callProcess manual [tree]
+  expectFailure (work </> "manual-anchor.log") ["Broken rendered manual heading link", "#missing[1]"] manual check
+  removeFile (pages </> "file[1].txt")
+  -- Restore the anchor link so a broken target must fail on its own.
+  copyFile (source </> "docs/user-manual/public-api-guide.md") guide
+  appendFile guide "\n[Missing path](file[1].txt?tag[]=x)\n"
+  callProcess manual [tree]
+  expectFailure (work </> "manual-path.log") ["Broken rendered manual link", "file[1].txt?tag[]=x"] manual check
+
+consumerChecks :: FilePath -> FilePath -> FilePath -> FilePath -> IO ()
+consumerChecks checker manual root work = do
   (code,out,err) <- withCurrentDirectory package (readProcessWithExitCode "cabal" ["check"] "")
   require (code == ExitSuccess && lines (out ++ err) == ["No errors or warnings could be found in the package."]) (out ++ err)
   mapM_ createDirectory ["consumer","probes","example-build"]
@@ -280,7 +324,7 @@ consumerChecks checker root work = do
     forM_ needles $ \needle -> require (isInfixOf needle html) ("Missing in Haddock " ++ page ++ ": " ++ needle)
   putStrLn ("Checking Markdown link targets in Haddock output: " ++ docRoot)
   callProcess checker ["doc-links",docRoot]
-  callProcess (root </> "tools/generate-manual") ["--check-haddock",docRoot]
+  callProcess manual [root, "--check-haddock", docRoot]
   registrationChecks checker work
   let reject f msgs args = expectFailure ("probes" </> f <.> "log") msgs "stack" (stackFlags ++ ghcArgs ++ args)
       prompt f msgs = reject f msgs (["-fno-code","-i"] ++ visibility ++ ["-Werror=missing-fields"] ++ packages ["base",package] ++ [consumer (f <.> "hs")])
