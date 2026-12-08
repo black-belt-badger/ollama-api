@@ -1,4 +1,4 @@
-# Project events
+# Past
 
 ## 2026-12-08 — Release-state audit
 

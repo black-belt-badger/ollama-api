@@ -1,4 +1,4 @@
-# Roadmap
+# Future
 
 The paired release scope in [API #25](https://github.com/black-belt-badger/ollama-api/issues/25)
 requires the reviewed Client M1–M3 library and its installed examples.

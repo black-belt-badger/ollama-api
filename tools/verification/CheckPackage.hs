@@ -89,8 +89,8 @@ docs = Set.fromList
   , "docs/requirements/ollama-server-compatibility.md", "docs/requirements/architecture.md"
   , "docs/user-manual/public-api-guide.md", "docs/user-manual/cookbook.md"
   , "docs/requirements/README.md", "docs/requirements/current.md"
-  , "docs/requirements/roadmap.md"
-  , ".agents/memory/current-state.md", ".agents/memory/events.md"
+  , "docs/requirements/future.md"
+  , ".agents/memory/current-state.md", ".agents/memory/past.md"
   ]
 packageFiles = Set.unions
   [ libraryFiles, testFiles, exampleFiles, docs

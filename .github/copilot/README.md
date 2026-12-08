@@ -112,7 +112,7 @@ If a PR changes the workflow, check the setup run on that PR. Once the workflow 
 
 [PR #65](https://github.com/black-belt-badger/ollama-api/pull/65) records the Areion setup port and its Ollama API patch, configuration, and archive checks. The command `stack build --test --only-dependencies` passed on proposed merge `7cbac3a` for PR head `4cffff5`. Both commits have the same tree. [Copilot setup job log](https://github.com/black-belt-badger/ollama-api/actions/runs/47996291201/job/147240319950)
 
-[Ollama API's push CI at `7b72eaa`](https://github.com/black-belt-badger/ollama-api/actions/runs/48006683061) passed the six compiler jobs. The [project events](../../.agents/memory/events.md#2026-12-08--repository-standardization-integrated) record the separate acceptance status.
+[Ollama API's push CI at `7b72eaa`](https://github.com/black-belt-badger/ollama-api/actions/runs/48006683061) passed the six compiler jobs. The [project events](../../.agents/memory/past.md#2026-12-08--repository-standardization-integrated) record the separate acceptance status.
 
 On 8 December 2026 UTC, Copilot CLI 1.0.122 listed Ollama API's package instruction patterns and handoff skill at `7b72eaa`. A trusted one-shot session logged a single hook output and returned the matching Git revision. A separate CLI session with HLS 2.14.0.0 resolved the `prepareChat` reference to `chatEndpoint` in `src/Ollama/Chat.hs`. Direct HLS output in a disposable copy reported `GHC-83865` for the diagnostic probe.
 
