@@ -7,11 +7,13 @@ rejected offline fixtures.
 
 ## Find the relevant material
 
+- Use the [documentation index](docs/README.md) to find the manual,
+  requirements, and contributor guidance.
 - Start with the issue's acceptance criteria and the
-  [requirements and design notes](design/requirements.md). Keep proposals
+  [requirements and design notes](docs/requirements/README.md). Keep proposals
   and unresolved decisions in their owning issues.
-- Use the [public API guide](manual/public-api-guide.md) and
-  [tested cookbook](manual/cookbook.md) for downstream usage. Keep runnable
+- Use the [public API guide](docs/user-manual/public-api-guide.md) and
+  [tested cookbook](docs/user-manual/cookbook.md) for downstream usage. Keep runnable
   examples in `examples/` and use public imports and synthetic responses.
 - Use [local verification](#local-verification) to build the package and
   test the patch. In the PR, link the issue and report the tested revision,
@@ -60,8 +62,8 @@ to the paired Hackage release.
 
 Run the full verifier from the root of a Git checkout. If you have an
 extracted source distribution, use the public guide's
-[Cabal quickstart](manual/public-api-guide.md#run-the-chat-example) there, and use a matching
-checkout to [review the archive](#review-a-source-archive).
+[Cabal quickstart](docs/user-manual/public-api-guide.md#run-the-chat-example)
+there, and use a matching checkout to [review the archive](#review-a-source-archive).
 
 On Linux, put GHC and Haddock 9.10.3,
 Stack 3.11.1 and cabal-install 3.16.1.0 on `PATH`. Install Git, GNU
@@ -75,14 +77,15 @@ build. Set `OLLAMA_VERIFY_TMPDIR` to choose that directory if necessary.
 ```sh
 python3 -m venv .stack-work/manual-docs
 . .stack-work/manual-docs/bin/activate
-python3 -m pip install --require-hashes --only-binary=:all: -r ci/manual-requirements.txt
-runghc ci/Verify.hs
+python3 -m pip install --require-hashes --only-binary=:all: -r tools/docs/manual-requirements.txt
+runghc tools/verification/Verify.hs
 ```
 
-The Markdown files in `manual/` are the source for the HTML manuals shipped
-with Haddock. After editing a manual, run `python3 ci/RenderManual.py` in the
-same environment and include the regenerated HTML in the patch. The verifier
-compares the output and checks the links in the generated Haddock bundle.
+The Markdown files in `docs/user-manual/` are the source for the HTML manuals
+shipped with Haddock. After editing a manual, run
+`python3 tools/docs/RenderManual.py` in the same environment and include the
+regenerated HTML in the patch. The verifier compares the output and checks
+the links in the generated Haddock bundle.
 
 The verifier checks frozen legacy source bytes, exact JSON and error
 semantics, request/response framing and the import policy. It runs both
@@ -98,9 +101,18 @@ To exercise archive fixtures without a full build, run:
 
 ```sh
 stack --system-ghc --no-install-ghc --lock-file error-on-write \
-  exec --package zlib -- runghc -ici -package=Cabal -package=zlib \
-  ci/CheckPackage.hs archive-fixtures
+  exec --package zlib -- runghc -itools/verification -package=Cabal -package=zlib \
+  tools/verification/CheckPackage.hs archive-fixtures
 ```
+
+### Checkout tooling layout
+
+| Path | Purpose |
+| --- | --- |
+| `tools/verification/` | Verification entry points, the import-policy parser and its `import-fixtures/`, archive checks and fixtures, and the legacy checksum. |
+| `tools/docs/` | Manual renderer and its hash-pinned Python requirements. |
+| `packaging/stack/` | Alternate compiler profiles and their locks. |
+| `packaging/consumer/` | Standalone consumer package template and compiler probes applied to each source distribution. |
 
 The API and client each carry their own `SourceArchive.hs` and
 `SourceArchiveFixtures.hs`. Replay the fixtures in all four Ollama and SEC
@@ -116,8 +128,8 @@ Change `package.yaml` before editing the generated descriptor. Stack 3.11.1
 bundles Hpack 0.39.6. Regenerate the descriptor with
 `stack --lock-file error-on-write --hpack-force config build-files` and review
 the resulting `ollama-api.cabal` diff. Adding a shipped file also requires
-updating the archive inventory in `ci/CheckPackage.hs` and the staging
-inputs in `ci/Verify.hs`.
+updating the archive inventory in `tools/verification/CheckPackage.hs` and the staging
+inputs in `tools/verification/Verify.hs`.
 
 ## Reproduce a CI job
 
@@ -130,11 +142,11 @@ Keep GHC 9.10.3 available for the source-policy parser. For example, set
 
 ```sh
 EXPECTED_SHA="$(git rev-parse HEAD)" OLLAMA_VERIFY_POLICY_GHC_BIN="$policy_bin" \
-  runghc ci/Verify.hs 9.4.8
+  runghc tools/verification/Verify.hs 9.4.8
 ```
 
 Use the top-level lock for 9.10.3 and the checked-in plans under
-`ci/stack/` for the other jobs. Some GHC 9.4.8 bindists require GNU gold
+`packaging/stack/` for the other jobs. Some GHC 9.4.8 bindists require GNU gold
 for `hsc2hs`. Use a separate `STACK_ROOT` per compiler when running jobs
 concurrently.
 
@@ -149,15 +161,15 @@ version=$(sed -n 's/^version: //p' package.yaml)
 archive="$PWD/dist-newstyle/sdist/ollama-api-$version.tar.gz"
 tar -tzf "$archive"
 sha256sum "$archive"
-OLLAMA_VERIFY_SDIST="$archive" runghc ci/Verify.hs
+OLLAMA_VERIFY_SDIST="$archive" runghc tools/verification/Verify.hs
 ```
 
 For a supplied candidate, set `archive` to its absolute path and compare
 its SHA-256 with the submitter's. The verifier checks the archive against
 the checkout before extracting and building an independent consumer.
 It prints the checked archive's digest. Use the archive's README and
-quickstart to review the distributed guides. Run the `ci/` tools from a
-Git checkout. Set `OLLAMA_VERIFY_ARTIFACTS` to an existing disk-backed
+quickstart to review the distributed guides. Run the verification programs
+from a Git checkout. Set `OLLAMA_VERIFY_ARTIFACTS` to an existing disk-backed
 directory outside the checkout to retain the archives, Haddock and consumer
 binaries. Otherwise the verifier removes its scratch directory on exit.
 
@@ -168,8 +180,8 @@ existing signatures, error precedence and frozen source bytes. Explain
 any intentional compatibility change in the PR and exercise it through
 public imports. Keep provider credentials and user data out of fixtures.
 
-The compatibility checksum file `ci/legacy-0.1.2.0.sha256` protects the
-legacy modules and regression suite, including reviewed exceptions to the
+The compatibility checksum file `tools/verification/legacy-0.1.2.0.sha256`
+protects the legacy modules and regression suite, including reviewed exceptions to the
 [original baseline at `db2146e`](https://github.com/black-belt-badger/ollama-api/blob/db2146e713229e2f7b31fa1f20c31425c6d04ed4/ci/legacy-0.1.2.0.sha256).
 Review intentional changes to that baseline together with their
 compatibility consequences. [PR #19](https://github.com/black-belt-badger/ollama-api/pull/19)

@@ -7,6 +7,8 @@ interpretation. The example uses a made-up model name and synthetic
 response bytes. You need a Haskell build and the package dependencies.
 The example runs without an Ollama server, a model download or credentials.
 
+[User manual contents](README.md)
+
 ## Run the Chat example
 
 Run one of the following blocks from the root of your Git checkout or
@@ -76,7 +78,7 @@ status and bytes to `interpretSingle`, then read the assistant message
 from the resulting `ChatFinal`.
 
 The helper and its failure type live in the shipped
-[Chat quickstart source](../examples/QuickstartCheck.hs). Follow
+[Chat quickstart source](../../examples/QuickstartCheck.hs). Follow
 [`prepareChat` in the cookbook](cookbook.md#chat-and-generate) to run the
 same fixture and compare its configured-server and direct-cloud requests.
 
@@ -174,8 +176,8 @@ them. The first read ends inside the first record.
    display `finalMessage final` once and stop before reading the rest. The
    terminal record reports an evaluation count of 2 in this fixture.
 
-The shipped [streaming source](../examples/StreamExample.hs) yields the
-next event on demand, and the [display loop](../examples/Offline.hs) flushes
+The shipped [streaming source](../../examples/StreamExample.hs) yields the
+next event on demand, and the [display loop](../../examples/Offline.hs) flushes
 each progress delta before asking for the next event. In a transport adapter,
 the same order lets the consumer stop or slow subsequent reads.
 
@@ -257,7 +259,7 @@ in `ollama-api`.
   and partial effects need distinct error handling. Successful parsing does
   not imply authorization, provider truth or a correct model-generated answer.
 - The verified GHC matrix is documented in the
-  [repository README](../README.md); it is evidence for particular locked
+  [repository README](../../README.md); it is evidence for particular locked
   dependency plans, **not a promise that every lower-bound combination was
   tested**, nor a claim of Windows/macOS CI coverage.
 

@@ -47,7 +47,7 @@ The public release issue then listed that work as pending.
 
 Detailed SEC EDGAR verification records were unavailable publicly on
 8 December 2026 UTC. Confirm completion of the four-library checks in #25.
-See the [planned requirements](../../design/requirements.md#planned-follow-ups)
+See the [planned requirements](../../docs/requirements/README.md#planned-follow-ups)
 for feature follow-ups and scheduling questions.
 
 ## Verification records

@@ -62,7 +62,7 @@ setting key = do
 
 main :: IO ()
 main = do
-  root <- canonicalizePath (takeDirectory __FILE__ </> "..")
+  root <- canonicalizePath (takeDirectory __FILE__ </> "../..")
   setCurrentDirectory root
   setEnv "GHC_ENVIRONMENT" "-"
   mapM_ unsetEnv ["GHC_PACKAGE_PATH","STACK_YAML"]
@@ -70,9 +70,9 @@ main = do
   compiler <- case args of
     [] -> pure "9.10.3"
     [v] | validVersion v -> pure v
-    _ -> hPutStrLn stderr "Usage: runghc ci/Verify.hs [GHC_VERSION]" >> exitWith (ExitFailure 2)
+    _ -> hPutStrLn stderr "Usage: runghc tools/verification/Verify.hs [GHC_VERSION]" >> exitWith (ExitFailure 2)
   let primary = compiler == "9.10.3"
-      project = root </> if primary then "stack.yaml" else "ci/stack" </> compiler <.> "yaml"
+      project = root </> if primary then "stack.yaml" else "packaging/stack" </> compiler <.> "yaml"
   locked <- and <$> mapM doesFileExist [project,project ++ ".lock"]
   unless locked (hPutStrLn stderr ("No locked Stack project for GHC " ++ compiler) >> exitWith (ExitFailure 2))
   forM_ [("stack","3.11.1"),("cabal","3.16.1.0"),("ghc",compiler)] $ \(cmd,v) ->
@@ -85,7 +85,7 @@ main = do
     dirty <- output "git" ["status","--porcelain"]
     require (null dirty) "Exact revision verification requires a clean checkout"
   putStrLn ("Verifying Ollama API " ++ revision ++ " with GHC " ++ compiler)
-  callProcess "python3" ["ci/RenderManual.py","--check"]
+  callProcess "python3" ["tools/docs/RenderManual.py","--check"]
   path <- getEnv "PATH"
   policyBin <- setting "OLLAMA_VERIFY_POLICY_GHC_BIN"
   let policyPath = maybe path (\d -> d ++ [searchPathSeparator] ++ path) policyBin
@@ -107,19 +107,21 @@ main = do
       withVar "PATH" policyPath $ do
         output "ghc" ["--numeric-version"] >>= \v -> require (v == "9.10.3") "Wrong policy compiler"
         stack ["--stack-yaml",root </> "stack.yaml","exec","--package","zlib","--",
-               "ghc","-ici","-package","Cabal","-package","zlib","-Wall","-Wcompat","-Werror",
-               "-outputdir",work,"-o",checker,"ci/CheckPackage.hs"]
+               "ghc","-itools/verification","-package","Cabal","-package","zlib","-Wall","-Wcompat","-Werror",
+               "-outputdir",work,"-o",checker,"tools/verification/CheckPackage.hs"]
         check ["source",root]
         importFixtures checker work
       let stage = work </> "staging"
           cabalDist = work </> "cabal-sdist"
       mapM_ (createDirectoryIfMissing True) [stage, cabalDist]
       forM_ (words "LICENSE package.yaml README.md CHANGELOG.md CONTRIBUTING.md SECURITY.md AGENTS.md CLAUDE.md GEMINI.md src test examples") $ \f -> copyTree f (stage </> f)
-      forM_ [ "manual/native-coverage.md", "manual/prepared-operations.md"
-            , "manual/public-api-guide.md", "manual/cookbook.md"
-            , "manual/native-coverage.html", "manual/prepared-operations.html"
-            , "manual/public-api-guide.html", "manual/cookbook.html"
-            , "design/public-surface-recommendations.md", "design/requirements.md"
+      forM_ [ "docs/README.md", "docs/user-manual/README.md", "docs/user-manual/README.html"
+            , "docs/user-manual/native-coverage.md", "docs/user-manual/prepared-operations.md"
+            , "docs/user-manual/public-api-guide.md", "docs/user-manual/cookbook.md"
+            , "docs/user-manual/native-coverage.html", "docs/user-manual/prepared-operations.html"
+            , "docs/user-manual/public-api-guide.html", "docs/user-manual/cookbook.html"
+            , "docs/requirements/README.md", "docs/requirements/architecture/README.md"
+            , "docs/requirements/architecture/public-surface-recommendations.md"
             , ".agents/memory/current-state.md", ".agents/memory/events.md", ".github/copilot-instructions.md" ] $ \f -> do
         createDirectoryIfMissing True (takeDirectory (stage </> f))
         copyFile f (stage </> f)
@@ -133,7 +135,8 @@ main = do
       callProcess "cmp" ["ollama-api.cabal",stage </> "ollama-api.cabal"]
       let backslash = work </> "source\\with-backslash"
       copyTree stage backslash
-      copyTree "ci" (backslash </> "ci")
+      createDirectory (backslash </> "tools")
+      copyTree "tools/verification" (backslash </> "tools/verification")
       withVar "PATH" policyPath (check ["source",backslash])
       check ["archive-fixtures"]
       let candidates = [("stack", work </> package <.> "tar.gz"),
@@ -160,7 +163,7 @@ main = do
 
 importFixtures :: FilePath -> FilePath -> IO ()
 importFixtures checker work = do
-  let args f = ["imports","ci/import-fixtures" </> f <.> "hs"]
+  let args f = ["imports","tools/verification/import-fixtures" </> f <.> "hs"]
   callProcess checker (args "PureLayout")
   forM_ [("SameLineClock","import GHC.Clock: module is outside the pure import allowlist"),
          ("CommentedConcurrent","import Control.Concurrent: module is outside the pure import allowlist"),
@@ -187,8 +190,9 @@ packageArchiveFixtures checker root work archive fresh = do
       redirect "gzip" ["-c","--",tar] bad
       expectFailure (work </> "invalid-size.log") ["Invalid TAR octal member size"] checker ["archive",root,bad,dest]
   listDirectory dest >>= \entries -> require (null entries) "Rejected archive left extracted files"
-  let cases = [("sibling","Unexpected extracted archive entry: extra",\t -> writeFile (t </> "extra") ""),
-               ("directory","Unexpected extracted archive entry: " ++ package ++ "/manual/extra",\t -> createDirectory (t </> package </> "manual/extra")),
+  let extraDirectory = package </> "docs/user-manual/extra"
+      cases = [("sibling","Unexpected extracted archive entry: extra",\t -> writeFile (t </> "extra") ""),
+               ("directory","Unexpected extracted archive entry: " ++ extraDirectory,\t -> createDirectory (t </> extraDirectory)),
                ("missing","Missing extracted archive entries:",\t -> removeFile (t </> package </> "LICENSE")),
                ("changed","Extracted archive contents differ from verified source: LICENSE",\t -> appendFile (t </> package </> "LICENSE") "\n"),
                ("wrong-type","Wrong extracted archive type: " ++ package ++ "/LICENSE",\t -> do
@@ -231,7 +235,7 @@ consumerChecks checker root work = do
   (code,out,err) <- withCurrentDirectory package (readProcessWithExitCode "cabal" ["check"] "")
   require (code == ExitSuccess && lines (out ++ err) == ["No errors or warnings could be found in the package."]) (out ++ err)
   mapM_ createDirectory ["consumer","probes","example-build"]
-  let consumer f = root </> "ci/consumer" </> f
+  let consumer f = root </> "packaging/consumer" </> f
       example f = package </> "examples" </> f
       ghcArgs = ["exec","ghc","--"]
       visibility = ["-hide-all-packages","-Wall","-Wcompat","-Werror"]
@@ -247,7 +251,7 @@ consumerChecks checker root work = do
   callProcess binary ["all"]
   display <- lines <$> output binary ["stream"]
   require (take 1 (reverse display) == ["Hello!"]) "Unexpected streamed example output"
-  let guide = package </> "manual/public-api-guide.md"
+  let guide = package </> "docs/user-manual/public-api-guide.md"
       quick = work </> "quickstart"
       wrong = work </> "wrong-quickstart"
       extract input dir = callProcess checker ["quickstart",input,dir </> "QuickstartCheck.hs"]
@@ -276,7 +280,7 @@ consumerChecks checker root work = do
     forM_ needles $ \needle -> require (isInfixOf needle html) ("Missing in Haddock " ++ page ++ ": " ++ needle)
   putStrLn ("Checking Markdown link targets in Haddock output: " ++ docRoot)
   callProcess checker ["doc-links",docRoot]
-  callProcess "python3" [root </> "ci/RenderManual.py","--check-haddock",docRoot]
+  callProcess "python3" [root </> "tools/docs/RenderManual.py","--check-haddock",docRoot]
   registrationChecks checker work
   let reject f msgs args = expectFailure ("probes" </> f <.> "log") msgs "stack" (stackFlags ++ ghcArgs ++ args)
       prompt f msgs = reject f msgs (["-fno-code","-i"] ++ visibility ++ ["-Werror=missing-fields"] ++ packages ["base",package] ++ [consumer (f <.> "hs")])

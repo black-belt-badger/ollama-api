@@ -10,9 +10,9 @@ The contributor-facing record takes inspiration from Event Sourcing and CQRS. Ap
 
 The public documentation serves product readers. Contributor memory serves maintainers and agents. These are audience boundaries in an open-source repository.
 
-[Requirements](../design/requirements.md) capture high-level commitments, architecture decisions and their rationale, technical designs, GUI mockups, CLI contracts, and technology choices as applicable. Humans and agents may refine future proposals. Preserve accepted decisions at their revisions and record later decisions that supersede them. The present requirements summarize effective commitments, including any awaiting delivery.
+[Requirements](../docs/requirements/README.md) capture high-level commitments, architecture decisions and their rationale, technical designs, GUI mockups, CLI contracts, and technology choices as applicable. Humans and agents may refine future proposals. Preserve accepted decisions at their revisions and record later decisions that supersede them. The present requirements summarize effective commitments, including any awaiting delivery.
 
-The [user manual](../manual/public-api-guide.md) describes verified behavior for the application user or downstream library developer. Derive its behavioral claims from project memory and the implementation evidence it references. Identify the revision for checkout instructions or the release for published documentation. Release tags preserve earlier snapshots.
+The [user manual](../docs/user-manual/README.md) describes verified behavior for the application user or downstream library developer. Derive its behavioral claims from project memory and the implementation evidence it references. Identify the revision for checkout instructions or the release for published documentation. Release tags preserve earlier snapshots.
 
 ## Complete a ticket
 

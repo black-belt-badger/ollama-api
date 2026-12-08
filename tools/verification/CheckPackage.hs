@@ -81,15 +81,17 @@ exampleFiles = Set.fromList
 docs = Set.fromList
   [ "README.md", "CHANGELOG.md", "CONTRIBUTING.md", "SECURITY.md", "AGENTS.md"
   , "CLAUDE.md", "GEMINI.md", ".github/copilot-instructions.md"
-  , "manual/native-coverage.md", "manual/prepared-operations.md"
-  , "manual/public-api-guide.md", "manual/cookbook.md"
-  , "design/public-surface-recommendations.md", "design/requirements.md"
+  , "docs/README.md", "docs/user-manual/README.md"
+  , "docs/user-manual/native-coverage.md", "docs/user-manual/prepared-operations.md"
+  , "docs/user-manual/public-api-guide.md", "docs/user-manual/cookbook.md"
+  , "docs/requirements/README.md", "docs/requirements/architecture/README.md"
+  , "docs/requirements/architecture/public-surface-recommendations.md"
   , ".agents/memory/current-state.md", ".agents/memory/events.md"
   ]
 packageFiles = Set.unions
   [ libraryFiles, testFiles, exampleFiles, docs
-  , Set.fromList ["manual/" ++ page ++ ".html"
-                 | page <- words "cookbook native-coverage prepared-operations public-api-guide"]
+  , Set.fromList ["docs/user-manual/" ++ page ++ ".html"
+                 | page <- words "README cookbook native-coverage prepared-operations public-api-guide"]
   , Set.fromList ["LICENSE", "package.yaml", cabalFile]
   ]
 legacyFiles = Set.insert legacySpec (Set.map moduleFile (Set.union legacyPublic legacyHidden))
@@ -112,7 +114,7 @@ isRegular path = isRegularFile <$> getSymbolicLinkStatus path
 
 manifest :: FilePath -> IO (Map.Map FilePath String)
 manifest root = do
-  contents <- readFile (root </> "ci/legacy-0.1.2.0.sha256")
+  contents <- readFile (root </> legacyManifest)
   pairs <- forM (lines contents) $ \line -> do
     let (digest, suffix) = span (/= ' ') line
     require (length digest == 64 && all isHexDigit digest &&
@@ -157,6 +159,11 @@ sha256File path = do
 
 checkSource :: FilePath -> IO ()
 checkSource root = do
+  let sourcePaths = Set.toList packageFiles ++ [legacyManifest, importChecker]
+  -- Regular files under a symlinked directory could sit outside the checkout.
+  forM_ (Set.fromList (concatMap ancestors sourcePaths)) $ \dir -> do
+    linked <- pathIsSymbolicLink (root </> dir)
+    require (not linked) ("Symlink in package sources: " ++ root </> dir)
   reviewed <- manifest root
   require (Map.keysSet reviewed == legacyFiles) "Unexpected compatibility baseline inventory"
   rootItems <- listDirectory root
@@ -167,10 +174,6 @@ checkSource root = do
     let expected = Set.filter ((dir ++ "/") `isPrefixOf`) packageFiles
     require (actual == expected)
       ("Unexpected source file inventory in " ++ dir ++ ": " ++ showSet actual)
-  -- Regular files under a symlinked directory could sit outside the checkout.
-  forM_ (Set.insert "ci" (Set.fromList (concatMap ancestors (Set.toList docs)))) $ \dir -> do
-    linked <- pathIsSymbolicLink (root </> dir)
-    require (not linked) ("Symlink in package sources: " ++ root </> dir)
   forM_ (Set.toList (Set.union packageFiles
                      (Set.fromList ["stack.yaml", "stack.yaml.lock"]))) $ \path -> do
     present <- isRegular (root </> path)
@@ -180,10 +183,14 @@ checkSource root = do
     require (actual == checksum) ("Legacy compatibility baseline mismatch: " ++ path)
   putStrLn ("Verified " ++ show (Set.size legacyFiles) ++
             " legacy files against the public compatibility baseline")
-  checkImports (root </> "ci/check-imports.hs")
+  checkImports (root </> importChecker)
     (map (root </>) (Set.toAscList libraryFiles))
   putStrLn ("Verified current source inventory and " ++
             show (Set.size libraryFiles) ++ " library import policies")
+
+legacyManifest, importChecker :: FilePath
+legacyManifest = "tools/verification/legacy-0.1.2.0.sha256"
+importChecker = "tools/verification/check-imports.hs"
 
 checkImports :: FilePath -> [FilePath] -> IO ()
 checkImports checker paths = do
@@ -511,7 +518,7 @@ main = do
     ["source", root] -> checkSource root
     "imports" : paths@(_ : _) -> do
       here <- getCurrentDirectory
-      checkImports (here </> "ci/check-imports.hs") paths
+      checkImports (here </> importChecker) paths
     ["archive", root, archive, staging] -> checkArchive root archive staging
     ["archive-fixtures"] -> archiveFixtures
     ["extracted", root, staging] -> checkExtracted root staging

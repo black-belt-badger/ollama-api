@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Generated from the matching Markdown by ci/RenderManual.py. -->
+<!-- Generated from the matching Markdown by tools/docs/RenderManual.py. -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -25,6 +25,7 @@ and <code>Ollama.Native.Operations</code> for request preparation and reply
 interpretation. The example uses a made-up model name and synthetic
 response bytes. You need a Haskell build and the package dependencies.
 The example runs without an Ollama server, a model download or credentials.</p>
+<p><a href="README.html">User manual contents</a></p>
 <h2 id="run-the-chat-example">Run the Chat example</h2>
 <p>Run one of the following blocks from the root of your Git checkout or
 unpacked source archive. Keep the same shell for the later commands,
@@ -79,7 +80,7 @@ With the reply bytes already buffered, pass the prepared value, HTTP
 status and bytes to <code>interpretSingle</code>, then read the assistant message
 from the resulting <code>ChatFinal</code>.</p>
 <p>The helper and its failure type live in the shipped
-<a href="../examples/QuickstartCheck.hs">Chat quickstart source</a>. Follow
+<a href="../../examples/QuickstartCheck.hs">Chat quickstart source</a>. Follow
 <a href="cookbook.html#chat-and-generate"><code>prepareChat</code> in the cookbook</a> to run the
 same fixture and compare its configured-server and direct-cloud requests.</p>
 <pre><code class="language-haskell">{-# LANGUAGE OverloadedStrings #-}
@@ -163,8 +164,8 @@ them. The first read ends inside the first record.</p>
    display <code>finalMessage final</code> once and stop before reading the rest. The
    terminal record reports an evaluation count of 2 in this fixture.</li>
 </ol>
-<p>The shipped <a href="../examples/StreamExample.hs">streaming source</a> yields the
-next event on demand, and the <a href="../examples/Offline.hs">display loop</a> flushes
+<p>The shipped <a href="../../examples/StreamExample.hs">streaming source</a> yields the
+next event on demand, and the <a href="../../examples/Offline.hs">display loop</a> flushes
 each progress delta before asking for the next event. In a transport adapter,
 the same order lets the consumer stop or slow subsequent reads.</p>
 <h2 id="what-to-try-next">What to try next</h2>
@@ -276,7 +277,7 @@ in <code>ollama-api</code>.</p>
   and partial effects need distinct error handling. Successful parsing does
   not imply authorization, provider truth or a correct model-generated answer.</li>
 <li>The verified GHC matrix is documented in the
-  <a href="../README.md">repository README</a>; it is evidence for particular locked
+  <a href="../../README.md">repository README</a>; it is evidence for particular locked
   dependency plans, <strong>not a promise that every lower-bound combination was
   tested</strong>, nor a claim of Windows/macOS CI coverage.</li>
 </ul>
