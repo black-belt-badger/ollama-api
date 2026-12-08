@@ -236,7 +236,9 @@ linkFixtures checker work source = do
     copyFile (source </> "README.md") readme
     appendFile readme ("\n[Invalid link](" ++ url ++ ")\n")
     expectFailure (work </> "invalid-link.log") [msg] checker (check tree)
-  writeFile readme "# README\n\n[Documentation](docs/README.md)\n"
+  mutate "README.md" $ \line -> case stripPrefix "- [User manual](docs/user/README.md)" line of
+    Just suffix -> "- User manual" ++ suffix
+    Nothing -> line
   expectFailure (work </> "missing-reader-link.log")
     ["Missing Markdown reader link in README.md: docs/user/README.md"] checker (check tree)
   copyFile (source </> "README.md") readme
