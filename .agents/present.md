@@ -1,32 +1,21 @@
 # Present
 
-The library prepares native Ollama requests and interprets supplied responses using pure Haskell functions. A prepared operation pairs its request with the rules for decoding that response. Callers can inspect the bytes and exercise buffered and streaming operations offline.
+Baseline: main at `2d31a0c`, 8 December 2026.
 
-Keep HTTP, credential lookup, resource limits and cancellation in the caller or companion Client. Preserve the existing legacy imports and their documented wire behavior when extending the Native API. The [architecture](../docs/developer/architecture/README.md) explains these choices. The [server compatibility inventory](../docs/developer/architecture/ollama-server-compatibility.md) identifies supported routes, fields and upstream qualifications.
+## What callers can rely on
 
-## Release verification
+The API prepares native Ollama requests and interprets supplied responses in pure Haskell. Each prepared operation pairs the method, destination and exact body bytes with the status and decoding rules for that request. Callers can exercise buffered JSON and bounded, incremental NDJSON processing with offline fixtures. The companion Client owns managed HTTP execution. Transport, credential lookup, file access, cancellation and resource lifetimes belong to the executor. [Architecture](../docs/developer/architecture/README.md) · [User guide](../docs/user/public-api-guide.md)
 
-Contributors and CI use the same verification entry point for a checkout
-and its release candidate. The exact source archive must build from a fresh
-extraction and contain the documented examples and guides. A downstream
-package must build and run against the library from that archive with the
-intended public module visibility and dependency boundary. See the
-[contributor verification workflow](../CONTRIBUTING.md#local-verification).
+Preserve existing imports, exact legacy wire behavior and error precedence. Add richer projections through opt-in operations when existing callers depend on a narrower result. The configured-server profile is pinned to Ollama v0.40.19. Direct-cloud endpoints have their own contracts, and individual features can depend on the target model. The compatibility inventory records the routes, fields and qualifications established from upstream source and offline fixtures. [Server compatibility](../docs/developer/architecture/ollama-server-compatibility.md)
 
-## Accepted work awaiting delivery
+## What contributors must verify
 
-The paired Hackage release requires verified API and Client packages and installed examples. Candidate upload and final publication each require owner approval. [Release issue #25](https://github.com/black-belt-badger/ollama-api/issues/25)
+Support six locked Linux x86-64 GHC plans from 9.2.8 through 9.12.4. The default development and verification-tools compiler is 9.10.3. Keep the public examples runnable offline from the shipped archive. Maintain the manual in Markdown and keep the rendered Haddock links usable through to the matching example source. [Compiler matrix](../README.md#verified-compiler-compatibility) · [Cookbook](../docs/user/cookbook.md)
 
-## Release state and sequence
+Use the shared release verifier for local and CI checks. Build and test both the checkout and a fresh extraction of the exact Cabal source archive intended for upload. Check package contents, installed module visibility, dependencies, and downstream compilation and execution. Keep the small independent consumer until the paired release verifies the actual Client against the exact API candidate. [Contributor workflow](../CONTRIBUTING.md#local-verification) · [Why one archive](past.md#december-8--one-archive-for-the-paired-release)
 
-The development manifest declares `0.1.2.0`. The GitHub release
-`v0.1.2.0` identifies an earlier revision. See the [dated release
-audit](past.md#2026-12-08--release-state-audit) and check Hackage directly
-before reporting availability.
+## Release decisions still open
 
-The [latest integrated rehearsal](past.md#one-archive-for-the-paired-release)
-covers the canonical archive workflow at `c951c22`. The [earlier baseline](past.md#2026-12-08--repository-standardization-integrated)
-records the shared agent setup, documentation and tooling layout, native test
-split and acceptance hold at `7b72eaa`. The [standardization ticket](https://github.com/black-belt-badger/ollama-api/issues/64)
-has since closed. SEC EDGAR follows the Ollama API, Client and Demo work and
-the paired release.
+The development manifest declares 0.1.2.0. The GitHub release with that number points to the earlier `7ae3f69` tree. Main includes later verification and documentation work. On 8 December 2026 the public Hackage package URLs for both libraries returned HTTP 404. Check the publication channel again before reporting availability. [GitHub release](https://github.com/black-belt-badger/ollama-api/releases/tag/v0.1.2.0) · [API on Hackage](https://hackage.haskell.org/package/ollama-api) · [Client on Hackage](https://hackage.haskell.org/package/ollama-client)
+
+The paired release is accepted work awaiting delivery. The reviewed Client and its installed examples have passed their earlier checks. The remaining gates include final public API and Haddock review, dependency and solver review, version selection, and verification of both exact candidates together. Candidate upload and final publication each require owner approval. API version 0.1.3.0 remains provisional. The project sequence puts the Ollama API, Client and Demo work and paired release before the return to SEC EDGAR. [Release issue](https://github.com/black-belt-badger/ollama-api/issues/25) · [Project sequence](https://github.com/black-belt-badger/agora/issues/16)
