@@ -119,12 +119,12 @@ verifyRelease root checker compiler = do
           cabalDist = work </> "cabal-sdist"
       createDirectory stage
       forM_ (words "LICENSE package.yaml README.md CHANGELOG.md CONTRIBUTING.md SECURITY.md AGENTS.md CLAUDE.md GEMINI.md src test examples") $ \f -> copyTree f (stage </> f)
-      forM_ [ "docs/README.md", "docs/user-manual/README.md"
-            , "docs/requirements/ollama-server-compatibility.md", "docs/requirements/architecture.md"
-            , "docs/user-manual/public-api-guide.md", "docs/user-manual/cookbook.md"
-            , "docs/requirements/README.md", "docs/requirements/current.md"
-            , "docs/requirements/future.md"
-            , ".agents/memory/current-state.md", ".agents/memory/past.md", ".github/copilot-instructions.md" ] $ \f -> do
+      forM_ [ "docs/README.md", "docs/user/README.md"
+            , "docs/developer/architecture/ollama-server-compatibility.md", "docs/developer/architecture/README.md"
+            , "docs/user/public-api-guide.md", "docs/user/cookbook.md"
+            , ".agents/HARNESS.md", "docs/developer/requirements/scrapbook.md"
+            , "docs/developer/requirements/future.md"
+            , ".agents/present.md", ".agents/past.md", ".github/copilot-instructions.md" ] $ \f -> do
         createDirectoryIfMissing True (takeDirectory (stage </> f))
         copyFile f (stage </> f)
       let configure dir pkgs = do
@@ -192,10 +192,10 @@ packageArchiveFixtures checker root work archive fresh = do
       redirect "gzip" ["-c","--",tar] bad
       expectFailure (work </> "invalid-size.log") ["Invalid TAR octal member size"] checker ["archive",root,bad,dest]
   listDirectory dest >>= \entries -> require (null entries) "Rejected archive left extracted files"
-  let extraDirectory = package </> "docs/user-manual/extra"
+  let extraDirectory = package </> "docs/user/extra"
       cases = [("sibling","Unexpected extracted archive entry: extra",\t -> writeFile (t </> "extra") ""),
                ("directory","Unexpected extracted archive entry: " ++ extraDirectory,\t -> createDirectory (t </> extraDirectory)),
-               ("missing","Missing extracted archive entries:",\t -> removeFile (t </> package </> "docs/user-manual/cookbook.md")),
+               ("missing","Missing extracted archive entries:",\t -> removeFile (t </> package </> "docs/user/cookbook.md")),
                ("changed","Extracted archive contents differ from verified source: LICENSE",\t -> appendFile (t </> package </> "LICENSE") "\n"),
                ("wrong-type","Wrong extracted archive type: " ++ package ++ "/LICENSE",\t -> do
                   let f = t </> package </> "LICENSE"
@@ -212,8 +212,8 @@ linkFixtures checker work source = do
   let check dir = ["doc-links",dir]
       tree = work </> "link-fixture"
       readme = tree </> "README.md"
-      guide = "docs/user-manual/public-api-guide.md"
-      cookbook = "docs/user-manual/cookbook.md"
+      guide = "docs/user/public-api-guide.md"
+      cookbook = "docs/user/cookbook.md"
       mutate file change = readFile (source </> file) >>= writeFile (tree </> file) . unlines . map change . lines
       missingStream = "../../examples/MissingStreamExample.hs"
       checkMissingStream label = expectFailure (work </> label <.> "log")
@@ -238,7 +238,7 @@ linkFixtures checker work source = do
     expectFailure (work </> "invalid-link.log") [msg] checker (check tree)
   writeFile readme "# README\n\n[Documentation](docs/README.md)\n"
   expectFailure (work </> "missing-reader-link.log")
-    ["Missing Markdown reader link in README.md: docs/user-manual/README.md"] checker (check tree)
+    ["Missing Markdown reader link in README.md: docs/user/README.md"] checker (check tree)
   copyFile (source </> "README.md") readme
   mutate guide $ \line -> case stripPrefix "[`prepareChat`" line of
     Just suffix -> "`prepareChat`" ++ suffix
@@ -288,7 +288,7 @@ consumerChecks checker root work = do
   callProcess binary ["all"]
   display <- lines <$> output binary ["stream"]
   require (take 1 (reverse display) == ["Hello!"]) "Unexpected streamed example output"
-  let guide = package </> "docs/user-manual/public-api-guide.md"
+  let guide = package </> "docs/user/public-api-guide.md"
       quick = work </> "quickstart"
       wrong = work </> "wrong-quickstart"
       extract input dir = callProcess checker ["quickstart",input,dir </> "QuickstartCheck.hs"]

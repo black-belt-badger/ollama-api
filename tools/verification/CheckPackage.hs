@@ -85,12 +85,12 @@ exampleFiles = Set.fromList
 docs = Set.fromList
   [ "README.md", "CHANGELOG.md", "CONTRIBUTING.md", "SECURITY.md", "AGENTS.md"
   , "CLAUDE.md", "GEMINI.md", ".github/copilot-instructions.md"
-  , "docs/README.md", "docs/user-manual/README.md"
-  , "docs/requirements/ollama-server-compatibility.md", "docs/requirements/architecture.md"
-  , "docs/user-manual/public-api-guide.md", "docs/user-manual/cookbook.md"
-  , "docs/requirements/README.md", "docs/requirements/current.md"
-  , "docs/requirements/future.md"
-  , ".agents/memory/current-state.md", ".agents/memory/past.md"
+  , "docs/README.md", "docs/user/README.md"
+  , "docs/developer/architecture/ollama-server-compatibility.md", "docs/developer/architecture/README.md"
+  , "docs/user/public-api-guide.md", "docs/user/cookbook.md"
+  , ".agents/HARNESS.md", "docs/developer/requirements/scrapbook.md"
+  , "docs/developer/requirements/future.md"
+  , ".agents/present.md", ".agents/past.md"
   ]
 packageFiles = Set.unions
   [ libraryFiles, testFiles, exampleFiles, docs
@@ -311,7 +311,7 @@ checkDocLinks root = do
   copilot <- readUtf8 (root </> ".github/copilot-instructions.md")
   require ("../AGENTS.md" `elem` markdownTargets copilot)
     "Expected shared instruction link in .github/copilot-instructions.md: ../AGENTS.md"
-  let manual path = "docs/user-manual" </> path
+  let manual path = "docs/user" </> path
       readerLinks = Map.fromList
         [ ("README.md", [manual "README.md", manual "public-api-guide.md"])
         , (manual "README.md", ["public-api-guide.md#run-the-chat-example"])
@@ -348,7 +348,7 @@ checkHaddockLinks :: FilePath -> IO ()
 checkHaddockLinks root = do
   -- The public reader baseline contains these guides for the development
   -- version. The v0.1.2.0 tag predates their introduction.
-  let pin = "2fef0de572c7d81ca0da40500d470ee5bcf54f0c"
+  let pin = "e0bb0d099b2f511764c1ed2db1586d1ee4fdd22c"
       base = "https://github.com/black-belt-badger/ollama-api/blob/" ++ pin ++ "/"
       guide = "public-api-guide.md"
       cookbook = "cookbook.md"
@@ -359,7 +359,7 @@ checkHaddockLinks root = do
     let name = "Ollama-Native-" ++ modName ++ ".html"
     hrefs <- Set.fromList . htmlTargets <$> readUtf8 (root </> name)
     forM_ targets $ \target -> do
-      let destination = "docs/user-manual" </> target
+      let destination = "docs/user" </> target
           href = base ++ destination
           (path, fragment) = break (== '#') destination
       require (Set.member href hrefs) ("Missing Haddock reader link in " ++ name ++ ": " ++ href)

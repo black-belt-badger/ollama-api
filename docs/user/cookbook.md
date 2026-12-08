@@ -63,7 +63,7 @@ variants for extensions such as runner selection or continuation context.
 
 Run `"$runner" prepareEmbed` to decode two vectors in input order.
 The media fixture exercises protocol shape with synthetic bytes. Check
-the chosen model's [input profile](../requirements/ollama-server-compatibility.md#embedding-input-profiles)
+the chosen model's [input profile](../developer/architecture/ollama-server-compatibility.md#embedding-input-profiles)
 before sending image or audio data.
 
 | Route | Recipe name | Input, prepared request and result | If it fails |
@@ -146,7 +146,7 @@ Run `"$runner" prepareMe prepareSignout` to decode the fixture account
 Use `prepareSignout` for session sign-out. It sends `POST /api/signout`
 with no path argument. The deprecated `prepareDisconnect` route sends
 `DELETE /api/user/keys/:encodedKey` and requires an already encoded segment.
-Both expect JSON `null` at HTTP 200. [Session wire contract](../requirements/architecture.md#local-account-session-and-experimental-operations)
+Both expect JSON `null` at HTTP 200. [Session wire contract](../developer/architecture/README.md#local-account-session-and-experimental-operations)
 
 | Route | Recipe name | Input, prepared request and result | If it fails |
 | --- | --- | --- | --- |
@@ -355,5 +355,5 @@ blob HEAD selects `BlobAbsent`. Upload metadata carries the expected
 digest and content type. Supply and verify the actual blob separately,
 then interpret the upload status. Empty 201 selects `BlobCreated`.
 
-See the [pinned coverage profile](../requirements/ollama-server-compatibility.md)
+See the [pinned coverage profile](../developer/architecture/ollama-server-compatibility.md)
 for server and hosted qualifications.

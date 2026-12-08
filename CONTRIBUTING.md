@@ -10,16 +10,16 @@ rejected offline fixtures.
 - Use the [documentation index](docs/README.md) to find the manual,
   requirements, and contributor guidance.
 - Start with the issue's acceptance criteria and the
-  [requirements and design notes](docs/requirements/README.md). Keep proposals
+  [present requirements](.agents/present.md) and [architecture](docs/developer/architecture/README.md). Keep proposals
   and unresolved decisions in their owning issues.
-- Use the [public API guide](docs/user-manual/public-api-guide.md) and
-  [tested cookbook](docs/user-manual/cookbook.md) for downstream usage. Keep runnable
+- Use the [public API guide](docs/user/public-api-guide.md) and
+  [tested cookbook](docs/user/cookbook.md) for downstream usage. Keep runnable
   examples in `examples/` and use public imports and synthetic responses.
 - Use [local verification](#local-verification) to build the package and
   test the patch. In the PR, link the issue and report the tested revision,
   commands, results, and remaining gaps. Cite the tested archive's digest
   when describing distribution results.
-- Use the [release state](.agents/memory/current-state.md) to find integration and
+- Use the [release state](.agents/present.md) to find integration and
   verification evidence. [#25](https://github.com/black-belt-badger/ollama-api/issues/25)
   owns release decisions. [#61](https://github.com/black-belt-badger/ollama-api/issues/61)
   owns the public manual, cookbook, and Haddock reader journey.
@@ -55,14 +55,14 @@ Preview before proposing any tracker or documentation update:
    proposed correction. Keep decisions with the maintainer and provide
    the preview for review before making tracker changes.
 
-The [release-state audit](.agents/memory/current-state.md) applies this workflow
+The [release-state audit](.agents/present.md) applies this workflow
 to the paired Hackage release.
 
 ## Local verification
 
 Run the full verifier from the root of a Git checkout. If you have an
 extracted source distribution, use the public guide's
-[Cabal quickstart](docs/user-manual/public-api-guide.md#run-the-chat-example)
+[Cabal quickstart](docs/user/public-api-guide.md#run-the-chat-example)
 there, and use a matching checkout to [review the archive](#review-a-source-archive).
 
 On Linux, put GHC and Haddock 9.10.3,
@@ -108,11 +108,9 @@ To exercise archive fixtures without a full build, run:
 
 ### Manual links from Haddock
 
-Maintain the user manual in Markdown under `docs/user-manual/`. Haddock links
+Maintain the user manual in Markdown under `docs/user/`. Haddock links
 to a public repository commit so readers get the guide and recipes for the
-documented package. The pin for the current development version uses the
-[reader walkthrough for #61](https://github.com/black-belt-badger/ollama-api/issues/61).
-When updating those destinations, choose a public revision that contains the
+documented package. When updating those destinations, choose a public revision that contains the
 corresponding guide and examples. Update the Haddock links and the revision in
 `tools/verification/CheckPackage.hs` together, and open the rendered links to
 confirm the destination headings. The verifier checks the rendered links,

@@ -5,7 +5,7 @@
 -- record boundaries only. Apply the decoder from "Ollama.Native.Operations"
 -- to each nonblank record to interpret provider responses and completion.
 -- The
--- <https://github.com/black-belt-badger/ollama-api/blob/2fef0de572c7d81ca0da40500d470ee5bcf54f0c/docs/user-manual/public-api-guide.md#display-the-same-answer-a-piece-at-a-time Chat walkthrough>
+-- <https://github.com/black-belt-badger/ollama-api/blob/e0bb0d099b2f511764c1ed2db1586d1ee4fdd22c/docs/user/public-api-guide.md#display-the-same-answer-a-piece-at-a-time Chat walkthrough>
 -- demonstrates this with synthetic reads that split a record across chunks.
 module Ollama.Native.Framing
   ( PositiveByteCount, positiveByteCount
