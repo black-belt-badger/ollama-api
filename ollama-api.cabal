@@ -47,7 +47,8 @@ extra-doc-files:
     manual/public-api-guide.html
     design/public-surface-recommendations.md
     design/requirements.md
-    memory/release-state.md
+    .agents/memory/current-state.md
+    .agents/memory/events.md
     LICENSE
     examples/EndpointRecipes.hs
     examples/ModuleExamples.hs

@@ -1,4 +1,7 @@
-# Release state
+# Project events
+
+## 2026-12-08 — Release-state audit
+
 
 [Issue #25](https://github.com/black-belt-badger/ollama-api/issues/25)
 owns the coordinated first Hackage release of `ollama-api` and
@@ -37,14 +40,14 @@ publication. Once #25 selects versions, reconcile the
 development manifest, generated Cabal file, changelog, verifier and examples
 against the selected versions.
 
-The paired release depends on harmonizing contributor, compiler and
+At the time of this audit, the paired release depended on harmonizing contributor, compiler and
 archive-consumer checks across the Ollama and SEC EDGAR API/Client pairs.
-The public release issue still lists that work as pending.
+The public release issue then listed that work as pending.
 [Release issue #25](https://github.com/black-belt-badger/ollama-api/issues/25)
 
 Detailed SEC EDGAR verification records were unavailable publicly on
 8 December 2026 UTC. Confirm completion of the four-library checks in #25.
-See the [planned requirements](../design/requirements.md#planned-follow-ups)
+See the [planned requirements](../../design/requirements.md#planned-follow-ups)
 for feature follow-ups and scheduling questions.
 
 ## Verification records
@@ -54,7 +57,7 @@ passed all six locked GHC jobs. Each job checked fresh Stack and Cabal
 source distributions and their consumers.
 [Integrated push CI run](https://github.com/black-belt-badger/ollama-api/actions/runs/47734518315)
 
-Use the [source archive review](../CONTRIBUTING.md#review-a-source-archive)
+Use the [source archive review](../../CONTRIBUTING.md#review-a-source-archive)
 from a clean checkout. In the review, record the source revision, compiler,
 archive producer and SHA-256 for each artifact checked. The verifier checks
 links in each fresh extraction before testing and building Haddock and the
@@ -71,3 +74,11 @@ installed consumer. For a future release, attach exact candidate results to
 | The checkout version, historical GitHub release, trial version and proposed Hackage version can be read as a single progression. The Git refs, rehearsal receipt, #25 and live package pages each establish different facts. | Use the dated state table above in contributor guidance. Update it when new integration, candidate or publication evidence is recorded. |
 
 The preview leaves the issue and release decisions with its maintainers.
+
+## 2026-12-08 — Ollama API release documentation integrated
+
+[PR #62](https://github.com/black-belt-badger/ollama-api/pull/62) integrated contributor release guidance at `a6d604d` (see [#60](https://github.com/black-belt-badger/ollama-api/issues/60)). [PR #63](https://github.com/black-belt-badger/ollama-api/pull/63) integrated the public reader journey at `1d6a9f0`. [The push verification](https://github.com/black-belt-badger/ollama-api/actions/runs/47979616640) passed at that revision.
+
+## 2026-12-08 — Ollama release sequence
+
+Deliver the Ollama API, Client and Demo work and the paired Hackage release before returning to SEC EDGAR. [Agora #16](https://github.com/black-belt-badger/agora/issues/16), [release #25](https://github.com/black-belt-badger/ollama-api/issues/25), and [repository standardization #64](https://github.com/black-belt-badger/ollama-api/issues/64) track the sequence.

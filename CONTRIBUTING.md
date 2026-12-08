@@ -17,7 +17,7 @@ rejected offline fixtures.
   test the patch. In the PR, link the issue and report the tested revision,
   commands, results, and remaining gaps. Cite the tested archive's digest
   when describing distribution results.
-- Use the [release state](memory/release-state.md) to find integration and
+- Use the [release state](.agents/memory/current-state.md) to find integration and
   verification evidence. [#25](https://github.com/black-belt-badger/ollama-api/issues/25)
   owns release decisions. [#61](https://github.com/black-belt-badger/ollama-api/issues/61)
   owns the public manual, cookbook, and Haddock reader journey.
@@ -53,7 +53,7 @@ Preview before proposing any tracker or documentation update:
    proposed correction. Keep decisions with the maintainer and provide
    the preview for review before making tracker changes.
 
-The [release-state audit](memory/release-state.md) applies this workflow
+The [release-state audit](.agents/memory/current-state.md) applies this workflow
 to the paired Hackage release.
 
 ## Local verification

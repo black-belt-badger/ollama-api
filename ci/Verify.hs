@@ -120,7 +120,7 @@ main = do
             , "manual/native-coverage.html", "manual/prepared-operations.html"
             , "manual/public-api-guide.html", "manual/cookbook.html"
             , "design/public-surface-recommendations.md", "design/requirements.md"
-            , "memory/release-state.md", ".github/copilot-instructions.md" ] $ \f -> do
+            , ".agents/memory/current-state.md", ".agents/memory/events.md", ".github/copilot-instructions.md" ] $ \f -> do
         createDirectoryIfMissing True (takeDirectory (stage </> f))
         copyFile f (stage </> f)
       let configure dir pkgs = do

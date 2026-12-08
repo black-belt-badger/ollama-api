@@ -84,7 +84,7 @@ docs = Set.fromList
   , "manual/native-coverage.md", "manual/prepared-operations.md"
   , "manual/public-api-guide.md", "manual/cookbook.md"
   , "design/public-surface-recommendations.md", "design/requirements.md"
-  , "memory/release-state.md"
+  , ".agents/memory/current-state.md", ".agents/memory/events.md"
   ]
 packageFiles = Set.unions
   [ libraryFiles, testFiles, exampleFiles, docs
