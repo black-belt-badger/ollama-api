@@ -133,6 +133,11 @@ limit and pass them to `interpretBody rule bytes`. See the [body
 rules](cookbook.md#status-and-body-rules) for required, optional and
 zero-byte replies.
 
+For any buffered operation, use the same prepared value to obtain the
+request and select the response rule. The rule determines whether a
+body is required, optional or empty. Preserve the difference between
+status rejection and a body or provider error.
+
 ## Display the same answer a piece at a time
 
 Add `Ollama.Native.Framing` for bounded record splitting when you read
@@ -176,6 +181,11 @@ them. The first read ends inside the first record.
    display `finalMessage final` once and stop before reading the rest. The
    terminal record reports an evaluation count of 2 in this fixture.
 
+At EOF, use `finishFraming` to offer at most one buffered record to
+the decoder. If the stream ends before a terminal result, report
+premature EOF. The transport owns cancellation and cleanup, including
+when the caller stops after a progress event.
+
 The shipped [streaming source](../../examples/StreamExample.hs) yields the
 next event on demand, and the [display loop](../../examples/Offline.hs) flushes
 each progress delta before asking for the next event. In a transport adapter,
@@ -202,9 +212,9 @@ response profile. The lower-level modules preserve their historical codec
 behavior for callers using those interfaces.
 
 The public `Ollama.Native.Contracts` facade re-exports relevant types from
-legacy and internal modules. The [prepared-operations reference](prepared-operations.md)
-records the route and error decisions. The
-[coverage profile](native-coverage.md) identifies precisely which behaviors
+legacy and internal modules. See the module Haddock for the types and
+response contracts. The
+[coverage profile](../requirements/native-coverage.md) identifies precisely which behaviors
 were verified against the pinned server source, and where hosting/model
 capabilities remain conditional.
 

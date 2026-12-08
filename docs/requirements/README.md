@@ -4,8 +4,9 @@
 
 The API library prepares native Ollama requests and interprets responses
 without performing transport or reading credentials. The [coverage
-inventory](../user-manual/native-coverage.md) maps server operations to the
-library's contracts. The [architecture section](architecture/README.md)
+inventory](native-coverage.md) maps server operations to the
+library's contracts. The [native protocol decisions](native-protocol-decisions.md)
+record wire-level rationale and upstream evidence. The [architecture section](architecture/README.md)
 records design and compatibility rationale. See the [release state](../../.agents/memory/current-state.md)
 for the integrated revisions and their verification records.
 

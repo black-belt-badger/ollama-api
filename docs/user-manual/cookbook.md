@@ -16,6 +16,14 @@ and the projected result. All fixtures run offline. The native test suite
 runs the same recipes by name. See the [recipe source](../../examples/EndpointRecipes.hs)
 and [test registration](../../test/native/ExampleSpec.hs).
 
+Choose a task to find its runnable recipes:
+
+- [Get a Chat or Generate reply, or stream it](#chat-and-generate)
+- [Embed a batch or decode a decision](#embeddings-and-decisions)
+- [Check server readiness or choose a model inventory](#readiness-and-model-inventory)
+- [Manage models and blobs](#model-lifecycle-and-blobs)
+- [Use account or web operations](#accounts-and-web)
+
 The default destination in these tables is the configured server. A GET or
 HEAD has no request body. POST bodies are JSON except for bodyless session
 routes and the caller-provided blob upload. The fixture status is HTTP 200
@@ -53,6 +61,11 @@ variants for extensions such as runner selection or continuation context.
 
 ## Embeddings and decisions
 
+Run `"$runner" prepareEmbed` to decode two vectors in input order.
+The media fixture exercises protocol shape with synthetic bytes. Check
+the chosen model's [input profile](../requirements/native-coverage.md#embedding-input-profiles)
+before sending image or audio data.
+
 | Route | Recipe name | Input, prepared request and result | If it fails |
 | --- | --- | --- | --- |
 | `POST /api/embed` | `prepareEmbed` | Prepare the portable text batch `["red","blue"]` for `fixture`. The two vectors are `[[1,0],[0,1]]` in input order. | [Check the reply against its request](#request-bound-validation) |
@@ -66,6 +79,10 @@ variants for extensions such as runner selection or continuation context.
 ## Readiness and model inventory
 
 ### Discovery projections
+
+Run `"$runner" prepareTags prepareNativeTags prepareTagsDiscovery` to
+compare three projections of the same catalog response. All return the
+fixture name `fixture`. The latter two expose additional metadata.
 
 Choose the least demanding projection that supplies the fields you need.
 For a fixed destination, all three prepare the same bodyless `GET /api/tags`
@@ -83,7 +100,7 @@ keep the name `fixture`, report the boolean `remote_model` as
 `DiscoveryMalformed`, and report the absent `remote_host` as
 `DiscoveryUnknown`. Discovery still requires a JSON body and a valid
 catalog structure with a `models` array of objects. An empty HTTP 204
-yields `MissingBody`. [Runnable inventory fixtures](../../examples/EndpointRecipes.hs) · [Projection reference](prepared-operations.md#opt-in-discovery-projections)
+yields `MissingBody`. [Runnable inventory fixtures](../../examples/EndpointRecipes.hs)
 
 | Route | Recipe name | Input, prepared request and result | If it fails |
 | --- | --- | --- | --- |
@@ -104,6 +121,10 @@ yields `MissingBody`. [Runnable inventory fixtures](../../examples/EndpointRecip
 
 ## Model lifecycle and blobs
 
+Run `"$runner" preparePullStream` to see transfer progress followed by
+the terminal `success` record. The example uses fixture bytes and
+performs no model download.
+
 | Route | Recipe name | Input, prepared request and result | If it fails |
 | --- | --- | --- | --- |
 | `POST /api/pull` | `preparePull` | Send model `fixture` with `stream:false` and decode status `success`. | [Check lifecycle completion](#stream-completion) |
@@ -119,10 +140,13 @@ yields `MissingBody`. [Runnable inventory fixtures](../../examples/EndpointRecip
 
 ## Accounts and web
 
+Run `"$runner" prepareMe prepareSignout` to decode the fixture account
+`Reader` and then the successful empty result `()` from JSON `null`.
+
 Use `prepareSignout` for session sign-out. It sends `POST /api/signout`
 with no path argument. The deprecated `prepareDisconnect` route sends
 `DELETE /api/user/keys/:encodedKey` and requires an already encoded segment.
-Both expect JSON `null` at HTTP 200. [Session route details](prepared-operations.md#local-account-session-and-experimental-operations)
+Both expect JSON `null` at HTTP 200. [Session wire contract](../requirements/native-protocol-decisions.md#local-account-session-and-experimental-operations)
 
 | Route | Recipe name | Input, prepared request and result | If it fails |
 | --- | --- | --- | --- |
@@ -331,6 +355,5 @@ blob HEAD selects `BlobAbsent`. Upload metadata carries the expected
 digest and content type. Supply and verify the actual blob separately,
 then interpret the upload status. Empty 201 selects `BlobCreated`.
 
-See the [prepared-operations reference](prepared-operations.md) for wire
-rules and the [pinned coverage profile](native-coverage.md) for server and
-hosted qualifications.
+See the [pinned coverage profile](../requirements/native-coverage.md)
+for server and hosted qualifications.
