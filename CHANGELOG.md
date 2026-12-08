@@ -2,7 +2,9 @@
 
 These versions record development history before the first Hackage upload.
 
-## Unreleased
+## 0.1.3.0 (release preparation)
+
+- Require scientific 0.3.10.0 or later for fixes to number encoding and comparison.
 
 - Updated distribution documentation for the implemented `ollama-client`
   and the coordinated first Hackage release.

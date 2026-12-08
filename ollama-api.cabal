@@ -5,7 +5,7 @@ cabal-version: 1.18
 -- see: https://github.com/sol/hpack
 
 name:           ollama-api
-version:        0.1.2.0
+version:        0.1.3.0
 synopsis:       Typed request and response contracts for the native Ollama API
 description:    Pure, transport-independent Haskell contracts for the native Ollama API.
                 Prepare origin-relative HTTP methods, paths, queries, identity requirements
@@ -104,7 +104,7 @@ library
     , base64-bytestring >=1.2 && <2
     , bytestring >=0.12 && <1
     , network-uri >=2.6 && <3
-    , scientific >=0.3 && <1
+    , scientific >=0.3.10.0 && <1
     , text >=2.1 && <3
     , time >=1.12 && <2
   default-language: Haskell2010
