@@ -38,7 +38,8 @@ extra-doc-files:
   - manual/*.html
   - design/public-surface-recommendations.md
   - design/requirements.md
-  - memory/release-state.md
+  - .agents/memory/current-state.md
+  - .agents/memory/events.md
   # Targets of relative links in the manuals copied into Haddock output.
   - LICENSE
   - examples/*.hs

@@ -6,7 +6,7 @@ The API library prepares native Ollama requests and interprets responses
 without performing transport or reading credentials. The [coverage
 inventory](../manual/native-coverage.md) maps server operations to the
 library's contracts. The [public surface review](public-surface-recommendations.md)
-records design and compatibility rationale. See the [release state](../memory/release-state.md)
+records design and compatibility rationale. See the [release state](../.agents/memory/current-state.md)
 for the integrated revisions and their verification records.
 
 ## Planned follow-ups
