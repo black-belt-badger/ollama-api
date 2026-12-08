@@ -120,11 +120,11 @@ verifyRelease root checker compiler = do
       mapM_ (createDirectoryIfMissing True) [stage, cabalDist]
       forM_ (words "LICENSE package.yaml README.md CHANGELOG.md CONTRIBUTING.md SECURITY.md AGENTS.md CLAUDE.md GEMINI.md src test examples") $ \f -> copyTree f (stage </> f)
       forM_ [ "docs/README.md", "docs/user-manual/README.md"
-            , "docs/requirements/native-coverage.md", "docs/requirements/native-protocol-decisions.md"
+            , "docs/requirements/ollama-server-compatibility.md", "docs/requirements/architecture.md"
             , "docs/user-manual/public-api-guide.md", "docs/user-manual/cookbook.md"
-            , "docs/requirements/README.md", "docs/requirements/architecture/README.md"
-            , "docs/requirements/architecture/public-surface-recommendations.md"
-            , ".agents/memory/current-state.md", ".agents/memory/events.md", ".github/copilot-instructions.md" ] $ \f -> do
+            , "docs/requirements/README.md", "docs/requirements/current.md"
+            , "docs/requirements/future.md"
+            , ".agents/memory/current-state.md", ".agents/memory/past.md", ".github/copilot-instructions.md" ] $ \f -> do
         createDirectoryIfMissing True (takeDirectory (stage </> f))
         copyFile f (stage </> f)
       let configure dir pkgs = do

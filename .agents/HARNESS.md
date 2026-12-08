@@ -4,7 +4,7 @@ Humans and agents share a delivery agreement. Choose the tools, intermediate ste
 
 ## Contributor memory
 
-The contributor-facing record takes inspiration from Event Sourcing and CQRS. Append meaningful decisions, verified outcomes, releases, corrections, and reversals to [events.md](memory/events.md). Identify the revision or release and point to evidence. Preserve past entries and append a correction when evidence changes. Derive [current-state.md](memory/current-state.md) from those events and update it when a capability changes. Routine edits can finish with the patch and its verification.
+The contributor-facing record takes inspiration from Event Sourcing and CQRS. Append meaningful decisions, verified outcomes, releases, corrections, and reversals to [past.md](memory/past.md). Identify the revision or release and point to evidence. Preserve past entries and append a correction when evidence changes. Derive [current-state.md](memory/current-state.md) from those events and update it when a capability changes. Routine edits can finish with the patch and its verification.
 
 ## Product documentation
 

@@ -28,7 +28,7 @@ its [local verification steps](CONTRIBUTING.md#local-verification).
 
 ## Verified compiler compatibility
 
-The [historical API verification record](.agents/memory/events.md#verification-records)
+The [historical API verification record](.agents/memory/past.md#verification-records)
 covers the six Linux x86-64 results below, starting with GHC 9.2.8. The
 locked plans use LTS 24.67, Aeson 2.2.5.1, Hspec 2.11.18 and QuickCheck
 2.15.0.1. Each row uses its own GHC and Haddock, Stack 3.11.1 with Hpack

@@ -36,12 +36,12 @@ extra-doc-files:
   - docs/user-manual/cookbook.md
   - docs/user-manual/public-api-guide.md
   - docs/requirements/README.md
-  - docs/requirements/native-coverage.md
-  - docs/requirements/native-protocol-decisions.md
-  - docs/requirements/architecture/README.md
-  - docs/requirements/architecture/public-surface-recommendations.md
+  - docs/requirements/ollama-server-compatibility.md
+  - docs/requirements/architecture.md
+  - docs/requirements/current.md
+  - docs/requirements/future.md
   - .agents/memory/current-state.md
-  - .agents/memory/events.md
+  - .agents/memory/past.md
   # Targets of relative links in the shipped Markdown.
   - LICENSE
   - examples/*.hs

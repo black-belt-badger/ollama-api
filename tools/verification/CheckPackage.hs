@@ -86,11 +86,11 @@ docs = Set.fromList
   [ "README.md", "CHANGELOG.md", "CONTRIBUTING.md", "SECURITY.md", "AGENTS.md"
   , "CLAUDE.md", "GEMINI.md", ".github/copilot-instructions.md"
   , "docs/README.md", "docs/user-manual/README.md"
-  , "docs/requirements/native-coverage.md", "docs/requirements/native-protocol-decisions.md"
+  , "docs/requirements/ollama-server-compatibility.md", "docs/requirements/architecture.md"
   , "docs/user-manual/public-api-guide.md", "docs/user-manual/cookbook.md"
-  , "docs/requirements/README.md", "docs/requirements/architecture/README.md"
-  , "docs/requirements/architecture/public-surface-recommendations.md"
-  , ".agents/memory/current-state.md", ".agents/memory/events.md"
+  , "docs/requirements/README.md", "docs/requirements/current.md"
+  , "docs/requirements/future.md"
+  , ".agents/memory/current-state.md", ".agents/memory/past.md"
   ]
 packageFiles = Set.unions
   [ libraryFiles, testFiles, exampleFiles, docs
