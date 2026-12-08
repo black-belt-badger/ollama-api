@@ -1,6 +1,6 @@
-# GitHub Copilot for the Haskell blueprint
+# GitHub Copilot for Ollama API
 
-Use this guide with the [shared agent setup](../../.agents/README.md) and [contributor harness](../../.agents/HARNESS.md). The examples use the root Hpack package and its Stack LTS 24.67 plan. The browser package has its own Hpack manifest and frozen Cabal plan. Review the [dependency inventory](../../docs/dependencies.md) before changing either plan.
+Use this guide with the [shared agent setup](../../.agents/README.md) and [contributor harness](../../.agents/HARNESS.md). The examples use the [Ollama API Hpack manifest](../../package.yaml) and its [locked Stack plan](../../stack.yaml.lock). See the [contributor workflow](../../CONTRIBUTING.md#local-verification) for the library and test suites.
 
 ## Repository index
 
@@ -9,15 +9,15 @@ IntelliJ means local Copilot Chat in IntelliJ IDEA. Cloud means the GitHub-hoste
 | Path | Client | Discovery and verification |
 | --- | --- | --- |
 | [Repository instructions](../copilot-instructions.md) | IntelliJ, CLI, Cloud, Actions | Copilot discovers `.github/copilot-instructions.md`. Check the response references in IntelliJ or check `/instructions` in CLI. The file directs readers to the shared instructions. |
-| [Package instructions](../instructions/package-manifest.instructions.md) | IntelliJ Chat, CLI, Cloud, Actions | Copilot matches `applyTo` against the files in context. Try a root or nested `package.yaml` or `*.cabal`, then compare with a request about a Haskell source file. In CLI, `copilot instruction list --json` shows the parsed patterns. |
+| [Package instructions](../instructions/package-manifest.instructions.md) | IntelliJ Chat, CLI, Cloud, Actions | Copilot matches `applyTo` against the files in context. Try `package.yaml` or `ollama-api.cabal`, then compare with a request about a Haskell source file. In CLI, `copilot instruction list --json` shows the parsed patterns. |
 | [Dependency review prompt](../prompts/review-dependency-change.prompt.md) | IntelliJ | Find the prompt under **Chat → Settings → Customizations → Workspace**, then run `/review-dependency-change` in chat. |
 | [Read-only package reviewer](../agents/haskell-package-reviewer.agent.md) | IntelliJ, CLI, Cloud, Actions | Select `haskell-package-reviewer` in the agent picker or via `/agent` in CLI. Check that the selected profile has read and search tools and review a manifest change. |
 | [PR handoff skill](../skills/copilot-review-handoff/SKILL.md) and [example](../skills/copilot-review-handoff/references/example-handoff.md) | IntelliJ Agent mode, CLI, Cloud, Actions | Copilot discovers the skill by name and description. Ask for the skill explicitly and check that it uses the bundled example to draft the handoff. In CLI, `copilot skill list --json` shows the selected skill path. |
 | [Session hook](../hooks/session-context.json) and [script](../hooks/session-context.sh) | CLI on macOS/Linux, Cloud, Actions | Copilot discovers the hook under `.github/hooks/`. Review the hook before trusting a local checkout. GitHub's cloud agent uses the default branch's hook config. Check one invocation per start event with the procedure below. |
-| [Shared CLI settings](settings.json) and [local override template](settings.local.json.example) | CLI | `copilot config --repo respectGitignore` should report `true`. For a workstation that needs hooks disabled, copy the template to `settings.local.json` and restart. `git check-ignore .github/copilot/settings.local.json` should report the live path. |
+| [Shared CLI settings](settings.json) and [local override template](settings.local.json.example) | CLI | `copilot config --repo respectGitignore` should report `true`. For a workstation that needs hooks disabled, copy the template to `settings.local.json` and restart. Keep that personal file out of Git. |
 | [Haskell LSP](../lsp.json) | CLI | The trusted CLI discovers `.github/lsp.json`. Use `/lsp list`, `/lsp test haskell`, and the [HLS check](#cli-hook-and-haskell-language-server). |
 | [Repository MCP template](../mcp.json) | CLI | The empty map declares no additional servers. Use `/mcp show` or `copilot mcp list --json` and compare it with the [opt-in example](#mcp). |
-| [Copilot setup workflow](../workflows/copilot-setup-steps.yml) | Actions | Copilot runs the `copilot-setup-steps` job from the default branch. Check the workflow on the PR, then check the [Actions-backed session](#github-cloud-environments) after merge. |
+| [Copilot setup workflow](../workflows/copilot-setup-steps.yml) | Actions | Copilot runs the `copilot-setup-steps` job from the default branch. Check PR runs that change the workflow, then check the [Actions-backed session](#github-cloud-environments) after merge. |
 
 ## Discovery and precedence
 
@@ -32,13 +32,13 @@ IntelliJ means local Copilot Chat in IntelliJ IDEA. Cloud means the GitHub-hoste
 
 Open the repository root in IntelliJ IDEA with the GitHub Copilot plugin enabled and signed in. Use plugin 1.5.64 or later for the skills preview and choose a local Copilot Chat session. The **Customizations** editor shows Workspace and Personal scopes for instructions, prompts, agents, and skills. [JetBrains custom instructions and prompts](https://docs.github.com/en/copilot/how-tos/copilot-in-your-ide/customize-copilot/configure-custom-instructions/add-repository-instructions-in-your-ide?tool=jetbrains) · [JetBrains custom agents](https://docs.github.com/en/copilot/how-tos/copilot-in-your-ide/use-copilot-agents/use-custom-agents?tool=jetbrains) · [JetBrains plugin versions](https://docs.github.com/en/copilot/reference/copilot-feature-matrix#features-by-jetbrains-version)
 
-1. Run `/review-dependency-change` and submit “Move `servant` from the web-flagged executable dependencies to the library dependencies.” Look for the changed component and default build coverage in the response.
+1. Run `/review-dependency-change` and submit “Review a proposal to remove `aeson` from `library.dependencies` in `package.yaml` while keeping the two test-suite entries.” Look for the library's direct imports, such as `Data.Aeson` in [Ollama.Chat](../../src/Ollama/Chat.hs), and the effect on the library build.
 2. Select `haskell-package-reviewer` from the agent picker and submit the same proposal. Check the available tools and look for findings tied to the manifest and CI.
 3. In Agent mode, ask “Use the `copilot-review-handoff` skill and its example to draft a handoff for that proposal. Treat all build checks as pending.” Look for the skill and reference in the session activity and verify that the draft records pending checks.
 
 ## CLI hook and Haskell Language Server
 
-Install Git, Bash, GHC 9.10.3, Stack 3.11.1, and an HLS release with a binary for that exact GHC version. Put both `haskell-language-server-wrapper` and the matching HLS binary on `PATH`. The wrapper resolves the project's compiler through Stack. From the repository root, build the local library and executable so HLS can load the package database, and check the tools. [HLS installation](https://haskell-language-server.readthedocs.io/en/latest/installation.html) · [Copilot LSP setup](https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/add-lsp-servers)
+Install Git, Bash, ripgrep, GHC 9.10.3, Stack 3.11.1, and an HLS release with a binary for that exact GHC version. Put both `haskell-language-server-wrapper` and the matching HLS binary on `PATH`. The wrapper resolves the project's compiler through Stack. From the repository root, build the library so HLS can load the package database, and check the tools. [HLS installation](https://haskell-language-server.readthedocs.io/en/latest/installation.html) · [Copilot LSP setup](https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/add-lsp-servers)
 
 ```bash
 stack build
@@ -59,14 +59,20 @@ rg -c '\[hook stdout\].*Git revision at session start is' "$copilot_log_dir"
 
 The reply should match `git rev-parse HEAD`. Look for one matching hook output in the logs for that invocation. Review personal and plugin hook sources if there are extra executions.
 
-In an interactive session, run `/lsp list` and `/lsp test haskell`, then ask for the definition of `run` referenced in [app/Main.hs](../../app/Main.hs). Check the LSP result for [src/Ollama API/CLI.hs](../../src/Ollama API/CLI.hs) or use `/lsp logs` to see HLS activity. To exercise diagnostics, build in a disposable checkout and append this intentional type error to `src/Ollama API/CLI.hs`.
+In an interactive session, run `/lsp list` and `/lsp test haskell`, then ask Copilot to go to the definition of `Chat.chatEndpoint` used in `prepareChat` in [src/Ollama/Native/Operations.hs](../../src/Ollama/Native/Operations.hs). Check that the LSP result points to `chatEndpoint` in [src/Ollama/Chat.hs](../../src/Ollama/Chat.hs). Use `/lsp logs` to see HLS activity.
+
+To exercise diagnostics, first run `stack build` in a disposable checkout. Then append this intentional type error to `src/Ollama/Chat.hs`.
 
 ```haskell
 copilotDiagnosticProbe :: Int
-copilotDiagnosticProbe = "not an Int"
+copilotDiagnosticProbe = True
 ```
 
-Ask CLI to list document symbols with LSP on the modified file so the client opens it in HLS. Use `haskell-language-server-wrapper src/Ollama API/CLI.hs` to check directly for the expected `String` versus `Int` diagnostic. To inspect the protocol in that disposable checkout, temporarily wrap the configured command with a Bash pipeline that forwards stdout through `tee` to a trace file. Look for an error in the `textDocument/publishDiagnostics` notification for the modified file. Project LSP definitions override plugin and personal definitions with the same server name. [LSP discovery and operations](https://docs.github.com/en/copilot/concepts/customizations/lsp-servers)
+Ask Copilot to list document symbols in the modified file to exercise the LSP connection. Run HLS directly and look in its output for the expected `Bool` versus `Int` type error. [LSP discovery and operations](https://docs.github.com/en/copilot/concepts/customizations/lsp-servers)
+
+```bash
+haskell-language-server-wrapper src/Ollama/Chat.hs
+```
 
 Personal CLI settings live under `~/.copilot/` (or `$COPILOT_HOME`). Use `/settings` or `settings.json` for preferences, `copilot-instructions.md` and `instructions/` for personal instructions, and `lsp-config.json` for personal language servers. IntelliJ stores its personal instructions through the plugin settings. [CLI configuration directory](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-config-dir-reference)
 
@@ -97,20 +103,17 @@ To opt in on one machine, merge this example into `~/.copilot/mcp-config.json` u
 ## GitHub cloud environments
 
 - **Cloud sandbox.** Choose **Cloud** in the GitHub agent's Environment picker. GitHub provisions an isolated Linux environment. Use [personal cloud settings](https://github.com/copilot/customize) and, for example, put `.copilot/skills/<skill-name>/SKILL.md` in a selected dotfiles repository to bring a personal skill into that sandbox. Repository or organization admins manage firewall settings. Agents secrets are available, while Agents variables and the setup workflow require Actions. [Cloud sandboxes](https://docs.github.com/en/copilot/concepts/security-governance-and-network-settings/about-cloud-sandboxes) · [Dotfiles](https://docs.github.com/en/copilot/how-tos/copilot-on-github/customize-copilot/customize-cloud-agent/personalize-cloud-sessions) · [Firewall settings](https://docs.github.com/en/copilot/how-tos/copilot-on-github/customize-copilot/customize-the-firewall)
-- **Actions-backed session.** Choose **Actions** in the picker. The job mirrors the [normal CI](../workflows/ci.yml) runner, pinned actions, GHC, and Stack. It installs the dependencies for the default build and test components, including the test runner. The existing CI workflow runs the tests. For a repo that needs a distinct code-review environment, GitHub also supports `.github/workflows/copilot-code-review.yml`. [GitHub session picker](https://docs.github.com/en/copilot/how-tos/use-copilot-agents/cloud-agent/use-cloud-agent-on-github) · [Actions setup reference](https://docs.github.com/en/copilot/how-tos/copilot-on-github/customize-copilot/customize-cloud-agent/customize-the-agent-environment)
+- **Actions-backed session.** Choose **Actions** in the picker. The setup job uses Ubuntu 24.04, GHC 9.10.3, and Stack 3.11.1. It installs dependencies for the library and both test suites on the default Stack plan. The [CI workflow](../workflows/ci.yml) runs the compiler matrix and tests. For a repo that needs a distinct code-review environment, GitHub also supports `.github/workflows/copilot-code-review.yml`. [GitHub session picker](https://docs.github.com/en/copilot/how-tos/use-copilot-agents/cloud-agent/use-cloud-agent-on-github) · [Actions setup reference](https://docs.github.com/en/copilot/how-tos/copilot-on-github/customize-copilot/customize-cloud-agent/customize-the-agent-environment)
 - **Environment access.** Set repository or organization secrets and variables under **Settings → Secrets and variables → Agents**. A configured Linux runner or Codespace with the Copilot host is another option when a project needs its own environment. [Agents secrets and variables](https://docs.github.com/en/copilot/how-tos/copilot-on-github/customize-copilot/customize-cloud-agent/configure-secrets-and-variables) · [Custom environments](https://docs.github.com/en/copilot/how-tos/copilot-on-github/customize-copilot/customize-cloud-agent/create-a-custom-environment)
 
-Check the workflow run on the PR. Once the workflow is on the default branch, start a Copilot session with **Environment → Actions**. Ask it to run `git rev-parse HEAD`, `ghc --numeric-version`, and `stack --version` without editing files. Capture the setup job's result and the agent's tool output in the issue or PR. Look for GHC 9.10.3 and Stack 3.11.1 and record the GitHub session link and tested revision. A workflow dispatch can check provisioning separately.
+If a PR changes the workflow, check the setup run on that PR. Once the workflow is on the default branch, start a Copilot session with **Environment → Actions**. Ask it to run `git rev-parse HEAD`, `ghc --numeric-version`, and `stack --version` without editing files. Capture the setup job's result and the agent's tool output in the issue or PR. Look for GHC 9.10.3 and Stack 3.11.1 and record the GitHub session link and tested revision. A workflow dispatch can check provisioning separately.
 
 ## Verification record
 
-Headless checks used the issue #7 patch on base `4f71bd13ebf354290966ed8e82e3cf6d7b4f004b` (PR #8, which closed the dependency ticket). The customization paths and client support were compared with GitHub's documentation on 2026-12-07.
+[PR #65](https://github.com/black-belt-badger/ollama-api/pull/65) records the Areion setup port and its Ollama API patch, configuration, and archive checks. The command `stack build --test --only-dependencies` passed on proposed merge `7cbac3a` for PR head `4cffff5`. Both commits have the same tree. [Copilot setup job log](https://github.com/black-belt-badger/ollama-api/actions/runs/47996291201/job/147240319950)
 
-| Surface | Observed result |
-| --- | --- |
-| Local build | GHC 9.10.3, Stack 3.11.1 with Hpack 0.39.6. Dependency setup and `stack test --ghc-options=-Werror` passed, with 3 examples and 100 property cases. The built executable returned its usage with `--help`. |
-| Copilot CLI 1.0.122 | The CLI found both manifest patterns and the project skills. The five skill names in `.github/skills/`, `.agents/skills/`, and `.claude/skills/` were unique. One trusted one-shot session produced exactly one hook output and reported the matching revision. The custom reviewer identified the effect on the executable flag and default build. The handoff skill read its example and marked all build checks pending. |
-| Copilot CLI 1.0.122 with HLS 2.14.0.0 | The CLI listed symbols and resolved `run` to `src/Ollama API/CLI.hs`. In a disposable checkout, HLS published diagnostic `GHC-83865` for the intentional type error to the CLI over LSP and reported the same mismatch in its direct typecheck. The CLI's symbol and definition responses contained navigation results only. |
-| IntelliJ IDEA | Pending a signed-in local Copilot Chat session. Run the prompt, reviewer, and skill walkthrough and record the IDE and plugin versions. |
-| GitHub cloud sandbox | Pending a hosted sandbox session by a contributor with cloud-agent access. |
-| GitHub Actions | The workflow passed actionlint 1.7.11, and its dependency setup command passed locally. The ordinary PR workflow run is pending delivery. The Actions-backed demonstration requires the setup file on the default branch and access to Copilot cloud agent. |
+[Ollama API's push CI at `7b72eaa`](https://github.com/black-belt-badger/ollama-api/actions/runs/48006683061) passed the six compiler jobs. The [project events](../../.agents/memory/events.md#2026-12-08--repository-standardization-integrated) record the separate acceptance status.
+
+On 8 December 2026 UTC, Copilot CLI 1.0.122 listed Ollama API's package instruction patterns and handoff skill at `7b72eaa`. A trusted one-shot session logged a single hook output and returned the matching Git revision. A separate CLI session with HLS 2.14.0.0 resolved the `prepareChat` reference to `chatEndpoint` in `src/Ollama/Chat.hs`. Direct HLS output in a disposable copy reported `GHC-83865` for the diagnostic probe.
+
+For provider checks, record the checkout revision, client version, and observed results with the review. IntelliJ needs a signed-in local session. The Cloud sandbox and Actions-backed walkthroughs need access to GitHub's hosted agents.

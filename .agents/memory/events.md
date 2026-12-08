@@ -82,3 +82,9 @@ The preview leaves the issue and release decisions with its maintainers.
 ## 2026-12-08 — Ollama release sequence
 
 Deliver the Ollama API, Client and Demo work and the paired Hackage release before returning to SEC EDGAR. [Agora #16](https://github.com/black-belt-badger/agora/issues/16), [release #25](https://github.com/black-belt-badger/ollama-api/issues/25), and [repository standardization #64](https://github.com/black-belt-badger/ollama-api/issues/64) track the sequence.
+
+## 2026-12-08 — Repository standardization integrated
+
+The three parts of [#64](https://github.com/black-belt-badger/ollama-api/issues/64) reached `main` through [PR #65](https://github.com/black-belt-badger/ollama-api/pull/65) for the agent setup and memory (`4f7e269`), [PR #66](https://github.com/black-belt-badger/ollama-api/pull/66) for the documentation and tooling layout (`e0938d6`), and [PR #69](https://github.com/black-belt-badger/ollama-api/pull/69) for the native test split (`7b72eaa`). On 8 December 2026 UTC, remote `main` was `7b72eaaa616b2bf0fdc549107b835c2a6db325e0`. All six jobs of the [push CI run for that SHA](https://github.com/black-belt-badger/ollama-api/actions/runs/48006683061) passed.
+
+[Independent acceptance](https://github.com/black-belt-badger/ollama-api/issues/64#issuecomment-7509301339) recorded a hold on that SHA. Gemini hit account quota, and the substitute Codex review requested corrections to the Copilot walkthrough and verification evidence and a refresh of the current-state baseline. The issue remained open pending an independent recheck. Publication decisions remain with [#25](https://github.com/black-belt-badger/ollama-api/issues/25).
