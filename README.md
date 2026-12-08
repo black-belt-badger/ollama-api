@@ -9,7 +9,7 @@ credentials, streaming reads, file access and resource management.
 Development version 0.1.2.0 by Marek Dudek, licensed under the [MIT licence](LICENSE).
 Use [ollama-client](https://github.com/black-belt-badger/ollama-client) for
 managed HTTP execution. Both packages are preparing for a
-[coordinated first Hackage release](https://github.com/black-belt-badger/ollama-api/issues/25).
+[coordinated first Hackage release](memory/release-state.md).
 
 - `Ollama.Native.Contracts` provides typed inputs, smart constructors, result
   types and protocol errors.
@@ -20,16 +20,20 @@ managed HTTP execution. Both packages are preparing for a
 to prepare a request and get `Hello!` from a supplied fixture. Then use
 `Ollama.Native.Framing` to [display the same reply incrementally](manual/public-api-guide.md#display-the-same-answer-a-piece-at-a-time)
 and try the [endpoint cookbook and public module examples](manual/cookbook.md).
-The [contribution guide](CONTRIBUTING.md)
-explains verification and compatibility. Use the private reporting path
-in the [security policy](SECURITY.md). The current GitHub release tag v0.1.2.0
-precedes the verified compiler-matrix update.
+Use the private reporting path in the [security policy](SECURITY.md).
+
+We use AI-assisted software engineering (AI4SE) to refine issues,
+implement changes, and review patches and release evidence. With or
+without an assistant, use the [contributor workflow](CONTRIBUTING.md) and
+its [local verification steps](CONTRIBUTING.md#local-verification).
 
 ## Verified compiler compatibility
 
-The minimum verified compiler on Linux x86-64 is GHC 9.2.8. The locked plans use LTS 24.67,
-Aeson 2.2.5.1, Hspec 2.11.18 and QuickCheck 2.15.0.1. Each row uses its
-own GHC and Haddock, Stack 3.11.1 with Hpack 0.39.6, and cabal-install 3.16.1.0.
+The [integrated API verification record](memory/release-state.md#verification-records)
+covers the six Linux x86-64 results below, starting with GHC 9.2.8. The
+locked plans use LTS 24.67, Aeson 2.2.5.1, Hspec 2.11.18 and QuickCheck
+2.15.0.1. Each row uses its own GHC and Haddock, Stack 3.11.1 with Hpack
+0.39.6, and cabal-install 3.16.1.0.
 
 | GHC | `base` | `bytestring` | `text` | `time` | Library build | Both strict test suites | Distribution and consumer |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -58,10 +62,9 @@ pull `directory` into the runtime dependency tree on GHC 9.2.8, which the
 package audit rejects. For a Cabal project on GHC 9.2.8, use
 `constraints: th-compat == 0.1.3` to reproduce that dependency choice.
 
-The optional local GHC 9.14.2 trial passed the same checks with `base` 4.22.1.0,
-`bytestring` 0.12.2.0, `text` 2.1.4 and `time` 1.15. Its lock selects newer
-`tagged` and `unordered-containers` versions that accommodate the compiler's
-bundled `template-haskell`. The trial is outside the release CI matrix.
+The separate GHC 9.14.2 profile is for local experiments. Its lock selects
+newer `tagged` and `unordered-containers` versions to accommodate the
+compiler's bundled `template-haskell`.
 
 ## Try the shipped examples
 
@@ -76,9 +79,3 @@ display Chat one delta at a time, and `all` to run the full set.
 - [Public API recommendations and compatibility implications](design/public-surface-recommendations.md)
 
 For maintenance enquiries, contact [Marek Dudek](mailto:marek.dudek@gmail.com).
-
-## Development
-
-Run `runghc ci/Verify.hs` from the checkout with the tools in the
-[contributor guide](CONTRIBUTING.md#local-verification). The guide also
-covers reproducing CI jobs and reviewing source archives.

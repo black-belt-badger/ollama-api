@@ -80,9 +80,11 @@ exampleFiles = Set.fromList
   ]
 docs = Set.fromList
   [ "README.md", "CHANGELOG.md", "CONTRIBUTING.md", "SECURITY.md", "AGENTS.md"
+  , "CLAUDE.md", "GEMINI.md", ".github/copilot-instructions.md"
   , "manual/native-coverage.md", "manual/prepared-operations.md"
   , "manual/public-api-guide.md", "manual/cookbook.md"
-  , "design/public-surface-recommendations.md", "memory/agent-guide.md"
+  , "design/public-surface-recommendations.md", "design/requirements.md"
+  , "memory/release-state.md"
   ]
 packageFiles = Set.unions
   [ libraryFiles, testFiles, exampleFiles, docs
@@ -373,6 +375,13 @@ safeRelative root target = do
 
 checkDocLinks :: FilePath -> IO ()
 checkDocLinks root = do
+  forM_ ["CLAUDE.md", "GEMINI.md"] $ \name -> do
+    contents <- readUtf8 (root </> name)
+    require (lines contents == ["@AGENTS.md"])
+      ("Expected shared instruction import in " ++ name ++ ": @AGENTS.md")
+  copilot <- readUtf8 (root </> ".github/copilot-instructions.md")
+  require ("../AGENTS.md" `elem` markdownTargets copilot)
+    "Expected shared instruction link in .github/copilot-instructions.md: ../AGENTS.md"
   forM_ (Set.toAscList docs) $ \name -> do
     let source = root </> name
     contents <- readUtf8 source
@@ -397,7 +406,7 @@ checkDocLinks root = do
                       , length line > length hashes && line !! length hashes == ' ']
           require (fragment `elem` map slug heads)
             ("Broken archive heading link in " ++ name ++ ": " ++ link)
-  putStrLn "Verified relative links in shipped Markdown"
+  putStrLn "Verified relative links and instruction imports in shipped Markdown"
 
 -- ghc-pkg separates registrations with exact '---' lines. Cabal parses the
 -- fields, including Haskell string escapes in quoted paths and module reexports.

@@ -113,10 +113,11 @@ main = do
       let stage = work </> "staging"
           cabalDist = work </> "cabal-sdist"
       mapM_ (createDirectoryIfMissing True) [stage, cabalDist]
-      forM_ (words "LICENSE package.yaml README.md CHANGELOG.md CONTRIBUTING.md SECURITY.md AGENTS.md src test examples") $ \f -> copyTree f (stage </> f)
+      forM_ (words "LICENSE package.yaml README.md CHANGELOG.md CONTRIBUTING.md SECURITY.md AGENTS.md CLAUDE.md GEMINI.md src test examples") $ \f -> copyTree f (stage </> f)
       forM_ [ "manual/native-coverage.md", "manual/prepared-operations.md"
             , "manual/public-api-guide.md", "manual/cookbook.md"
-            , "design/public-surface-recommendations.md", "memory/agent-guide.md" ] $ \f -> do
+            , "design/public-surface-recommendations.md", "design/requirements.md"
+            , "memory/release-state.md", ".github/copilot-instructions.md" ] $ \f -> do
         createDirectoryIfMissing True (takeDirectory (stage </> f))
         copyFile f (stage </> f)
       let configure dir pkgs = do
@@ -213,6 +214,14 @@ linkFixtures checker work source = do
     copyFile (source </> "README.md") readme
     appendFile readme ("\n[Invalid link](" ++ url ++ ")\n")
     expectFailure (work </> "invalid-link.log") [msg] checker (check tree)
+  copyFile (source </> "README.md") readme
+  writeFile (tree </> "GEMINI.md") "@missing.md\n"
+  expectFailure (work </> "invalid-instruction-import.log")
+    ["Expected shared instruction import in GEMINI.md"] checker (check tree)
+  copyFile (source </> "GEMINI.md") (tree </> "GEMINI.md")
+  writeFile (tree </> ".github/copilot-instructions.md") "[Instructions](../README.md)\n"
+  expectFailure (work </> "invalid-instruction-link.log")
+    ["Expected shared instruction link in .github/copilot-instructions.md"] checker (check tree)
 
 consumerChecks :: FilePath -> FilePath -> FilePath -> IO ()
 consumerChecks checker root work = do
