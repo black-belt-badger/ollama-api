@@ -21,6 +21,6 @@
 | [skills/decision-council/SKILL.md](skills/decision-council/SKILL.md) | Weighs a decision through independent advisors and a chair's recommendation. |
 | [skills/codex-haskell-api-review/SKILL.md](skills/codex-haskell-api-review/SKILL.md) | Reviews Haskell public API compatibility. |
 | [skills/optimize-stack-ci/SKILL.md](skills/optimize-stack-ci/SKILL.md) | Assesses Stack CI timings, build plans, and cache changes. |
-| [skills/sync-project-state/SKILL.md](skills/sync-project-state/SKILL.md) | Previews and applies evidence-based updates to project documentation, issues, and board status. [Ollama API verification](verification/sync-project-state.md) |
+| [skills/sync-project-state/SKILL.md](skills/sync-project-state/SKILL.md) | Previews and applies evidence-based updates to project documentation, issues, and board status. [Ollama API verification](skills/sync-project-state/verification.md) |
 
 Codex, Gemini CLI, and GitHub Copilot CLI discover shared skills here. Use the provider's native paths for hook registration, tool permissions, and subagent definitions.
