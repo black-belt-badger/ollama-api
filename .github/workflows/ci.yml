@@ -29,6 +29,13 @@ jobs:
         with:
           ref: ${{ matrix.revision == 'head' && github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
+      - name: Cache pinned GHC installations
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            /usr/local/.ghcup/ghc/9.10.3
+            /usr/local/.ghcup/ghc/${{ matrix.ghc }}
+          key: ghcup-ghc-v1-ubuntu-24.04-${{ runner.arch }}-9.10.3-${{ matrix.ghc }}
       - name: Install the pinned tools and import-policy compiler
         uses: haskell-actions/setup@0f8e8c99d88aeb3fbfd523f1ef2c6f762d10d64d # v2.12.1
         with:
