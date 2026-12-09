@@ -1,0 +1,26 @@
+@startuml
+!include <C4/C4_Component>
+
+title Ollama API component view
+LAYOUT_TOP_DOWN()
+skinparam defaultFontName DejaVu Sans
+
+System_Ext(caller, "Caller", "Application using the libraries")
+Container_Ext(client, "Ollama Client", "ollama-client", "Ollama.Native.Client\nExecutes operations over HTTP")
+
+Container_Boundary(api, "Ollama API · ollama-api") {
+  Component(contracts, "Ollama.Native.Contracts", "Public Haskell module", "Typed inputs, replies and protocol errors")
+  Component(operations, "Ollama.Native.Operations", "Public Haskell module", "Prepares request bytes and pairs them with status and response rules")
+  Component(framing, "Ollama.Native.Framing", "Public Haskell module", "Splits chunks into bounded NDJSON records")
+  Component(inference, "Ollama.Internal.NativeInference", "Internal Haskell module", "Encodes and decodes prepared Chat and Generate payloads")
+}
+
+Rel_R(caller, client, "Submits prepared operations")
+Rel(caller, contracts, "Constructs typed inputs")
+Rel(caller, operations, "Prepares operations from typed inputs")
+Rel(client, operations, "Imports at compile time\nReads requests and selects decoders")
+Rel(client, framing, "Imports at compile time\nFrames response chunks")
+Rel(operations, contracts, "Uses input, reply and error types")
+Rel(operations, inference, "Uses request encoders and response decoders")
+
+@enduml

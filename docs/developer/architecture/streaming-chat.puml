@@ -1,0 +1,57 @@
+@startuml
+title Streaming Chat through the API contract
+hide footbox
+skinparam defaultFontName DejaVu Sans
+
+participant "Caller" as Caller
+participant "Ollama Client\nOllama.Native.Client" as Client
+box "Ollama API · pure Haskell" #E9F2FA
+  participant "Ollama.Native.\nContracts" as Contracts
+  participant "Ollama.Native.\nOperations" as Operations
+  participant "Ollama.Native.\nFraming" as Framing
+end box
+participant "Configured\nOllama server" as Server
+
+Caller -> Contracts : mkModel, userMessage, chatInput
+Contracts --> Caller : ChatInput
+Caller -> Operations : prepareChatStream ConfiguredServer input
+Operations --> Caller : PreparedStream ChatPart ChatFinal
+Caller -> Client : runStream client prepared onPart
+Client -> Operations : streamRequest prepared
+Operations --> Client : RequestHead and BodyBytes
+Client -> Client : Resolve origin and apply credential policy
+Client -> Server : POST /api/chat with prepared JSON (stream: true)
+Server --> Client : HTTP response status and headers
+Client -> Operations : streamResponse prepared actualStatus
+Operations --> Client : Decoder at HTTP 200\nor UnexpectedStatus
+
+opt Accepted status and response encoding
+  Client -> Framing : startFraming with configured record byte limit
+  Framing --> Client : Framer
+  loop Until terminal, Stop or failure
+    opt More bytes needed
+      Client -> Server : Read response body
+      Server --> Client : Next chunk or EOF
+    end
+    alt Chunk or saved remainder
+      Client -> Framing : frameNext pending bytes
+      Framing --> Client : NeedInput pending, Frame record rest,\nor RecordTooLarge
+    else EOF
+      Client -> Framing : finishFraming pending
+      Framing --> Client : Optional buffered record
+    end
+    opt Nonblank record available
+      Client -> Operations : Apply selected decoder to record bytes
+      Operations --> Client : Progress ChatPart, Terminal ChatFinal,\nor ProtocolError
+      alt Progress
+        Client -> Caller : onPart part
+        Caller --> Client : Continue or Stop
+      else Terminal
+        Client -> Client : Keep ChatFinal and stop consuming bytes
+      end
+    end
+  end
+end
+Client -> Client : Release HTTP response
+Client --> Caller : Right (Completed final), Right Stopped,\nor Left ClientError
+@enduml
