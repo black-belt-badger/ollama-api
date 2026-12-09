@@ -2,7 +2,7 @@
 
 These versions record development history before the first Hackage upload.
 
-## Unreleased
+## 0.1.3.0
 
 - Updated distribution documentation for the implemented `ollama-client`
   and the coordinated first Hackage release.
