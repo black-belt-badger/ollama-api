@@ -182,7 +182,7 @@ independently of Gin middleware.
 | `POST /api/blobs/:digest` | `digest` path segment and raw blob | 200 already present or 201 created, both empty. 400/500 JSON errors | `prepareBlobUpload` |
 | `POST /api/generate` | Inference fields and branch details below | 200 JSON or NDJSON. 400/404/499/500/503, or model/runner status errors. The remote-backed model branch returns 403 with `error` when cloud access is disabled. Explicit cloud proxying uses the [shared proxy statuses](#configured-server-cloud-proxy-statuses) and can forward provider statuses and bodies | `prepareGenerate` / `prepareGenerateStream` |
 | `POST /api/chat` | Inference fields and branch details below | 200 JSON or NDJSON. 400/404/499/500/503, or model/runner status errors. The remote-backed model branch returns 403 with `error` when cloud access is disabled. Explicit cloud proxying uses the [shared proxy statuses](#configured-server-cloud-proxy-statuses) and can forward provider statuses and bodies | `prepareChat` / `prepareChatStream` |
-| `POST /api/embed` | `model`, `input`, `keep_alive`, `truncate`, `dimensions`, `options`. Missing selector `runner`; effective input forms below | 200, `model`, `embeddings`, `total_duration`, `load_duration`, `prompt_eval_count`. Load-only gives empty `embeddings` without metrics. Local 400/404/413/499/500/503 and runner status errors have `error`. Explicit cloud proxying uses the [shared proxy statuses](#configured-server-cloud-proxy-statuses) and can forward provider statuses and bodies | `prepareEmbed` with per-item count and consistent nonempty width |
+| `POST /api/embed` | `model`, `input`, `keep_alive`, `truncate`, `dimensions`, `options`. Missing selector `runner`; effective input forms below | 200, `model`, `embeddings`, `total_duration`, `load_duration`, `prompt_eval_count`. Load-only gives empty `embeddings` without metrics. Local 400/404/413/499/500/503 and runner status errors have `error`. Explicit cloud proxying uses the [shared proxy statuses](#configured-server-cloud-proxy-statuses) and can forward provider statuses and bodies | `prepareEmbed` with per-item count, uniform nonempty vectors and requested dimensions |
 | `POST /api/embeddings` | `model`, `runner`, `prompt`, `keep_alive`, `options` | 200, `embedding` (float64, empty for an empty prompt). Local 400/404/499/500/503 have `error`. Explicit cloud proxying uses the [shared proxy statuses](#configured-server-cloud-proxy-statuses) and can forward provider statuses and bodies | `prepareLegacyEmbeddings` |
 | `POST /v1/systemone` | `model`, `state`, `images`, `questions`, `keep_alive`. Missing local selector `runner`; local validation rejects `videos`. Structured state and question fields below | 200, `model`, `answers` in submitted question order, `usage`; scorer branch can emit `prompt_eval_cached_count` (unprojected). Score legends can contain JSON values or rendered strings. Local 400/404/413/499/500/503 and runner status errors have `error`. Passthrough can return 400 with `error` for decompression setup, body read or model rewrite failures. Explicit cloud proxying uses the [shared proxy statuses](#configured-server-cloud-proxy-statuses) and can forward provider statuses and bodies | `prepareSystemOne` binds answers to request, uses string score criteria and legends, and lists answers by sorted name |
 | `POST /api/me` | — | 200, `id`, `email`, `name`, `bio`, `avatarurl`, `firstname`, `lastname`, `plan` (blank upstream plan becomes `free`). 401 `error` and `signin_url`, 500/503 `error` | `prepareMe`, error details are redacted |
@@ -229,14 +229,14 @@ The provider defines the JSON fields of forwarded errors.
 | Wire fields | Actual pinned behavior and review-base coverage |
 | --- | --- |
 | Both requests: `model`, `stream`, `format`, `keep_alive`, `options`, `think`, `logprobs`, `top_logprobs` | Writable. Options maps include `num_keep`, `seed`, `num_predict`, `top_k`, `top_p`, `min_p`, `typical_p` (deprecated, accepted per request), `repeat_last_n`, `temperature`, `repeat_penalty`, `presence_penalty`, `frequency_penalty`, `stop`, `num_ctx`, `num_batch`, `num_gpu`, `main_gpu`, `use_mmap`, `num_thread`, `draft_num_predict`. The JSON object preserves options without enumerating them in Haskell |
-| Both requests: `runner`, `truncate`, `shift` | Missing writable controls. The handler normalizes runner and uses it for local manifest selection; explicit cloud references and remote-backed Generate/Chat clear it. `truncate` controls prompt fitting and `shift` controls context shifting. Both use server defaults on omission; renderer/runner branches can override or constrain them |
-| Generate: `prompt`, `suffix`, `system`, `raw`, `images`, `template`, `context` | The base writes the first five. Native Generate adds a nonempty Go-template override and the deprecated continuation vector. An omitted `context` and an explicit `[]` remain distinct. The server detokenizes a supplied context before formatting and rejects a nonempty template/system or nonempty context in raw mode |
+| Both requests: `runner`, `truncate`, `shift` | Native operations expose these controls. Explicit Cloud references bypass local manifest selection. For manifest-backed remote Chat and Generate, the handler uses the normalized runner to select the local manifest, then clears the runner for the outbound request. `truncate` controls prompt fitting and `shift` controls context shifting. Both use server defaults on omission; renderer/runner branches can override or constrain them |
+| Generate: `prompt`, `suffix`, `system`, `raw`, `images`, `template`, `context` | The base writes the first five. Native Generate adds a nonempty Go-template override and the deprecated continuation vector. Omission allows model-default messages. An explicit `[]` suppresses them without supplying tokens. Raw mode omits system text in Haskell. The local handler rejects a nonempty template or nonempty context in raw mode |
 | Chat: `messages[]` with `role`, `content`, `thinking`, `images`, `tool_calls`, `tool_name`, `tool_call_id` | Writable. `tool_calls[]` use `id`, `function` with `index`, `name`, `arguments`. Arguments retain their checked object bytes |
 | Chat: omitted `tools` and `tools: []` | The base omits `tools` for an empty list. Native Chat in both modes preserves explicit `[]` and uses the base behavior when the replacement is `Nothing`. In the general Go chat-template path, `{{ json .Tools }}` renders `null` for omitted `tools` and `[]` for an explicit empty array |
 | Chat: `tools[]` with `type`, `items`, `function` | Function definitions expose `function.name`, `description`, `parameters`, including `type`, `$defs`, `items`, `required`, `properties`, extra schema keywords and recursive `anyOf`, `type`, `items`, `description`, `enum`, `properties`, `required`. The base emits outer `type: "function"`, requires a nonempty function name and omits outer `items`. Native Chat accepts both outer fields through `NativeToolDefinition` and can omit `function` or supply a `NativeToolFunction` with optional members, including an explicit empty name. The general Go chat-template path passes through both outer fields on individual `.Tools` entries and sees an empty name when `function` or its name is omitted. The Inkling2 renderer also uses the type string |
 | Both: `_debug_render_only` / `_debug_info` | Internal diagnostics, executable locally after scheduling and prompt construction. Returns JSON regardless of requested streaming, with `done:false`, `_debug_info.rendered_template`, and optional `_debug_info.image_count`. Empty load/unload branches return earlier. These diagnostics are separate from the generation completion contract |
 | Both replies: `model`, `created_at`, `done`, `done_reason`, `total_duration`, `load_duration`, `prompt_eval_count`, `prompt_eval_cached_count`, `prompt_eval_duration`, `eval_count`, `eval_duration` | Completion metadata is typed. Local empty requests can emit terminal JSON `load`/`unload` even with `stream:true`. Single aggregation retains the terminal record and joins textual deltas; streaming preserves individual deltas |
-| Both replies: `remote_model`, `remote_host`, `logprobs` | Remote-provider metadata is emitted by the remote-backed branches and lost by the base inference decoder. `logprobs[]` exposes `token`, `logprob`, `bytes` and nested alternatives with the same token fields under `top_logprobs` when requested |
+| Both replies: `remote_model`, `remote_host`, `logprobs` | Remote-provider metadata is emitted by the remote-backed branches and lost by the base inference decoder. `logprobs[]` exposes `token`, `logprob`, `bytes` and nested alternatives with the same token fields under `top_logprobs` when requested. An explicit count limits the alternative array on each token in progress and terminal records. The generated token has its own fields |
 | Generate reply: `response`, `thinking`, `tool_calls`, `context` | Text, thinking and tool calls are typed. `NativeGenerateFinal` also exposes the deprecated context token vector when present. Local generation emits it on nonraw completion when tokens are present |
 | Chat reply: `message` | Same Go Message shape as the request; role, content, thinking, calls and result references are typed. Images are request-side data for the pinned local completion branches |
 | Local inference failures: `error` | Before the first stream record, the writer sends an HTTP error status and a JSON object with `error`. After progress, it sends only `error` as the final NDJSON record of the HTTP 200 response. Single mode sends an HTTP error status and a JSON object with `error`. Prepared inference reports the in-band message and leaves HTTP failures to the executor |
@@ -255,6 +255,41 @@ The provider defines the JSON fields of forwarded errors.
 [Inkling2 tool rendering](https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/model/renderers/inkling2.go#L68-L102),
 [proxy error and forwarding branches](https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/cloud_proxy.go#L176-L279).
 
+#### Configured-server inference checks
+
+- The pinned Chat and Generate handlers accept zero through 20
+  `top_logprobs`. The library offers `validateConfiguredChat` and
+  `validateConfiguredGenerate` for preflight in either mode. The local
+  runners expose the sampled token separately from its alternatives and
+  use zero to suppress the alternatives. Prepared response validation
+  checks an explicit count, including zero, against the returned array.
+  With the count omitted, it accepts the provider's default. The public
+  API describes the count per token without specifying a direct-Cloud
+  request range. [Generate bounds](https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L328-L375),
+  [Chat bounds](https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L3066-L3116),
+  [MLX alternatives](https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/mlxrunner/pipeline.go#L504-L539),
+  [llama.cpp alternatives](https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/llm/llama_server.go#L1759-L1770),
+  [Chat API](https://docs.ollama.com/api/chat),
+  [Generate API](https://docs.ollama.com/api/generate).
+- The local Generate handler checks the insert capability for any
+  nonempty suffix. Raw mode bypasses the template and never consumes
+  the suffix. Non-raw insertion populates the template's prompt and
+  suffix without adding the request system text or model-default messages.
+  Without a suffix, the template uses the supplied or model system prompt
+  and includes the model-default messages when `context` is absent.
+  These are configured-server behaviors verified from the pinned handler.
+  [Raw validation and capability selection](https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L498-L521),
+  [prompt construction](https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L586-L635).
+- Explicit Cloud references bypass local runner selection when the configured
+  server proxies Chat, Generate or Embed. For manifest-backed remote Chat and
+  Generate, the server normalizes the caller's selector and uses it to resolve
+  the local manifest. That manifest supplies the remote host and model. The
+  server clears `runner` before forwarding in both cases. The Haskell request
+  builders transmit the supplied selector text as written.
+  [Generate proxy](https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L340-L405),
+  [Chat proxy](https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L3074-L3160),
+  [Embed proxy](https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L1110-L1123).
+
 ### Nested fields and remaining branch evidence
 
 - `details` contains `parent_model`, `format`, `family`, `families`,
@@ -271,7 +306,17 @@ The provider defines the JSON fields of forwarded errors.
   and `requires`. All-manifests returns top-level `license` and
   `manifests[]` of descriptions with a per-entry `runner`. Explicit cloud
   references clear both selectors and return a description, including
-  when the server serves its cached cloud description.
+  when the server serves its cached cloud description. Omit the runner or
+  use `DefaultManifest` for normal server selection. The configured server
+  trims a blank `SelectRunner` to the same selection and normalizes its known
+  aliases. An explicit empty system override leaves the stored prompt in
+  place. Show renders `parameters` from the stored options before it applies
+  request overrides and renders `modelfile` afterward. Discovery projects
+  thinking values and default independently. When both are present, callers
+  can check membership before using the default as a choice.
+  [Runner normalization](https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L226-L247),
+  [system override](https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L1931-L1933),
+  [parameters and Modelfile construction](https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L1999-L2024),
   [Go discovery fields](https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/api/types.go#L910-L1089),
   [model details and tensor types](https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/api/types.go#L1162-L1198),
   [model and blob handlers](https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L1719-L2271),
@@ -279,7 +324,19 @@ The provider defines the JSON fields of forwarded errors.
   [show aggregate](https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/show_manifest.go),
   [PS handler](https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L2823-L2880).
 - Create/pull/push share `status`, `digest`, `total`, `completed` and
-  terminate successfully with `status:"success"`. Progress can include
+  terminate successfully with `status:"success"`. If both byte counters
+  are present, completed bytes cannot exceed total bytes. Terminal success
+  comes from the status and also works with absent or unequal counters.
+  Create's checked config enforces manifest-list exclusivity, requires draft
+  files for nonempty draft quantization, and checks each file map's 1024
+  limit and path components. The checked JSON parser rejects case-folded
+  duplicate fields at Go struct positions and preserves distinct keys in
+  maps such as tool arguments.
+  [Transfer progress](https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/images.go#L1524-L1535),
+  [Create prerequisites](https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/create.go#L99-L120),
+  [file maps](https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/create.go#L715-L738),
+  [manifest lists](https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/create.go#L1065-L1082).
+  Progress can include
   warning text, including when a manifest list narrows. If the worker
   fails before the first record, the stream writer sends an HTTP error
   status and `{"error":...}`. Create can return 503 when MLX runtime
@@ -377,18 +434,31 @@ The provider defines the JSON fields of forwarded errors.
   `from`, `until`, `totals`, `buckets[]`. Summaries have
   `request_count`, `usage_usd`, `input_tokens`, `cached_input_tokens`,
   `output_tokens`; grouped summaries also have `groups[]` with
-  `model` and the same metrics, plus `remainder`. Buckets add
-  `from`, `until`, `partial`. Experimental web uses the same search
-  and fetch schemas as the hosted target. `signin_url` belongs to the
+  `model` and the same metrics, plus `remainder` for model groups beyond
+  the displayed limit. Totals and buckets count all recorded requests.
+  The sum of listed and remainder request counts must fit within its
+  summary count. The documented model breakdown gives no equality
+  guarantee for web requests that may have no model. Buckets add
+  `from`, `until`, `partial`. Account timestamps use UTC, with leap
+  seconds confined to month-end. PS expiry also accepts numeric offsets
+  with hours 00–23 and minutes 00–59. The local experimental web proxy
+  forwards the request to the hosted search or fetch route. Both search
+  preparations check the published ceiling, with a default of five and
+  maximum of ten. Tags, search and embeddings treat a reply containing
+  both `error` and a known success field as malformed. Unknown extension
+  members remain available in successful reply documents. `signin_url` belongs to the
   provider error envelope and is deliberately absent from redacted local
   errors. The recommendations cache ingests a Go response envelope and
-  serves only its recommendation list.
+  serves only its recommendation list. If the default is outside the
+  advertised choices, the Haskell projection retains the recommendation
+  and raw reply and drops the contradictory typed descriptor.
   [configured account/web handlers](https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L2684-L2821),
   [web and discovery Go fields](https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/api/types.go#L1012-L1125),
   [recommendations handler](https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L2464-L2478),
   [recommendation cache](https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/model_recommendations.go),
   [hosted balance](https://docs.ollama.com/api/balance),
-  [hosted usage](https://docs.ollama.com/api/cloud-usage).
+  [hosted usage](https://docs.ollama.com/api/cloud-usage#model-breakdown),
+  [hosted web search](https://docs.ollama.com/capabilities/web-search#request).
 
 ### Opt-in additions and completeness
 

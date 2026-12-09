@@ -21,15 +21,15 @@ module Ollama.Native
   ) where
 
 import Prelude
-  ( Bool (True), Either (Left, Right), Eq, Maybe (Just, Nothing), Show, String, const, either, elem, fail
+  ( Bool (False, True), Either (Left, Right), Eq, Maybe (Just, Nothing), Show, String, any, const, either, elem, fail, lookup, not, null
   , fmap, id, mapM_, mod, otherwise, pure, show, traverse, ($), (.), (++), (-), (<>), (==), (/=), (&&), (||)
-  , (>=), (<=), (<$), (<$>), (<*>), (=<<)
+  , (>), (>=), (<=), (<$), (<$>), (=<<)
   )
 
-import Control.Monad (when)
-import Data.Aeson (Encoding, Key, Object, Value (String), encode, object, toEncoding, withArray, withObject, withText, (.:), (.=))
+import Control.Monad (foldM, when)
+import Data.Aeson (Encoding, Key, Object, Value (Array, Object, String), encode, object, toEncoding, withArray, withObject, withText, (.:), (.=))
 import qualified Data.Aeson.Key as Key (toText)
-import qualified Data.Aeson.KeyMap as KeyMap (mapMaybe, toList, traverseWithKey)
+import qualified Data.Aeson.KeyMap as KeyMap (keys, lookup, mapMaybe, member, null, size, toList, traverseWithKey)
 import Data.Aeson.Types (JSONPathElement (Key), Parser, parseJSON, (<?>))
 import Data.ByteString (ByteString)
 import qualified Data.ByteString as BS (drop, dropEnd, null)
@@ -38,7 +38,7 @@ import qualified Data.ByteString.Lazy as LBS (ByteString, fromStrict, length, ta
 import Data.Foldable (traverse_)
 import Data.Int (Int64)
 import Data.Text (Text)
-import qualified Data.Text as Text (filter, length, null, span, strip, toCaseFold)
+import qualified Data.Text as Text (any, filter, length, null, span, splitOn, strip, toCaseFold)
 import Ollama.Internal.ExactJSON (JSONStep (..), rewriteExactObject, validateWireValues)
 import Ollama.JSON (jsonSpace, optionalField)
 import Ollama.BlobDigest (blobDigestText, parseBlobDigest)
@@ -89,9 +89,13 @@ decodeProgress :: ReplyDecoder Progress
 decodeProgress = decodeReply (FixedFields ["status", "digest", "total", "completed"] []) $ \fields -> do
   status <- fields .: "status"
   when (Text.null (Text.strip status)) (fail "missing lifecycle status")
-  Progress status <$> optional fields "digest"
-    <*> (traverse nonnegative =<< optional fields "total")
-    <*> (traverse nonnegative =<< optional fields "completed")
+  digest <- optional fields "digest"
+  total <- traverse nonnegative =<< optional fields "total"
+  completed <- traverse nonnegative =<< optional fields "completed"
+  case (total, completed) of
+    (Just maximumBytes, Just transferred) | transferred > maximumBytes ->
+      fail "lifecycle completed exceeds total"
+    _ -> pure (Progress status digest total completed)
 
 completeProgress :: Progress -> Bool
 completeProgress = (== "success") . progressStatus
@@ -117,7 +121,26 @@ parseCreateConfig bytes = do
   let interior = BS.dropEnd 1 (BS.drop 1 checked)
   pure (CreateConfig (if Char8.all jsonSpace interior then "" else interior))
   where
-    validate fields = KeyMap.mapMaybe id <$> KeyMap.traverseWithKey validateOption fields
+    validate fields = do
+      encodings <- KeyMap.traverseWithKey validateOption fields
+      validateCreateCombination fields
+      pure (KeyMap.mapMaybe id encodings)
+
+validateCreateCombination :: Object -> Parser ()
+validateCreateCombination fields = do
+  when (nonempty "draft_quantize" && not (nonempty "draft_files")) $
+    fail "draft_quantize requires nonempty draft_files"
+  -- The provider checks lengths for strings and containers, but checks only
+  -- presence for license (including an empty string or array).
+  when (nonempty "list" && (KeyMap.member "license" fields || any activeOption (KeyMap.keys fields))) $
+    fail "manifest list creation cannot be combined with model creation options"
+  where
+    activeOption key = key /= "list" && nonempty key
+    nonempty key = case KeyMap.lookup key fields of
+      Just (String text) -> not (Text.null text)
+      Just (Object objectFields) -> not (KeyMap.null objectFields)
+      Just (Array items) -> not (null items)
+      _ -> False
 
 validateOption :: Key -> Value -> Parser (Maybe Encoding)
 validateOption key value
@@ -134,35 +157,54 @@ validateOption key value
     strings = ["from", "template", "system", "quantize", "draft_quantize", "renderer", "parser", "requires", "remote_host"]
     unchanged result = Nothing <$ result
     stringList = parseJSON value :: Parser [Text]
-    fileReferences = withObject "blob references" (traverse canonicalDigest) value
+    fileReferences = withObject "blob references" validateFiles value
+    validateFiles files = do
+      when (KeyMap.size files > 1024) (fail "creation file map exceeds 1024 entries")
+      KeyMap.traverseWithKey validateFile files
+    validateFile name digest = do
+      let path = Key.toText name
+          invalidSegment segment = segment `elem` ["", ".", ".."]
+      when (Text.any (\c -> c == '\\' || c == ':') path || any invalidSegment (Text.splitOn "/" path)) $
+        fail "invalid creation file path"
+      canonicalDigest digest
     canonicalDigest = withText "blob digest" (either fail (pure . blobDigestText) . parseBlobDigest)
 
 validateMessage :: Value -> Parser ()
 validateMessage = withObject "creation message" $ \fields -> do
   _ <- fields .: "role" :: Parser Text
-  validateMessageFields validateField fields
-  where
-    validateField key
-      | key `elem` ["role", "content", "thinking", "tool_name", "tool_call_id"] = stringField
-      | key == "images" = withArray "creation images" (traverse_ (withText "image data" validateImage))
-      | key == "tool_calls" = withArray "creation tool calls" (traverse_ validateToolCall)
-      | otherwise = const (pure ())
+  validateStruct
+    [ ("role", stringField), ("content", stringField), ("thinking", stringField)
+    , ("tool_name", stringField), ("tool_call_id", stringField)
+    , ("images", withArray "creation images" (traverse_ (withText "image data" validateImage)))
+    , ("tool_calls", withArray "creation tool calls" (traverse_ validateToolCall))
+    ] fields
 
 validateToolCall :: Value -> Parser ()
-validateToolCall = withObject "creation tool call" (validateMessageFields validateField)
+validateToolCall = withObject "creation tool call" $ validateStruct
+  [ ("id", stringField), ("function", withObject "tool call function" validateFunction) ]
   where
-    validateField "id" = stringField
-    validateField "function" = withObject "tool call function" (validateMessageFields validateFunctionField)
-    validateField _ = const (pure ())
+    validateFunction = validateStruct
+      [ ("name", stringField)
+      , ("arguments", withObject "tool call arguments" (const (pure ())))
+      -- The original index token is checked separately, before it can be
+      -- normalized by Aeson (for example 1e0 cannot bind to a Go integer).
+      , ("index", const (pure ()))
+      ]
 
-    validateFunctionField "name" = stringField
-    validateFunctionField "arguments" = withObject "tool call arguments" (const (pure ()))
-    validateFunctionField _ = const (pure ())
-
-validateMessageFields :: (Text -> Value -> Parser ()) -> Object -> Parser ()
-validateMessageFields validate = traverse_ check . KeyMap.toList
+validateStruct :: [(Text, Value -> Parser ())] -> Object -> Parser ()
+validateStruct rules fields = do
+  _ <- foldM check [] (KeyMap.toList fields)
+  pure ()
   where
-    check (key, value) = validate (foldField key) value <?> Key key
+    check seen (key, value) =
+      case lookup name rules of
+        Nothing -> pure seen
+        Just validate -> do
+          when (name `elem` seen) (fail "case-insensitive creation field collision" <?> Key key)
+          validate value <?> Key key
+          pure (name : seen)
+      where
+        name = foldField key
 
 -- Go's struct decoder also binds case-insensitive spellings of field names.
 foldField :: Key -> Text

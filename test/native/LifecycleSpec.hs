@@ -5,6 +5,7 @@ module LifecycleSpec (spec) where
 import Control.Monad (forM_)
 import qualified Data.ByteString as BS
 import qualified Data.ByteString.Char8 as Char8
+import qualified Data.ByteString.Lazy as LBS
 import NativeTestSupport (checkJSON, fixtureModel, just, malformed, right)
 import Ollama.Native.Contracts
 import Ollama.Native.Framing (positiveByteCount)
@@ -101,6 +102,16 @@ spec = do
           interpretBody body "{\"error\":\"denied\"}" `shouldBe` Left (ProviderError "denied")
           interpretBody body "{\"status\":\"success\",\"total\":-1}" `shouldSatisfy` malformed
           decode <- right (streamResponse stream 200)
+          forM_ ["{\"status\":\"pulling\",\"total\":2,\"completed\":3}",
+                 "{\"status\":\"success\",\"total\":2,\"completed\":3}"] $ \bad -> do
+            interpretBody body bad `shouldSatisfy` malformed
+            decode bad `shouldSatisfy` malformed
+          -- Success is a status, with or without a final byte-count pair.
+          forM_ ["", ",\"total\":3", ",\"completed\":2", ",\"total\":3,\"completed\":3",
+                 ",\"total\":3,\"completed\":2"] $ \counters ->
+            case decode ("{\"status\":\"success\"" <> counters <> "}") of
+              Right (Terminal _) -> pure ()
+              other -> expectationFailure ("expected terminal, got " <> show other)
           case decode progress of
             Right (Progress reply) -> do
               let details = replyValue reply
@@ -113,6 +124,55 @@ spec = do
           case decode "{\"status\":\"Success\"}" of
             Right (Progress reply) -> progressStatus (replyValue reply) `shouldBe` "Success"
             other -> expectationFailure ("expected case-sensitive progress, got " <> show other)
+
+    it "rejects case-folded collisions in Create struct fields in either key order" $ do
+      model <- fixtureModel
+      let config message = "{\"messages\":[{" <> message <> "}]}"
+          call fields = config ("\"role\":\"assistant\",\"tool_calls\":[{" <> fields <> "}]")
+          function fields = call ("\"function\":{" <> fields <> "}")
+          check build prefix a b = forM_ [a <> "," <> b, b <> "," <> a] $ \fields ->
+            parseCreateConfig (build (prefix <> fields))
+              `shouldSatisfy` either (Char8.isInfixOf "case-insensitive creation field collision" . Char8.pack) (const False)
+      check config "\"role\":\"user\"," "\"content\":\"a\"" "\"Content\":\"b\""
+      check config "" "\"role\":\"user\"" "\"ROLE\":\"assistant\""
+      check call "" "\"function\":{}" "\"Function\":{}"
+      check call "" "\"id\":\"a\"" "\"ID\":\"b\""
+      check function "" "\"index\":1" "\"INDEX\":2"
+      check function "" "\"arguments\":{}" "\"Arguments\":{}"
+      let raw = function "\"NAME\":\"lookup\",\"Arguments\":{\"X\":-0.00E+1,\"x\":2}"
+      checked <- right (parseCreateConfig raw)
+      checkJSON (singleRequest (prepareCreate model checked)) ConfiguredServer ConfiguredByExecutor "/api/create"
+        (JSONBytes (LBS.fromStrict ("{\"model\":\"fixture\",\"stream\":false," <> BS.drop 1 raw)))
+
+    it "requires draft files only for nonempty draft quantization values" $ do
+      forM_ ["{\"draft_quantize\":\"q4\"}", "{\"draft_quantize\":\"q4\",\"draft_files\":{}}"] $ \raw ->
+        parseCreateConfig raw `shouldSatisfy` either (== "Error in $: draft_quantize requires nonempty draft_files") (const False)
+      _ <- right (parseCreateConfig "{\"draft_quantize\":\"\"}")
+      _ <- right (parseCreateConfig ("{\"draft_quantize\":\"q4\",\"draft_files\":{\"weights/draft.gguf\":\"" <> fixtureDigest <> "\"}}"))
+      pure ()
+
+    it "accepts nested file names and bounds each Create file map independently" $ do
+      forM_ ["files", "draft_files"] $ \field -> do
+        let config pairs = "{\"" <> field <> "\":{" <> Char8.intercalate "," pairs <> "}}"
+            entry name = "\"" <> name <> "\":\"" <> fixtureDigest <> "\""
+            entries = [entry ("weights/" <> Char8.pack (show n) <> ".gguf") | n <- [1 :: Int .. 1025]]
+        _ <- right (parseCreateConfig (config (take 1024 entries)))
+        parseCreateConfig (config entries)
+          `shouldSatisfy` either (Char8.isInfixOf "exceeds 1024 entries" . Char8.pack) (const False)
+        forM_ ["", ".", "..", "../a.gguf", "/a.gguf", "dir//a.gguf", "dir/./a.gguf", "dir/../a.gguf",
+               "dir/a.gguf/", "C:a.gguf", "dir\\\\a.gguf"] $ \name ->
+          parseCreateConfig (config [entry name])
+            `shouldSatisfy` either (Char8.isInfixOf "invalid creation file path" . Char8.pack) (const False)
+
+    it "allows manifest lists with empty build defaults and rejects active build options" $ do
+      let listed fields = "{\"list\":[\"fixture:variant\"]" <> fields <> "}"
+      _ <- right (parseCreateConfig (listed ""))
+      _ <- right (parseCreateConfig (listed ",\"from\":\"\",\"system\":\"\",\"files\":{},\"parameters\":{},\"messages\":[],\"capabilities\":[]"))
+      _ <- right (parseCreateConfig "{\"list\":[],\"from\":\"base\",\"system\":\"override\"}")
+      forM_ [",\"from\":\"base\"", ",\"system\":\"override\"", ",\"license\":\"\"", ",\"license\":[]",
+             ",\"files\":{\"base.gguf\":\"" <> fixtureDigest <> "\"}", ",\"parameters\":{\"seed\":0}"] $ \fields ->
+        parseCreateConfig (listed fields)
+          `shouldSatisfy` either (Char8.isInfixOf "manifest list creation cannot be combined" . Char8.pack) (const False)
 
     it "stops pull framing on the first terminal record or caller stop" $ do
       model <- fixtureModel
@@ -154,3 +214,6 @@ spec = do
       (const () <$> singleResponse delete 204) `shouldBe` Left (UnexpectedStatus 204)
       interpretBody deleted "" `shouldBe` Right ()
       forM_ [" \r\n", "{}"] $ \raw -> interpretBody deleted raw `shouldBe` Left UnexpectedBody
+
+fixtureDigest :: BS.ByteString
+fixtureDigest = "sha256:" <> BS.replicate 64 97

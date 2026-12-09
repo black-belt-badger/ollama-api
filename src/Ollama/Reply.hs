@@ -4,25 +4,27 @@
 module Ollama.Reply
   ( Reply, replyBytes, replyValue, replyDocument, replyFields
   , FixedFields (..), fixedMember
-  , ReplyDecoder, decodeReply, optional, nonnegative
+  , ReplyDecoder, decodeReply, decodeExclusiveReply, optional, nonnegative
   , WireTime (..), utcTime, parseWireTime
   ) where
 
 import Prelude
-  ( Either (Left, Right), Eq, Maybe (Just, Nothing), Show, String, elem, fail, lookup, maybe
-  , otherwise, pure, traverse, ($), (.), (<>), (>=), (<$>)
+  ( Bool (False, True), Either (Left, Right), Eq, Maybe (Just, Nothing), Show, String, any, elem, fail, lookup, maybe
+  , otherwise, pure, traverse, ($), (.), (<>), (&&), (>=), (<$>), (=<<)
   )
 
+import Control.Monad (when)
 import Data.Aeson (FromJSON (parseJSON), Key, Object, Value, withObject, withText, (.:))
-import qualified Data.Aeson.KeyMap as KeyMap (lookup, member)
+import qualified Data.Aeson.KeyMap as KeyMap (keys, lookup, member)
 import Data.Aeson.Types (Parser, parseEither)
 import Data.ByteString (ByteString)
 import Data.Int (Int64)
 import Data.Text (Text)
-import qualified Data.Text as Text (stripSuffix, unpack)
+import qualified Data.Text as Text (isInfixOf, stripSuffix, unpack)
 import Data.Time (UTCTime, ZonedTime, zonedTimeToUTC)
 import Data.Time.Format.ISO8601 (iso8601ParseM)
 import Ollama.Internal.ExactJSON (decodeExact)
+import Ollama.Internal.Timestamp (checkLeapSecond, checkUTCOffset, parseUTCLocal)
 
 data Reply a = Reply ByteString a Value FixedFields
   deriving (Eq, Show)
@@ -51,13 +53,27 @@ fixedMember (FixedFields keys nested) key
   | otherwise = lookup key nested
 
 decodeReply :: FixedFields -> (Object -> Parser a) -> ReplyDecoder a
-decodeReply fixedFields parseBody bytes = do
+decodeReply = decodeEnvelope False
+
+-- | Require a provider error to stand apart from the known success fields.
+-- Unknown extension members may accompany either form.
+decodeExclusiveReply :: FixedFields -> (Object -> Parser a) -> ReplyDecoder a
+decodeExclusiveReply = decodeEnvelope True
+
+decodeEnvelope :: Bool -> FixedFields -> (Object -> Parser a) -> ReplyDecoder a
+decodeEnvelope exclusive fixedFields parseBody bytes = do
   document <- decodeExact bytes
   parseEither (withObject "Ollama response" (parse document)) document
   where
     parse document fields
-      | KeyMap.member "error" fields = Left <$> fields .: "error"
+      | KeyMap.member "error" fields =
+          if exclusive && any known (KeyMap.keys fields)
+            then fail "Ollama error object contains success fields"
+            else Left <$> fields .: "error"
       | otherwise = Right . (\value -> Reply bytes value document fixedFields) <$> parseBody fields
+    known key = case fixedMember fixedFields key of
+      Just _ -> True
+      Nothing -> False
 
 -- A present field must have its documented type, including nested objects.
 optional :: FromJSON a => Object -> Key -> Parser (Maybe a)
@@ -75,7 +91,11 @@ data WireTime = WireTime Text UTCTime
 instance FromJSON WireTime where
   parseJSON = withText "UTC timestamp" $ \text -> do
     let utc = maybe text (<> "Z") (Text.stripSuffix "+00:00" text)
-    instant <- iso8601ParseM (Text.unpack utc)
+        input = Text.unpack utc
+    instant <- iso8601ParseM input
+    -- Keep the UTC parser's extended format and inspect the local clock before
+    -- conversion can normalize a leap second away.
+    when (Text.isInfixOf ":60" utc) (checkLeapSecond =<< parseUTCLocal input)
     pure (WireTime text instant)
 
 -- The local server may report its expiry in its local time zone.
@@ -84,7 +104,9 @@ parseWireTime text =
   case iso8601ParseM (Text.unpack text) of
     Just instant -> pure (WireTime text instant)
     Nothing -> do
-      zoned <- iso8601ParseM (Text.unpack text) :: Parser ZonedTime
+      let input = Text.unpack text
+      zoned <- iso8601ParseM input :: Parser ZonedTime
+      checkUTCOffset input
       pure (WireTime text (zonedTimeToUTC zoned))
 
 utcTime :: WireTime -> UTCTime

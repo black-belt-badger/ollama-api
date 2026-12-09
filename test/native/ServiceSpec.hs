@@ -9,6 +9,7 @@ import qualified Data.ByteString.Char8 as Char8
 import qualified Data.Text.Encoding as Text (decodeUtf8)
 import NativeTestSupport (checkBodyless, checkGet, checkJSON, checkOnly200, malformed, right)
 import Ollama.Native.Contracts
+import Ollama.Reply (WireTime (..))
 import Ollama.Native.Operations
 import Test.Hspec
 
@@ -46,17 +47,17 @@ spec = do
       let document totals bucketAt = "{\n\"range\":\"7d\",\"scope\":\"team\",\"granularity\":\"day\",\"group_by\":\"model\","
             <> "\"from\":\"2026-01-01T00:00:00Z\",\"until\":\"2026-01-08T12:00:00Z\",\"totals\":{"
             <> totals <> "},\"buckets\":[" <> Char8.intercalate "," (map bucketAt [1 .. 8]) <> "]}\n"
-          summary own group remainder = "\"request_count\":0" <> own
+          summary count own group remainder = "\"request_count\":" <> count <> own
             <> ",\"groups\":[{\"model\":\"fixture\",\"request_count\":1" <> group
             <> "}],\"remainder\":{\"request_count\":2" <> remainder <> "}"
           nulls = ",\"input_tokens\":null,\"cached_input_tokens\":null,\"output_tokens\":null"
           mixed = ",\"usage_usd\":0.125,\"input_tokens\":7,\"cached_input_tokens\":null,\"output_tokens\":0"
-          expected = UsageSummary (UsageMetrics 0 (Just 0.125) (Just 7) Nothing (Just 0))
+          expected = UsageSummary (UsageMetrics 4 (Just 0.125) (Just 7) Nothing (Just 0))
             (Just [("fixture", UsageMetrics 1 Nothing Nothing Nothing Nothing)])
             (Just (UsageMetrics 2 Nothing Nothing Nothing Nothing))
-          raw = document (summary mixed nulls ",\"usage_usd\":null")
-            (\day -> usageBucketWith day (summary mixed "" nulls))
-          blank = summary "" "" ""
+          raw = document (summary "4" mixed nulls ",\"usage_usd\":null")
+            (\day -> usageBucketWith day (summary "4" mixed "" nulls))
+          blank = summary "3" "" "" ""
           bucket day = usageBucketWith day blank
       forM_ [ConfiguredServer, OllamaCloud] $ \destination -> do
         body <- right (singleResponse (prepareUsage destination (UsageQuery Days7 Team True)) 200)
@@ -66,21 +67,24 @@ spec = do
         usageTotals (replyValue reply) `shouldBe` expected
         [measurements | UsageBucket _ _ _ measurements <- usageBuckets (replyValue reply)]
           `shouldBe` replicate 8 expected
+        let impossible = summary "0" "" "" ""
+        interpretBody body (document impossible bucket) `shouldSatisfy` malformed
+        interpretBody body (document blank (\day -> usageBucketWith day impossible)) `shouldSatisfy` malformed
         let precise = ",\"usage_usd\":" <> Char8.replicate 512 '1' <> "e+1"
             usageAmount bytes = usageValue . summaryMetrics . usageTotals . replyValue <$> interpretBody body bytes
-        control <- right (usageAmount (document (summary precise "" "") bucket))
+        control <- right (usageAmount (document (summary "3" precise "" "") bucket))
         control `shouldSatisfy` (/= Nothing)
         forM_ [nulls <> precise, precise <> nulls] $ \fields ->
-          usageAmount (document (summary fields "" "") bucket) `shouldBe` Right control
+          usageAmount (document (summary "3" fields "" "") bucket) `shouldBe` Right control
         forM_ ["input_tokens", "cached_input_tokens", "output_tokens"] $ \field -> do
           let bad = ",\"" <> field <> "\":-1"
-          forM_ [summary bad "" "", summary "" bad "", summary "" "" bad] $ \invalid -> do
+          forM_ [summary "3" bad "" "", summary "3" "" bad "", summary "3" "" "" bad] $ \invalid -> do
             interpretBody body (document invalid bucket) `shouldSatisfy` malformed
             forM_ [1 .. 8] $ \target ->
               interpretBody body (document blank (\day -> if day == target then usageBucketWith day invalid else bucket day))
                 `shouldSatisfy` malformed
-          interpretBody body (document (summary bad nulls "") bucket) `shouldSatisfy` malformed
-        interpretBody body (document (summary ",\"input_tokens\":null,\"input_tokens\":0" "" "") bucket)
+          interpretBody body (document (summary "3" bad nulls "") bucket) `shouldSatisfy` malformed
+        interpretBody body (document (summary "3" ",\"input_tokens\":null,\"input_tokens\":0" "" "") bucket)
           `shouldSatisfy` malformed
         other <- right (singleResponse (prepareUsage destination (UsageQuery Days7 Self True)) 200)
         interpretBody other raw `shouldSatisfy` malformed
@@ -104,6 +108,37 @@ spec = do
       fmap replyValue (interpretBody fetchBody "{\"title\":\"page\",\"links\":[]}")
         `shouldBe` Right (FetchResult (Just "page") Nothing (Just []))
       interpretBody fetchBody "{\"error\":\"denied\"}" `shouldBe` Left (ProviderError "denied")
+
+    it "checks the hosted search limit and applies the same ceiling to the configured-server proxy" $ do
+      forM_ [0, -1, 11] $ \size ->
+        mkSearchRequest "fixture" (Just size) `shouldSatisfy` either (const True) (const False)
+      forM_ [(Just 1, 1), (Just 10, 10), (Nothing, 5)] $ \(requested, limit) -> do
+        request <- right (mkSearchRequest "fixture" requested)
+        let reply n = "{\"results\":[" <> Char8.intercalate "," (replicate n "{\"future\":true}") <> "]}"
+            mixed = "{\"error\":\"denied\",\"results\":[]}"
+            errorOnly = "{\"error\":\"denied\",\"future\":true}"
+        forM_ [(prepareWebSearch request, "denied"), (prepareWebSearchExperimental request, "local Ollama returned an error")] $
+          \(operation, message) -> do
+            body <- right (singleResponse operation 200)
+            fmap replyBytes (interpretBody body (reply limit)) `shouldBe` Right (reply limit)
+            interpretBody body (reply (limit + 1)) `shouldSatisfy` malformed
+            interpretBody body mixed `shouldSatisfy` malformed
+            interpretBody body errorOnly `shouldBe` Left (ProviderError message)
+
+    it "retains account UTC spelling and accepts leap seconds only at UTC month-end" $ do
+      balance <- right (singleResponse (prepareBalance OllamaCloud) 200)
+      let replyAt time = "{\"included\":{\"period\":{\"from\":\"" <> time <> "\"}}}"
+          instant = "2016-12-31T23:59:60.5Z"
+      forM_ ["2017-01-01T12:34:56Z", "2017-01-01T12:34:56.15+00:00", instant] $ \time -> do
+        reply <- right (interpretBody balance (replyAt time))
+        case replyValue reply of
+          Balance (IncludedCredits _ _ (Just (Period (Just (WireTime spelling _)) Nothing))) _ ->
+            spelling `shouldBe` Text.decodeUtf8 time
+          other -> expectationFailure ("expected credit period timestamp, got " <> show other)
+        replyBytes reply `shouldBe` replyAt time
+      forM_ [ "2016-12-31T12:34:60Z", "2016-12-30T23:59:60+00:00"
+            , "2017-01-01T12:34:56+01:00", "20170101T123456Z"] $ \time ->
+        interpretBody balance (replyAt time) `shouldSatisfy` malformed
 
   describe "configured-server account and experimental operations" $ do
     it "decodes the local whoami profile and redacts its failure envelopes" $ do
@@ -176,7 +211,7 @@ spec = do
       fmap replyValue (interpretBody fetchBody "{\"title\":\"Page\",\"content\":\"Text\"}")
         `shouldBe` Right (FetchResult (Just "Page") (Just "Text") Nothing)
       interpretBody searchBody "{\"error\":\"synthetic-secret\",\"results\":[]}"
-        `shouldBe` Left (ProviderError "local Ollama returned an error")
+        `shouldBe` Left (MalformedResponse "invalid local Ollama response")
       interpretBody searchBody "{\"results\":[{\"url\":17}]}" `shouldSatisfy` malformed
       interpretBody fetchBody "{\"links\":[null]}" `shouldSatisfy` malformed
       let failures operation =
@@ -186,9 +221,16 @@ spec = do
             , (500, "{\"error\":\"unable to construct upstream request\"}")
             , (502, "{\"error\":\"upstream error containing synthetic-secret\"}")
             ]
-      checkLocalFailures localSearch
-        ((401, "{\"error\":\"unauthorized\",\"signin_url\":\"https://example.test/connect?key=synthetic-secret\"}")
-          : failures "web search")
+          searchFailures =
+            (401, "{\"error\":\"unauthorized\",\"signin_url\":\"https://example.test/connect?key=synthetic-secret\"}")
+              : failures "web search"
+      checkLocalFailures localSearch searchFailures
+      forM_ (map fst searchFailures) $ \status -> do
+        body <- right (singleResponse localSearch status)
+        interpretBody body "{\"error\":\"synthetic-secret\",\"future\":true}"
+          `shouldBe` Left (ProviderError "local Ollama returned an error")
+        forM_ ["{\"error\":\"synthetic-secret\",\"results\":[],\"future\":true}", searchReply] $ \invalid ->
+          interpretBody body invalid `shouldBe` Left (MalformedResponse "invalid local Ollama response")
       checkLocalFailures localFetch ((401, "{\"error\":\"unauthorized\"}") : failures "web fetch")
 
     it "decodes ordered recommendation children with their optional cache metadata" $ do
@@ -227,7 +269,9 @@ spec = do
             <> "{\"model\":\"boolean\",\"description\":\"Boolean thinking\","
             <> "\"thinking\":{\"values\":[false,true],\"default\":true}},"
             <> "{\"model\":\"numeric-default\",\"description\":\"Numeric default\","
-            <> "\"thinking\":{\"values\":[false],\"default\":7}}]}\n"
+            <> "\"thinking\":{\"values\":[false],\"default\":7}},"
+            <> "{\"model\":\"contradictory\",\"description\":\"Unsupported default\","
+            <> "\"thinking\":{\"values\":[\"low\"],\"default\":\"high\"}}]}\n"
       reply <- right (interpretBody body raw)
       replyBytes reply `shouldBe` raw
       recommendations (replyValue reply) `shouldBe`
@@ -235,6 +279,7 @@ spec = do
         , ModelRecommendation "boolean" "Boolean thinking" Nothing Nothing Nothing Nothing
             (Just (RecommendationThinking (Just [ThinkingToggle False, ThinkingToggle True]) (Just (ThinkingToggle True))))
         , ModelRecommendation "numeric-default" "Numeric default" Nothing Nothing Nothing Nothing Nothing
+        , ModelRecommendation "contradictory" "Unsupported default" Nothing Nothing Nothing Nothing Nothing
         ]
 
     it "requires nonnegative recommendation estimates while retaining zero and null estimates" $ do

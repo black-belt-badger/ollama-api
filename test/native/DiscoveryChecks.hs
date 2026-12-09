@@ -205,7 +205,7 @@ responses = do
         decode <- checked (singleResponse operation status)
         equal "empty successful response" (Left MissingBody) (interpretBody decode "")
         equal "provider on 2xx" (Left (ProviderError "denied")) $
-          interpretBody decode "{\"error\":\"denied\",\"models\":null}"
+          interpretBody decode "{\"error\":\"denied\",\"future\":null}"
         malformed decode "{\"error\":null}"
         malformed decode " \r\n"
       forM_ [200, 201, 202, 299] $ \status -> do

@@ -27,7 +27,7 @@ import Ollama.GenerationFields (field, optional)
 import Ollama.JSON (CheckedObject, objectEncoding)
 import Ollama.Model (Model, modelText)
 import Ollama.Models (AvailableModel, ModelDetails (..), RunningModel)
-import Ollama.Reply (FixedFields (..), ReplyDecoder, decodeReply, nonnegative)
+import Ollama.Reply (FixedFields (..), ReplyDecoder, decodeExclusiveReply, decodeReply, nonnegative)
 import qualified Ollama.Reply as Reply (optional)
 import Prelude
   ( Bool (True), Eq, Maybe (Just, Nothing), Show, elem, fail, foldMap, mempty, not, otherwise, pure, traverse
@@ -206,7 +206,7 @@ data NativeRunningModel = NativeRunningModel
   deriving (Eq, Show)
 
 decodeNativeTags :: ReplyDecoder [NativeTag]
-decodeNativeTags = decodeReply (modelInventoryFields ["modified_at", "remote_model", "remote_host", "capabilities"])
+decodeNativeTags = decodeExclusiveReply (modelInventoryFields ["modified_at", "remote_model", "remote_host", "capabilities"])
   (\o -> traverse parseTag =<< o .: "models")
   where
     parseTag value = withObject "inventory entry" (\o ->
@@ -291,7 +291,7 @@ data ThinkingMode = ThinkingToggle Bool | ThinkingLevel Text
   deriving (Eq, Show)
 
 decodeTagsDiscovery :: ReplyDecoder [TagDiscovery]
-decodeTagsDiscovery = decodeReply fields $ \o -> traverse parseTag =<< o .: "models"
+decodeTagsDiscovery = decodeExclusiveReply fields $ \o -> traverse parseTag =<< o .: "models"
   where
     fields = FixedFields [] [("models", FixedFields
       ["name", "model", "size", "digest", "modified_at", "remote_model", "remote_host"]

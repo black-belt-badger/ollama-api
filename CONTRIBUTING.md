@@ -90,7 +90,8 @@ matches `package.yaml`. It selects the supplied candidate or generates
 one with `cabal sdist`. The checks cover four kinds of failure.
 
 - Strict tests catch changes in library behavior, including JSON bytes,
-  protocol errors and streaming. They run in the checkout and from the archive.
+  protocol errors and streaming. They run in the checkout and from the archive
+  with a fixed seed, without environment or `.hspec` overrides.
 - Archive checks compare the packed paths and bytes to the expected source.
   Markdown links, Haddock and runnable examples check what readers receive.
 - Frozen source, import policy and package registration checks guard
@@ -147,15 +148,18 @@ repositories' verification conventions. [Ollama Client](https://github.com/black
 Run either test suite with `stack test ollama-api:test:ollama-api-test` or
 `stack test ollama-api:test:ollama-api-native-test`. Each suite discovers
 `*Spec.hs` modules exporting `spec` in its own directory under `test/`.
-Append `--test-arguments='--seed=9124'` to reproduce the verifier's seed.
+Append `--test-arguments='--ignore-dot-hspec --seed=9124'` to reproduce the
+verifier's seed and ignore `.hspec`. The verifier also clears inherited
+`HSPEC_*` environment settings for both test runs.
 List new native test modules in `package.yaml` so Cabal ships them.
 
 Change `package.yaml` before editing the generated descriptor. Stack 3.11.1
 bundles Hpack 0.39.6. Regenerate the descriptor with
 `stack --lock-file error-on-write --hpack-force config build-files` and review
 the resulting `ollama-api.cabal` diff. Adding a shipped file also requires
-updating the archive inventory in `tools/verification/CheckPackage.hs` and the staging
-inputs in `tools/verification/VerifyRelease.hs`. For changes to
+updating the archive inventory in `tools/verification/CheckPackage.hs`. The
+verifier checks `cabal sdist --list-only` against that inventory before copying
+the listed files into staging. For changes to
 `tools/package.yaml`, regenerate its descriptor with
 `stack --stack-yaml tools/stack.yaml --lock-file error-on-write --hpack-force config build-files`.
 
@@ -227,6 +231,12 @@ which moved `test/Spec.hs` to
 discovered `spec`. Its previous SHA-256 was
 `87bff0ba65cd8a7d4dbf8679f98df4b04e8a89f12e04bc7c203e5bee7bfc0f31`.
 The examples, completion property and QuickCheck settings are the same.
+
+The native contract review updates the baseline entries for
+`Ollama.Models`, `Ollama.Native`, `Ollama.Reply` and `Ollama.Web`.
+The changes cover Tags envelopes, Create validation, lifecycle counters,
+wire timestamps and web search. The historical Chat, Generate, Embed and
+System One codecs and the legacy test checksum retain their existing bytes.
 
 Contributors can build and inspect the candidate and report the tested
 SHA, checks and failures in the PR. Maintainers check each required job

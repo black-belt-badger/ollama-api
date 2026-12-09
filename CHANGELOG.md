@@ -4,6 +4,15 @@ These versions record development history before the first Hackage upload.
 
 ## 0.1.3.0
 
+- Added configured-server preflight checks for Chat and Generate options.
+  Prepared inference replies check explicit alternative counts and preserve
+  tool argument bytes without re-decoding each tool call.
+- Tightened prepared reply validation for embeddings, lifecycle, account,
+  inventory and web search. Create validates file maps, draft quantization
+  prerequisites, manifest-list conflicts and case-folded struct keys.
+- Stage release candidates from Cabal's source list and run both Hspec
+  builds independently of inherited Hspec filters.
+
 - Updated distribution documentation for the implemented `ollama-client`
   and the coordinated first Hackage release.
 - Allowed compatible QuickCheck 2.15 updates in the test suites. The

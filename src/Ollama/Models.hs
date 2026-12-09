@@ -22,7 +22,7 @@ import Data.Aeson (FromJSON (parseJSON), Key, Object, Value (Bool, String), enco
 import qualified Data.ByteString.Lazy as LBS (ByteString)
 import Data.Int (Int64)
 import Data.Text (Text)
-import Ollama.Reply (FixedFields (..), ReplyDecoder, WireTime, decodeReply, nonnegative, optional, parseWireTime)
+import Ollama.Reply (FixedFields (..), ReplyDecoder, WireTime, decodeExclusiveReply, decodeReply, nonnegative, optional, parseWireTime)
 import Ollama.Model (Model, modelText)
 import Ollama.Internal.JSONEndpoint (JSONEndpoint, getJSON, postJSON)
 
@@ -104,7 +104,7 @@ data ModelDescription = ModelDescription
   deriving (Eq, Show)
 
 decodeModels :: ReplyDecoder [AvailableModel]
-decodeModels = decodeReply (inventoryFields ["modified_at", "remote_model", "remote_host"]) (.: "models")
+decodeModels = decodeExclusiveReply (inventoryFields ["modified_at", "remote_model", "remote_host"]) (.: "models")
 
 decodeRunning :: ReplyDecoder [RunningModel]
 decodeRunning = decodeReply (inventoryFields ["expires_at", "size_vram", "context_length"]) (.: "models")

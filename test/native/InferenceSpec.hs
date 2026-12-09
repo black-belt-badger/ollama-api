@@ -40,6 +40,108 @@ spec = do
         checkJSON request ConfiguredServer ConfiguredByExecutor "/api/generate"
           (JSONBytes (genPrefix <> mode <> controlsBytes <> templateBytes <> "}"))
 
+    it "checks the configured-server top_logprobs range without changing request bytes" $ do
+      model <- fixtureModel
+      forM_ [(Nothing, "", Right ()), (Just 0, ",\"top_logprobs\":0", Right ()),
+             (Just 20, ",\"top_logprobs\":20", Right ()),
+             (Just 21, ",\"top_logprobs\":21", Left (TooManyLogprobAlternatives 21))] $
+        \(count, encoded, checked) -> do
+          let settings = defaultInferenceOptions {inferenceLogprobs = Just (Logprobs count)}
+              chat = chatInput model [] (defaultChatOptions {chatInferenceOptions = settings})
+              gen = generateInput model "p" "" (defaultGenerateOptions {generateInferenceOptions = settings})
+              controls = defaultInferenceControls
+              chatPrefix = "{\"model\":\"fixture\",\"messages\":[],\"stream\":"
+              genPrefix = "{\"model\":\"fixture\",\"prompt\":\"p\",\"system\":\"\",\"stream\":"
+          validateConfiguredChat chat `shouldBe` checked
+          validateConfiguredGenerate Nothing Nothing gen `shouldBe` checked
+          forM_ [(snd (singleRequest (prepareNativeChat controls Nothing chat)), chatPrefix, "false"),
+                 (snd (streamRequest (prepareNativeChatStream controls Nothing chat)), chatPrefix, "true"),
+                 (snd (singleRequest (prepareNativeGenerate controls Nothing Nothing gen)), genPrefix, "false"),
+                 (snd (streamRequest (prepareNativeGenerateStream controls Nothing Nothing gen)), genPrefix, "true"),
+                 (snd (singleRequest (prepareChat OllamaCloud chat)), chatPrefix, "false"),
+                 (snd (streamRequest (prepareGenerateStream OllamaCloud gen)), genPrefix, "true")] $
+            \(body, prefix, mode) ->
+              body `shouldBe` JSONBytes (prefix <> mode <> ",\"logprobs\":true" <> encoded <> "}")
+
+    it "retains raw and insertion wire behavior while exposing local conflicts in both modes" $ do
+      model <- fixtureModel
+      template <- just (nonEmptyText "{{ .Prompt }}")
+      let defaults = defaultInferenceControls
+          generate raw suffix = generateInput model "p" "system" (GenerateOptions
+            defaultInferenceOptions suffix (Just raw) [])
+          request inputs ending = "{\"model\":\"fixture\",\"prompt\":\"p\"" <> inputs <> ",\"stream\":" <> ending
+      -- The pinned handler checks raw template and len(context) before
+      -- templating. Only the non-raw insertion branch consumes the suffix.
+      forM_
+        [ (generate True Nothing, Nothing, Nothing, Right (), "", ",\"raw\":true")
+        , (generate True (Just ""), Nothing, Just [], Right (), ",\"suffix\":\"\"", ",\"raw\":true,\"context\":[]")
+        , (generate True Nothing, Just template, Nothing, Left RawGenerateTemplate, "",
+            ",\"raw\":true,\"template\":\"{{ .Prompt }}\"")
+        , (generate True Nothing, Nothing, Just [7], Left RawGenerateContext, "", ",\"raw\":true,\"context\":[7]")
+        , (generate True (Just "end"), Nothing, Nothing, Left RawGenerateSuffix, ",\"suffix\":\"end\"", ",\"raw\":true")
+        , (generate False (Just "end"), Nothing, Nothing, Right (), ",\"suffix\":\"end\",\"system\":\"system\"", ",\"raw\":false")
+        , (generate False Nothing, Nothing, Nothing, Right (), ",\"system\":\"system\"", ",\"raw\":false")
+        , (generate False Nothing, Nothing, Just [], Right (), ",\"system\":\"system\"", ",\"raw\":false,\"context\":[]")
+        ] $ \(input, override, continuation, validation, fields, options) -> do
+          validateConfiguredGenerate override continuation input `shouldBe` validation
+          checkJSON (singleRequest (prepareNativeGenerate defaults override continuation input))
+            ConfiguredServer ConfiguredByExecutor "/api/generate" (JSONBytes (request fields ("false" <> options <> "}")))
+          checkJSON (streamRequest (prepareNativeGenerateStream defaults override continuation input))
+            ConfiguredServer ConfiguredByExecutor "/api/generate" (JSONBytes (request fields ("true" <> options <> "}")))
+      snd (singleRequest (prepareGenerate OllamaCloud (generate True (Just "end"))))
+        `shouldBe` JSONBytes (request ",\"suffix\":\"end\"" "false,\"raw\":true}")
+
+    it "preserves the runner sent for explicit Cloud references on configured-server inference" $ do
+      model <- just (mkModel "fixture:cloud")
+      runner <- just (nonEmptyText " llama.cpp ")
+      prompt <- just (nonEmptyText "p")
+      let controls = defaultInferenceControls {inferenceRunner = Just runner}
+          chat = chatInput model [] defaultChatOptions
+          generate = generateInput model "p" "" defaultGenerateOptions
+      embed <- right (embedInput model (TextInput (TextOne prompt)) defaultEmbedOptions)
+      embedOperation <- right (prepareEmbedWithRunner runner embed)
+      forM_
+        [ ("/api/chat", singleRequest (prepareNativeChat controls Nothing chat),
+            "{\"model\":\"fixture:cloud\",\"messages\":[],\"stream\":false")
+        , ("/api/generate", streamRequest (prepareNativeGenerateStream controls Nothing Nothing generate),
+            "{\"model\":\"fixture:cloud\",\"prompt\":\"p\",\"system\":\"\",\"stream\":true")
+        , ("/api/embed", singleRequest embedOperation, "{\"model\":\"fixture:cloud\",\"input\":\"p\"")
+        ] $ \(path, request, prefix) ->
+          checkJSON request ConfiguredServer ConfiguredByExecutor path (JSONBytes (prefix <> ",\"runner\":\" llama.cpp \"}"))
+
+    it "checks explicit alternative ceilings in single and streamed Chat and Generate replies" $ do
+      model <- fixtureModel
+      forM_ [ConfiguredServer, OllamaCloud] $ \destination ->
+        forM_ [(Nothing, [True, True, True]), (Just 0, [True, False, False]), (Just 1, [True, True, False])] $
+          \(limit, accepted) -> do
+            let settings = defaultInferenceOptions {inferenceLogprobs = Just (Logprobs limit)}
+                chat = chatInput model [] (defaultChatOptions {chatInferenceOptions = settings})
+                gen = generateInput model "p" "" (defaultGenerateOptions {generateInferenceOptions = settings})
+                top = "{\"token\":\"alt\",\"logprob\":-1}"
+                received suffix = ",\"logprobs\":[{\"token\":\"generated\",\"logprob\":0" <> suffix <> "}]}"
+                replies = ["}", received (",\"top_logprobs\":[" <> top <> "]"),
+                           received (",\"top_logprobs\":[" <> top <> "," <> top <> "]")]
+                terminal prefix = map (("{" <> prefix <> "\"done\":true") <>) replies
+                progress prefix = map (("{" <> prefix <> "\"done\":false") <>) replies
+                chatFields = "\"message\":{\"role\":\"assistant\"},"
+                genFields = "\"response\":\"x\","
+                succeeded = either (const False) (const True)
+            chatBody <- right (singleResponse (prepareChat destination chat) 200)
+            genBody <- right (singleResponse (prepareGenerate destination gen) 200)
+            chatStream <- right (streamResponse (prepareChatStream destination chat) 200)
+            genStream <- right (streamResponse (prepareGenerateStream destination gen) 200)
+            forM_ [ map (succeeded . interpretBody chatBody) (terminal chatFields)
+                  , map (succeeded . interpretBody genBody) (terminal genFields)
+                  , map (succeeded . chatStream) (progress chatFields)
+                  , map (succeeded . chatStream) (terminal chatFields)
+                  , map (succeeded . genStream) (progress genFields)
+                  , map (succeeded . genStream) (terminal genFields)] $
+              (\results -> results `shouldBe` accepted)
+            forM_ ["{\"done\":true}", "{\"done\":true,\"logprobs\":[{\"token\":\"x\",\"logprob\":0}]}"] $
+              \raw -> do
+                succeeded (chatStream raw) `shouldBe` True
+                succeeded (genStream raw) `shouldBe` True
+
     it "encodes custom Chat tools and explicit empty replacements in both modes" $ do
       model <- fixtureModel
       name <- just (nonEmptyText "lookup")
@@ -323,7 +425,7 @@ spec = do
           secondArgs = "{\"a\":1e-2,\"z\":[0,-0]}"
           calls = "[{\"id\":\"first\",\"funct\\u0069on\":{\"index\":5,\"name\":\"read\","
             <> "\"argu\\u006dents\":" <> firstArgs <> "}},"
-            <> "{\"function\":{\"index\":1,\"name\":\"write\",\"arguments\":" <> secondArgs <> "}},"
+            <> "{\"function\":{\"arguments\":" <> secondArgs <> ",\"name\":\"write\",\"index\":1}},"
             <> "{\"id\":\"third\",\"function\":{\"index\":3,\"name\":\"list\",\"arguments\":{}}}]"
           chatReply items = "{\"mess\\u0061ge\":{\"role\":\"assistant\",\"tool_\\u0063alls\":" <> items <> "},\"done\":true}"
           generateReply items = "{\"done\":true,\"tool_\\u0063alls\":" <> items <> "}"

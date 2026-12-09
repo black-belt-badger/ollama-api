@@ -99,6 +99,7 @@ library
       Ollama.Internal.NativeDecision
       Ollama.Internal.NativeInference
       Ollama.Internal.NativeModels
+      Ollama.Internal.Timestamp
   hs-source-dirs:
       src
   ghc-options: -Wall -Wcompat

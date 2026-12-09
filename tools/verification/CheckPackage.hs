@@ -28,7 +28,7 @@ import ImportPolicy (checkImports)
 import SourceArchive (againstSource, stageArchive)
 import SourceArchiveFixtures (archiveFixtures)
 import System.Directory
-  ( doesDirectoryExist, doesFileExist
+  ( copyFile, createDirectoryIfMissing, doesDirectoryExist, doesFileExist
   , listDirectory, pathIsSymbolicLink
   )
 import System.Environment (getArgs)
@@ -61,7 +61,7 @@ publicModules = Set.union legacyPublic (Set.fromList
   [ "Ollama.Native.Contracts", "Ollama.Native.Framing", "Ollama.Native.Operations" ])
 hiddenModules = Set.union legacyHidden (Set.fromList
   [ "Ollama.Internal.NativeDecision", "Ollama.Internal.NativeInference"
-  , "Ollama.Internal.NativeModels"
+  , "Ollama.Internal.NativeModels", "Ollama.Internal.Timestamp"
   ])
 moduleFile :: String -> FilePath
 moduleFile modName = "src/" ++ map (\c -> if c == '.' then '/' else c) modName ++ ".hs"
@@ -194,6 +194,21 @@ checkSource root = do
   checkImports (map (root </>) (Set.toAscList libraryFiles))
   putStrLn ("Verified current source inventory and " ++
             show (Set.size libraryFiles) ++ " library import policies")
+
+-- Use Cabal's list to drive the staging copy. Check it against the audited
+-- surface before copying, so a stale manifest or an extra path cannot enter it.
+stageSource :: FilePath -> FilePath -> FilePath -> IO ()
+stageSource root inventory stage = do
+  paths <- map (\path -> maybe path id (stripPrefix "./" path)) . lines <$> readFile inventory
+  let listed = Set.fromList paths
+  require (length paths == Set.size listed) "Duplicate files in the Cabal source inventory"
+  require (listed == packageFiles)
+    ("Cabal source inventory differs from the checked package. Missing: "
+      ++ showSet (packageFiles Set.\\ listed) ++ ", extra: " ++ showSet (listed Set.\\ packageFiles))
+  forM_ paths $ \path -> do
+    let dest = stage </> path
+    createDirectoryIfMissing True (takeDirectory dest)
+    copyFile (root </> path) dest
 
 legacyManifest :: FilePath
 legacyManifest = "tools/verification/legacy-0.1.2.0.sha256"
@@ -474,6 +489,7 @@ main = do
   command <- getArgs
   case command of
     ["source", root] -> checkSource root
+    ["stage-source", root, inventory, stage] -> stageSource root inventory stage
     "imports" : paths@(_ : _) -> checkImports paths
     ["archive", root, archive, staging] -> checkArchive root archive staging
     ["archive-fixtures"] -> archiveFixtures
@@ -482,4 +498,4 @@ main = do
     ["haddock-links", root] -> checkHaddockLinks root
     ["registration", dump, installRoot] -> checkRegistration dump installRoot
     ["quickstart", source, output] -> checkQuickstart source output
-    _ -> die "Usage: check-package source ROOT | imports FILE... | archive ROOT TAR.GZ STAGING | archive-fixtures | extracted ROOT STAGING | doc-links ROOT | haddock-links DOC_ROOT | registration GHC-PKG-DUMP INSTALL-ROOT | quickstart MARKDOWN OUTFILE"
+    _ -> die "Usage: check-package source ROOT | stage-source ROOT CABAL-LIST STAGING | imports FILE... | archive ROOT TAR.GZ STAGING | archive-fixtures | extracted ROOT STAGING | doc-links ROOT | haddock-links DOC_ROOT | registration GHC-PKG-DUMP INSTALL-ROOT | quickstart MARKDOWN OUTFILE"

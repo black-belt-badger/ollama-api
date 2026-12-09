@@ -285,3 +285,44 @@ chooses the model, decides whether to send the request and handles the result.
 
 The client quickstart linked from the [ollama-client README](https://github.com/black-belt-badger/ollama-client)
 uses the same prepared Chat operation shown here.
+
+
+## Match native options to the destination
+
+Use `validateConfiguredChat` and `validateConfiguredGenerate` before
+preparing a request for the pinned configured-server profile. Both check
+the local `top_logprobs` range of 0–20. An explicit count bounds the
+returned alternatives per token in both single and streaming replies.
+The generated token is separate from the alternatives.
+
+For local Generate in raw mode, omit the template and any nonempty
+continuation. The encoder omits system text in raw mode and the server
+ignores a raw suffix after checking model support for insertion.
+Non-raw insertion uses the prompt and suffix. The local insertion branch
+does not consume system text or model-default messages. Use `Nothing`
+for a fresh templated prompt with the model's default messages. `Just []`
+explicitly suppresses those messages.
+
+Use `DefaultManifest` in Show for normal runner selection. A blank
+`SelectRunner` also asks the configured server for its default. Explicit
+Cloud model references bypass local runner selection for Show, Chat,
+Generate and Embed. The configured server clears `runner` before proxying.
+
+For manifest-backed remote Chat and Generate, the configured server
+normalizes `runner` and uses it to select the local manifest. It then
+clears `runner` before forwarding to the remote target from that manifest.
+Omitting the selector can change both the manifest and the remote target.
+
+Show leaves the system prompt in place for an empty override. Its
+`parameters` describe the stored options and its
+`modelfile` includes the applied overrides. If you use both advertised
+thinking fields in Show discovery, check that the default is among the
+choices before selecting it.
+
+A successful prepared embedding reply must match explicit dimensions
+after count, empty-vector and uniform-width checks. An empty local batch
+continues to expect no vectors. Hosted and experimental web search allow
+at most ten results per request, and the reply may return fewer than the
+requested maximum. Omission requests the default ceiling of five.
+
+[Configured-server compatibility](../developer/architecture/ollama-server-compatibility.md)
