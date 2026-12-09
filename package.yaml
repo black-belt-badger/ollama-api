@@ -12,6 +12,7 @@ description: |
   ollama-client for managed HTTP execution.
 category: Web, AI, Network
 github: black-belt-badger/ollama-api
+bug-reports: https://github.com/black-belt-badger/ollama-api/issues
 author: Marek Dudek
 maintainer: "Marek Dudek <marek.dudek@gmail.com>"
 copyright: "2026 Marek Dudek"

@@ -12,7 +12,11 @@ Container_Boundary(api, "Ollama API · ollama-api") {
   Component(contracts, "Ollama.Native.Contracts", "Public Haskell module", "Typed inputs, replies and protocol errors")
   Component(operations, "Ollama.Native.Operations", "Public Haskell module", "Prepares request bytes and pairs them with status and response rules")
   Component(framing, "Ollama.Native.Framing", "Public Haskell module", "Splits chunks into bounded NDJSON records")
-  Component(inference, "Ollama.Internal.NativeInference", "Internal Haskell module", "Encodes and decodes prepared Chat and Generate payloads")
+  Component(inference, "Ollama.Internal.NativeInference", "Internal Haskell module", "Chat and Generate: single and streamed replies, thinking, tools and structured JSON")
+  Component(models, "Model inventory and lifecycle", "Ollama.Models and Ollama.Native", "Tags, Show, PS and discovery projections; Create, Copy, Delete, Pull and Push")
+  Component(dataops, "Embeddings and blobs", "Ollama.Embed and Ollama.BlobDigest", "Modern and legacy embedding contracts; digest validation, blob lookup and upload metadata")
+  Component(services, "Server and hosted services", "Ollama.Account, Ollama.Web and Ollama.SystemOne", "Readiness, status and version; System One, usage, balance, identity, sign-out, disconnect, recommendations, web search and fetch")
+
 }
 
 Rel_R(caller, client, "Submits prepared operations")
@@ -23,4 +27,7 @@ Rel(client, framing, "Imports at compile time\nFrames response chunks")
 Rel(operations, contracts, "Uses input, reply and error types")
 Rel(operations, inference, "Uses request encoders and response decoders")
 
+Rel(operations, models, "Prepares inventory and model changes")
+Rel(operations, dataops, "Binds dimensions and digest to requests")
+Rel(operations, services, "Selects destination and response contract")
 @enduml
