@@ -1,6 +1,6 @@
 # Present
 
-Baseline: main at `2d31a0c`, 8 December 2026.
+Reviewed baseline: main at `4733e4d`, 9 December 2026.
 
 ## What callers can rely on
 
@@ -8,7 +8,7 @@ The API prepares native Ollama requests and interprets supplied responses in pur
 
 Preserve existing imports, exact legacy wire behavior and error precedence. Add richer projections through opt-in operations when existing callers depend on a narrower result. The configured-server profile is pinned to Ollama v0.40.19. Direct-cloud endpoints have their own contracts, and individual features can depend on the target model. The compatibility inventory records the routes, fields and qualifications established from upstream source and offline fixtures. [Server compatibility](../docs/developer/architecture/ollama-server-compatibility.md)
 
-The native contract review for issues #97–#123 is awaiting delivery.
+[PR #124](https://github.com/black-belt-badger/ollama-api/pull/124) delivered the native contract review for issues #97–#123.
 It adds optional configured-server inference validation and tighter checks
 on prepared replies and Create inputs. Existing inference builders retain
 their request bytes. [Native options](../docs/user/public-api-guide.md#match-native-options-to-the-destination)

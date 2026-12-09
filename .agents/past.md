@@ -42,5 +42,5 @@ and the existing builders are total. The grouped account check bounds
 model-group request counts by the aggregate, which also covers web usage.
 The release verifier stages the Cabal source inventory and ignores Hspec
 configuration that could accidentally filter the checkout or archive run.
-These changes are pending independent review and integration.
+These changes landed in PR #124 at `4733e4d`.
 [Contract evidence](../docs/developer/architecture/ollama-server-compatibility.md)

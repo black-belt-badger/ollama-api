@@ -21,6 +21,15 @@ at compile time. Both libraries run in the caller's process.
 
 [Editable C4 source](api-components.puml)
 
+The component view groups the operation families by responsibility. The
+[server compatibility inventory](ollama-server-compatibility.md) records
+individual routes and differences between configured servers and hosted
+services. Model transfers and inference both support incremental replies.
+Blob uploads carry digest and body requirements across the API boundary.
+The executor supplies the bytes. Release verification builds the source
+archive, tests the extracted contracts, and compiles an independent consumer
+against the installed package.
+
 ## Streaming Chat across the contract boundary
 
 The caller constructs a `ChatInput`, prepares it with
