@@ -9,7 +9,7 @@ import DiscoveryChecks (discoveryChecks)
 import NativeTestSupport (checkGet, checkJSON, checkOnly200, fixtureModel, just, malformed, right)
 import Ollama.Native.Contracts
 import Ollama.Native.Operations
-import Ollama.Reply (fixedMember)
+import Ollama.Reply (WireTime (..), fixedMember, utcTime)
 import Test.Hspec
 
 spec :: Spec
@@ -69,6 +69,85 @@ spec = do
         `shouldBe` Right (ServerVersion "0.1.2")
       interpretBody version "" `shouldBe` Left MissingBody
       interpretBody version "{\"version\":1}" `shouldSatisfy` malformed
+
+    it "rejects mixed Tags success and error replies while preserving unknown extensions" $ do
+      forM_ [prepareTags ConfiguredServer, prepareTags OllamaCloud] $ \operation -> do
+        body <- right (singleResponse operation 200)
+        let raw = "{\"models\":[],\"future\":true}"
+        fmap replyBytes (interpretBody body raw) `shouldBe` Right raw
+        interpretBody body "{\"error\":\"denied\",\"future\":true}" `shouldBe` Left (ProviderError "denied")
+        interpretBody body "{\"error\":\"denied\",\"models\":[]}" `shouldSatisfy` malformed
+      native <- right (singleResponse (prepareNativeTags ConfiguredServer) 200)
+      discovery <- right (singleResponse (prepareTagsDiscovery OllamaCloud) 200)
+      interpretBody native "{\"models\":[],\"error\":\"denied\"}" `shouldSatisfy` malformed
+      interpretBody discovery "{\"models\":[],\"error\":\"denied\"}" `shouldSatisfy` malformed
+
+    it "rejects out-of-range process expiry offsets and keeps non-UTC spelling" $ do
+      body <- right (singleResponse preparePS 200)
+      native <- right (singleResponse prepareNativePS 200)
+      let replyAt time = "{\"models\":[{\"expires_at\":\"" <> time <> "\"}]}"
+          normal = "2026-01-02T03:04:05.125Z"
+          getExpiry reply = case replyValue reply of
+            [row] -> just (runningExpiry row)
+            other -> fail ("expected process row, got " <> show other)
+      base <- right (interpretBody body (replyAt normal)) >>= getExpiry
+      forM_ [("2026-01-02T04:34:05.125+01:30", "2026-01-02T04:34:05.125+01:30"),
+             ("2026-01-01T22:04:05.125-05:00", "2026-01-01T22:04:05.125-05:00")] $ \(wire, spelling) -> do
+        let expected = WireTime spelling (utcTime base)
+        right (interpretBody body (replyAt wire)) >>= (\reply -> getExpiry reply `shouldReturn` expected)
+        fmap (map (runningExpiry . nativeRunningModel) . replyValue) (interpretBody native (replyAt wire))
+          `shouldBe` Right [Just expected]
+      forM_ ["+01:99", "+24:00"] $ \zone -> do
+        let raw = replyAt ("2026-01-02T03:04:05" <> zone)
+        interpretBody body raw `shouldSatisfy` malformed
+        interpretBody native raw `shouldSatisfy` malformed
+
+    it "keeps blank and aliased Show selectors and the default-manifest response" $ do
+      model <- fixtureModel
+      forM_ [("", ""), (" \t ", " \\t "), (" llama.cpp ", " llama.cpp ")] $ \(runner, wire) -> do
+        let operation = prepareShow ((defaultShowInput model False) {showSelection = SelectRunner runner})
+        checkJSON (singleRequest operation) ConfiguredServer ConfiguredByExecutor "/api/show"
+          (JSONBytes ("{\"model\":\"fixture\",\"verbose\":false,\"runner\":\"" <> wire <> "\"}"))
+        body <- right (singleResponse operation 200)
+        result <- right (interpretBody body "{\"details\":{\"runner\":\"llamacpp\"}}")
+        case replyValue result of
+          ShowModel info -> (showDetails info >>= showDetailsRunner) `shouldBe` Just "llamacpp"
+          other -> expectationFailure ("expected ordinary model description, got " <> show other)
+
+    it "reads Show's stored system prompt after an explicitly empty override" $ do
+      model <- fixtureModel
+      let operation = prepareShow ((defaultShowInput model False) {showSystemOverride = Just ""})
+      snd (singleRequest operation) `shouldBe` JSONBytes "{\"model\":\"fixture\",\"verbose\":false,\"system\":\"\"}"
+      body <- right (singleResponse operation 200)
+      result <- right (interpretBody body "{\"system\":\"stored system\"}")
+      case replyValue result of
+        ShowModel info -> showSystem info `shouldBe` Just "stored system"
+        other -> expectationFailure ("expected ordinary model description, got " <> show other)
+
+    it "keeps pre-override Show parameters and post-override Modelfile independently" $ do
+      model <- fixtureModel
+      options <- right (validateObject "{\"num_ctx\":4096}")
+      let operation = prepareShow ((defaultShowInput model False) {showOptions = Just options})
+      snd (singleRequest operation) `shouldBe` JSONBytes "{\"model\":\"fixture\",\"verbose\":false,\"options\":{\"num_ctx\":4096}}"
+      body <- right (singleResponse operation 200)
+      result <- right (interpretBody body "{\"parameters\":\"num_ctx 2048\",\"modelfile\":\"FROM fixture\\nPARAMETER num_ctx 4096\"}")
+      case replyValue result of
+        ShowModel info -> do
+          showParameters info `shouldBe` Just "num_ctx 2048"
+          showModelfile info `shouldBe` Just "FROM fixture\nPARAMETER num_ctx 4096"
+        other -> expectationFailure ("expected ordinary model description, got " <> show other)
+
+    it "retains independently valid Show thinking fields even if they contradict each other" $ do
+      model <- fixtureModel
+      body <- right (singleResponse (prepareShowDiscovery (defaultShowInput model False)) 200)
+      let raw = "{\"thinking\":{\"values\":[\"low\"],\"default\":\"high\"}}"
+      reply <- right (interpretBody body raw)
+      replyBytes reply `shouldBe` raw
+      case replyValue reply of
+        ShowDiscoveryModel description ->
+          showDiscoveryThinking description `shouldBe` DiscoveryPresent
+            (DiscoveryThinking (DiscoveryPresent [ThinkingLevel "low"]) (DiscoveryPresent (ThinkingLevel "high")))
+        other -> expectationFailure ("expected discovery model, got " <> show other)
 
     it "selects a runner and reads the model description with manifest summaries" $ do
       model <- fixtureModel
@@ -156,6 +235,17 @@ spec = do
         case replyValue result of
           ShowModel description -> showModelfile description `shouldBe` Just "FROM fixture"
           other -> expectationFailure ("expected cloud model description, got " <> show other)
+
+    it "retains a Cloud Show runner on the wire and accepts the proxied ordinary description" $ do
+      model <- just (mkModel "fixture:cloud")
+      let operation = prepareShow ((defaultShowInput model False) {showSelection = SelectRunner " llama.cpp "})
+      snd (singleRequest operation) `shouldBe` JSONBytes
+        "{\"model\":\"fixture:cloud\",\"verbose\":false,\"runner\":\" llama.cpp \"}"
+      body <- right (singleResponse operation 200)
+      result <- right (interpretBody body "{\"modelfile\":\"FROM fixture\"}")
+      case replyValue result of
+        ShowModel info -> (showModelfile info, showDetails info >>= showDetailsRunner) `shouldBe` (Just "FROM fixture", Nothing)
+        other -> expectationFailure ("expected ordinary Cloud description, got " <> show other)
 
   describe "opt-in prepared model discovery" $
     mapM_ (uncurry it) discoveryChecks

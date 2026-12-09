@@ -5,7 +5,7 @@ module Ollama.Internal.NativeInference
   ( encodeChat, encodeGenerate, decodeChat, decodeGenerate, decodeChatReply, decodeGenerateReply
   ) where
 
-import Control.Monad (unless, when)
+import Control.Monad (when)
 import Data.Aeson (Key, Object, Value, withObject, (.:), (.:!))
 import Data.Aeson.Decoding.ByteString (bsToTokens)
 import Data.Aeson.Decoding.Tokens (Tokens (TkText))
@@ -21,17 +21,12 @@ import Data.Int (Int64)
 import Data.Maybe (fromMaybe)
 import Data.Scientific (coefficient, toRealFloat)
 import Data.Text (Text)
-import qualified Data.Text as Text (all, breakOn, drop, isPrefixOf, isSuffixOf, length, null, span, take, unpack)
 import Data.Text.Encoding (decodeUtf8)
-import Data.Time
-  ( LocalTime (localTimeOfDay), TimeOfDay (todSec), ZonedTime (ZonedTime)
-  , addDays, localTimeToUTC, toGregorian, utc, utctDay, utctDayTime
-  )
-import Data.Time.Format.ISO8601
-  ( calendarFormat, localTimeFormat, parseFormatExtension, timeOfDayFormat, withUTCDesignator, zonedTimeFormat )
-import Ollama.GenerationFields (field, formatField, keepAliveField, optional, optionsField, probabilityFields)
+import Numeric.Natural (Natural)
+import Ollama.GenerationFields (Logprobs (..), field, formatField, keepAliveField, optional, optionsField, probabilityFields)
 import Ollama.Internal.CheckedJSON (checkStructure)
 import Ollama.Internal.ExactJSON (decodeExact)
+import Ollama.Internal.Timestamp (parseInferenceTimestamp)
 import Ollama.JSON (jsonSpace, objectEncoding, validateObject)
 import Ollama.Native.Contracts
   ( ChatInput, ChatOptions (..), ChatPart (..), GenerateInput, GenerateOptions (..), GeneratePart (..)
@@ -43,9 +38,10 @@ import Ollama.Native.Contracts
   )
 import qualified Ollama.Reply as Reply (nonnegative, optional)
 import Prelude
-  ( Bool (True), Double, Either (Left, Right), Maybe (Just, Nothing), String
-  , any, either, fail, foldMap, isInfinite, map, maybe, mempty, not, otherwise, pure, reverse, snd, traverse
-  , ($), (&&), (||), (.), (==), (/=), (>), (>=), (<=), (-), (<>), (<$>), (<*>), (=<<), (>>=)
+  ( Bool (False, True), Double, Either (Left, Right), Int, Maybe (Just, Nothing), String
+  , any, either, fail, foldMap, isInfinite, length, map, maybe, mempty, not, otherwise, pure
+  , reverse, toInteger, traverse, zip
+  , ($), (&&), (||), (.), (==), (>), (-), (<>), (<$>), (<*>), (=<<), (>>=)
   )
 
 encodeChat :: Bool -> InferenceControls -> Maybe [NativeToolDefinition] -> ChatInput -> LBS.ByteString
@@ -160,13 +156,13 @@ encodeToolCall call = Encoding.pairs $
     <> field "name" (toolCallName call)
     <> Encoding.pair "arguments" (objectEncoding (toolCallArguments call)))
 
-decodeChat :: Bool -> ByteString -> Either ProtocolError (ChatPart, Maybe Metrics)
+decodeChat :: Maybe Logprobs -> ByteString -> Either ProtocolError (ChatPart, Maybe Metrics)
 decodeChat = decodeChatWith [] (\_ -> pure)
 
-decodeChatReply :: Bool -> ByteString -> Either ProtocolError (InferenceReply ChatPart, Maybe Metrics)
+decodeChatReply :: Maybe Logprobs -> ByteString -> Either ProtocolError (InferenceReply ChatPart, Maybe Metrics)
 decodeChatReply = decodeChatWith remoteKeys parseRemote
 
-decodeChatWith :: [Key] -> (Object -> ChatPart -> Parser a) -> Bool -> ByteString
+decodeChatWith :: [Key] -> (Object -> ChatPart -> Parser a) -> Maybe Logprobs -> ByteString
   -> Either ProtocolError (a, Maybe Metrics)
 decodeChatWith extraKeys project includeLogprobs bytes =
   decodeInference (["message", "model", "created_at"] <> successKeys <> extraKeys) parseResponse bytes
@@ -189,16 +185,16 @@ decodeChatWith extraKeys project includeLogprobs bytes =
       <*> parseToolResult fields
       <*> pure probabilities
 
-decodeGenerate :: Bool -> ByteString -> Either ProtocolError (GeneratePart, Maybe Metrics)
+decodeGenerate :: Maybe Logprobs -> ByteString -> Either ProtocolError (GeneratePart, Maybe Metrics)
 decodeGenerate = decodeGenerateWith [] (\_ -> pure) (\_ -> pure)
 
-decodeGenerateReply :: Bool -> ByteString
+decodeGenerateReply :: Maybe Logprobs -> ByteString
   -> Either ProtocolError (InferenceReply GeneratePart, Maybe (Metrics, Maybe [Int64]))
 decodeGenerateReply = decodeGenerateWith remoteKeys parseRemote $ \fields metrics ->
   (,) metrics <$> Reply.optional fields "context"
 
 decodeGenerateWith :: [Key] -> (Object -> GeneratePart -> Parser a) -> (Object -> Metrics -> Parser terminal)
-  -> Bool -> ByteString -> Either ProtocolError (a, Maybe terminal)
+  -> Maybe Logprobs -> ByteString -> Either ProtocolError (a, Maybe terminal)
 decodeGenerateWith extraKeys project complete includeLogprobs bytes =
   -- Model and creation time may accompany an error as envelope context.
   decodeInference (["response", "thinking", "tool_calls", "context"] <> successKeys <> extraKeys) parseResponse bytes
@@ -223,44 +219,6 @@ parseRemote :: Object -> a -> Parser (InferenceReply a)
 parseRemote fields part = InferenceReply part
   <$> fields .:! "model" <*> fields .:! "created_at"
   <*> fields .:! "remote_model" <*> fields .:! "remote_host"
-
-parseInferenceTimestamp :: Text -> Parser Text
-parseInferenceTimestamp timestamp = do
-  let (whole, decimalAndOffset) = Text.span (\c -> c /= '.' && c /= ',') timestamp
-  -- A signed extended date and clock with a numeric offset fits in 26 characters.
-  unless (Text.length whole <= 26) (fail "invalid created_at timestamp")
-  bounded <- if Text.null decimalAndOffset
-    then pure whole
-    else do
-      let (digits, offset) = Text.span (\c -> '0' <= c && c <= '9') (Text.drop 1 decimalAndOffset)
-      unless (not (Text.null digits) && Text.length offset <= 6) (fail "invalid created_at timestamp")
-      when (Text.isPrefixOf "T24" (snd (Text.breakOn "T" whole))) $
-        unless (Text.all (== '0') digits) (fail "invalid created_at end-of-day fraction")
-      -- The calendar parser uses picosecond precision and backtracks over digits.
-      pure (whole <> "." <> Text.take 12 digits <> offset)
-  let calendarInput = Text.unpack bounded
-  -- The calendar parser converts offsets without checking their component ranges.
-  case reverse calendarInput of
-    m2 : m1 : ':' : h2 : h1 : sign : _ | offsetSign sign -> checkOffset [h1, h2] [m1, m2]
-    m2 : m1 : h2 : h1 : sign : _ | offsetSign sign -> checkOffset [h1, h2] [m1, m2]
-    h2 : h1 : sign : _ | offsetSign sign -> checkOffset [h1, h2] "00"
-    _ -> pure ()
-  ZonedTime local zone <- if Text.isSuffixOf "Z" bounded
-    then (\time -> ZonedTime time utc) <$> parseFormatExtension utcLocal calendarInput
-    else parseFormatExtension zoned calendarInput
-  when (todSec (localTimeOfDay local) >= 60) $ do
-    let instant = localTimeToUTC zone local
-        (_, _, nextDayOfMonth) = toGregorian (addDays 1 (utctDay instant))
-    -- Only the last UTC minute can produce a seconds-since-midnight value of 86400 or more.
-    unless (utctDayTime instant >= 86400 && nextDayOfMonth == 1) (fail "invalid created_at leap second")
-  pure timestamp
-  where
-    offsetSign sign = sign == '+' || sign == '-'
-    checkOffset :: String -> String -> Parser ()
-    checkOffset hours minutes =
-      unless (hours <= "23" && minutes <= "59") (fail "invalid created_at time zone offset")
-    utcLocal format = withUTCDesignator (localTimeFormat (calendarFormat format) (timeOfDayFormat format))
-    zoned format = zonedTimeFormat (calendarFormat format) (timeOfDayFormat format) format
 
 decodeInference :: [Key] -> (Object -> Parser a) -> ByteString -> Either ProtocolError a
 decodeInference conflictingKeys parseSuccess bytes = do
@@ -297,13 +255,19 @@ parseMetrics fields = Metrics
   where
     nonnegative key = traverse Reply.nonnegative =<< Reply.optional fields key
 
-responseLogprobs :: Bool -> Object -> Parser [Logprob]
-responseLogprobs requested fields
-  | requested = traverse (withObject "token logprobs" parseLogprob) =<< listField fields "logprobs"
-  | otherwise = pure []
+responseLogprobs :: Maybe Logprobs -> Object -> Parser [Logprob]
+responseLogprobs Nothing _ = pure []
+responseLogprobs (Just (Logprobs requestedCount)) fields =
+  traverse (withObject "token logprobs" parseLogprob) =<< listField fields "logprobs"
   where
-    parseLogprob record = Logprob <$> token record
-      <*> (traverse (withObject "alternative token" token) =<< listField record "top_logprobs")
+    parseLogprob record = do
+      generated <- token record
+      alternatives <- traverse (withObject "alternative token" token) =<< listField record "top_logprobs"
+      when (exceedsRequest requestedCount (length alternatives)) $
+        fail "top_logprobs contains more alternatives than requested"
+      pure (Logprob generated alternatives)
+    exceedsRequest :: Maybe Natural -> Int -> Bool
+    exceedsRequest count actual = maybe False (\limit -> toInteger actual > toInteger limit) count
     token record = do
       text <- record .: "token"
       probability <- record .: "logprob"
@@ -326,13 +290,12 @@ parseToolCalls :: Either String ByteString -> Object -> Parser [ToolCall]
 parseToolCalls raw fields
   | KeyMap.member "tool_calls" fields = do
       calls <- either fail pure (raw >>= requiredMember "tool_calls" >>= rawArrayItems)
-      traverse parseToolCall calls
+      values <- fields .: "tool_calls"
+      traverse (\(bytes, value) -> parseToolCall bytes value) (zip calls values)
   | otherwise = pure []
 
-parseToolCall :: ByteString -> Parser ToolCall
-parseToolCall bytes = do
-  value <- either fail pure (decodeExact bytes)
-  parseCall value
+parseToolCall :: ByteString -> Value -> Parser ToolCall
+parseToolCall bytes = parseCall
   where
     parseCall = withObject "tool call" $ \fields -> do
       callId <- fields .:! "id"

@@ -112,6 +112,21 @@ spec = do
           checkJSON (singleRequest operation) ConfiguredServer ConfiguredByExecutor "/api/embed"
             (JSONBytes ("{\"model\":\"fixture\",\"input\":" <> bytes <> "}"))
 
+    it "checks requested vector width after count, emptiness and uniformity" $ do
+      model <- fixtureModel
+      request <- right (embedInput model (TextInput (TextBatch ("one" :| ["two"])))
+        (defaultEmbedOptions {embedDimensions = Just 2}))
+      forM_ [PortableEmbed ConfiguredServer, PortableEmbed OllamaCloud, LocalEmbedExtensions] $ \target -> do
+        operation <- right (prepareEmbed target request)
+        body <- right (singleResponse operation 200)
+        let decode = interpretBody body
+        fmap (vectorWidth . replyValue) (decode "{\"embeddings\":[[1,2],[3,4]]}") `shouldBe` Right (Just 2)
+        decode "{\"embeddings\":[[1],[2]]}" `shouldBe` Left (InconsistentEmbeddingWidth 0 2 1)
+        decode "{\"embeddings\":[[1],[2,3]]}" `shouldBe` Left (InconsistentEmbeddingWidth 1 1 2)
+        decode "{\"embeddings\":[[1],[]]}" `shouldBe` Left (EmptyEmbeddingVector 1)
+        decode "{\"embeddings\":[[]]}" `shouldBe` Left (EmbeddingCardinality 2 1)
+        decode "{\"error\":\"denied\",\"future\":true}" `shouldBe` Left (ProviderError "denied")
+
   describe "prepared legacy embeddings" $ do
     it "encodes exactly one explicit prompt with the pinned field order and omission rules" $ do
       model <- fixtureModel

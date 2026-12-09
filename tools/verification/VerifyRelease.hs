@@ -1,7 +1,7 @@
 module Main (main) where
 
 import Control.Exception (bracket, bracket_)
-import Control.Monad (forM_, unless)
+import Control.Monad (forM_, unless, when)
 import qualified Data.ByteString as BS
 import qualified Data.ByteString.Char8 as B8
 import Data.Char (isSpace)
@@ -22,10 +22,18 @@ package = "ollama-api-0.1.3.0"
 stackFlags, strict, tests :: [String]
 stackFlags = ["--system-ghc","--no-install-ghc","--lock-file","error-on-write"]
 strict = ["--ghc-options=-Wall -Wcompat -Werror"]
-tests = ["test","--run-tests","--rerun-tests","--ta","--seed=9124"] ++ strict
+tests = ["test","--run-tests","--rerun-tests","--ta","--ignore-dot-hspec --seed=9124"] ++ strict
 
 stack :: [String] -> IO ()
 stack = callProcess "stack" . (stackFlags ++)
+
+-- Hspec reads environment options and per-directory configuration even when
+-- Stack explicitly runs a test suite. Apply the same isolation to both builds.
+stackTest :: [String] -> [String] -> IO ()
+stackTest settings targets = do
+  hspec <- filter (isPrefixOf "HSPEC_" . fst) <$> getEnvironment
+  bracket_ (mapM_ (unsetEnv . fst) hspec) (mapM_ (uncurry setEnv) hspec) $
+    stack (settings ++ tests ++ targets)
 
 output :: FilePath -> [String] -> IO String
 output cmd args = reverse . dropWhile (== '\n') . reverse <$> readProcess cmd args ""
@@ -114,21 +122,14 @@ verifyRelease root checker compiler = do
         output "ghc" ["--numeric-version"] >>= \v -> require (v == "9.10.3") "Wrong policy compiler"
         check ["source",root]
         check ["doc-links",root]
-        importFixtures checker work
+        when primary (importFixtures checker work)
       let stage = work </> "staging"
           cabalDist = work </> "cabal-sdist"
+          inventory = cabalDist </> package <.> "list"
       createDirectory stage
-      forM_ (words "LICENSE package.yaml README.md CHANGELOG.md CONTRIBUTING.md SECURITY.md AGENTS.md CLAUDE.md GEMINI.md src test examples") $ \f -> copyTree f (stage </> f)
-      forM_ [ "docs/README.md", "docs/user/README.md"
-            , "docs/developer/architecture/ollama-server-compatibility.md", "docs/developer/architecture/README.md"
-            , "docs/developer/architecture/api-components.puml", "docs/developer/architecture/api-components.svg"
-            , "docs/developer/architecture/streaming-chat.puml", "docs/developer/architecture/streaming-chat.svg"
-            , "docs/user/public-api-guide.md", "docs/user/cookbook.md"
-            , ".agents/HARNESS.md", "docs/developer/requirements/scrapbook.md"
-            , "docs/developer/requirements/future.md"
-            , ".agents/present.md", ".agents/past.md", ".github/copilot-instructions.md" ] $ \f -> do
-        createDirectoryIfMissing True (takeDirectory (stage </> f))
-        copyFile f (stage </> f)
+      callProcess "cabal" ["sdist", "--list-only", "--output-directory=" ++ cabalDist]
+      check ["stage-source",root,inventory,stage]
+      when primary (sourceInventoryFixtures checker root work inventory)
       let configure dir pkgs = do
             writeFile (dir </> "stack.yaml") (unlines (settings ++ ["packages:"] ++ map ("  - " ++) pkgs))
             copyFile (project ++ ".lock") (dir </> "stack.yaml.lock")
@@ -136,12 +137,15 @@ verifyRelease root checker compiler = do
       withCurrentDirectory stage $
         stack ["--hpack-force","config","build-files"]
       callProcess "cmp" ["ollama-api.cabal",stage </> "ollama-api.cabal"]
-      let backslash = work </> "source\\with-backslash"
-      copyTree stage backslash
-      let manifest = "tools/verification/legacy-0.1.2.0.sha256"
-      createDirectoryIfMissing True (takeDirectory (backslash </> manifest))
-      copyFile manifest (backslash </> manifest)
-      withVar "PATH" policyPath (check ["source",backslash])
+      -- The regression concerns the pinned source checker, not the library
+      -- compiler. Run it in the primary job for each checked revision.
+      when primary $ do
+        let backslash = work </> "source\\with-backslash"
+            manifest = "tools/verification/legacy-0.1.2.0.sha256"
+        copyTree stage backslash
+        createDirectoryIfMissing True (takeDirectory (backslash </> manifest))
+        copyFile manifest (backslash </> manifest)
+        withVar "PATH" policyPath (check ["source",backslash])
       check ["archive-fixtures"]
       input <- case supplied of
         Just candidate -> pure candidate
@@ -155,7 +159,7 @@ verifyRelease root checker compiler = do
           extracted = external </> package
       createDirectoryIfMissing True external
       copyFile input archive
-      stack (["--stack-yaml",project] ++ tests ++ ["ollama-api"])
+      stackTest ["--stack-yaml",project] ["ollama-api"]
       check ["archive",root,archive,external]
       callProcess "sha256sum" ["--",archive]
       packageArchiveFixtures checker root work archive external
@@ -164,6 +168,20 @@ verifyRelease root checker compiler = do
         configure "." [package,"consumer"]
         consumerChecks checker root archives
       putStrLn ("Verified the release archive and consumer at Git revision " ++ revision)
+
+sourceInventoryFixtures :: FilePath -> FilePath -> FilePath -> FilePath -> IO ()
+sourceInventoryFixtures checker root work inventory = do
+  paths <- lines <$> readFile inventory
+  let stage = work </> "rejected-staging"
+      invalid = work </> "invalid-source.list"
+      expected = "./docs/user/cookbook.md"
+  createDirectory stage
+  require (expected `elem` paths) "Cabal inventory fixture needs the cookbook"
+  forM_ [("missing-source", filter (/= expected) paths, "Missing: [\"docs/user/cookbook.md\"]"),
+         ("extra-source", "./unreviewed.txt" : paths, "extra: [\"unreviewed.txt\"]")] $ \(name, entries, diagnostic) -> do
+    writeFile invalid (unlines entries)
+    expectFailure (work </> name <.> "log") [diagnostic] checker ["stage-source",root,invalid,stage]
+    listDirectory stage >>= \files -> require (null files) "Rejected source inventory copied files"
 
 importFixtures :: FilePath -> FilePath -> IO ()
 importFixtures checker work = do
@@ -288,7 +306,7 @@ consumerChecks checker root work = do
   copyFile (consumer "Main.hs") "consumer/Main.hs"
   copyFile (package </> "test/native/DiscoveryChecks.hs") "consumer/DiscoveryChecks.hs"
   copyFile (consumer "consumer.cabal.in") "consumer/ollama-api-consumer.cabal"
-  stack (tests ++ ["ollama-api","ollama-api-consumer"])
+  stackTest [] ["ollama-api","ollama-api-consumer"]
   stack ["exec","ollama-api-consumer"]
   let binary = "example-build/ollama-offline"
   stack (ghcArgs ++ ["--make","-i","-i" ++ example ""] ++ visibility ++ packages ["base","aeson","bytestring","text",package]
@@ -340,7 +358,7 @@ consumerChecks checker root work = do
             imports = modName ++ if null member then "" else " (" ++ member ++ ")"
         writeFile src ("module Probe where\nimport " ++ imports ++ "\n")
         reject stem [modName,reason] (["-fno-code","-i","-hide-all-packages"] ++ packages ["base",package] ++ [src])
-  forM_ (words "CheckedJSON ExactJSON JSONEndpoint NativeDecision NativeInference NativeModels") $ \m ->
+  forM_ (words "CheckedJSON ExactJSON JSONEndpoint NativeDecision NativeInference NativeModels Timestamp") $ \m ->
     rejectImport ("Ollama.Internal." ++ m) "" "hidden module"
   forM_ (words "decodeChecked scanNumbers validateDocument valueRemainder") $ \name ->
     rejectImport "Ollama.JSON" name "does not export"

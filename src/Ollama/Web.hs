@@ -1,3 +1,4 @@
+{-# LANGUAGE BangPatterns #-}
 {-# LANGUAGE NoImplicitPrelude #-}
 {-# LANGUAGE OverloadedStrings #-}
 
@@ -11,15 +12,17 @@ module Ollama.Web
   , mkFetchRequest
   , encodeSearch
   , encodeFetch
-  , decodeSearch
+  , searchRequestCodec
+  , decodeSearch, decodeSearchFor
   , decodeFetch
   ) where
 
 import Prelude
-  ( Bool (False), Either (Left, Right), Eq, Maybe (Just), Show, String, elem, map, maybe, not, null
-  , otherwise, ($), (<=), (++), (<$>), (<*>)
+  ( Bool (False), Either (Left, Right), Eq, Int, Maybe (Just, Nothing), Show, String, elem, fail, fromIntegral, length, map, maybe, not, null
+  , otherwise, pure, snd, ($), (<=), (>), (++), (<$>), (<*>)
   )
 
+import Control.Monad (when)
 import Data.Aeson (FromJSON (parseJSON), encode, object, withObject, (.:), (.:?), (.=))
 import qualified Data.ByteString.Lazy as LBS (ByteString)
 import Data.Int (Int64)
@@ -27,7 +30,7 @@ import Data.Char (toLower)
 import Data.Text (Text)
 import qualified Data.Text as Text (null, strip, unpack)
 import Ollama.JSON (optionalField)
-import Ollama.Reply (FixedFields (..), ReplyDecoder, decodeReply)
+import Ollama.Reply (FixedFields (..), ReplyDecoder, decodeExclusiveReply, decodeReply)
 import Network.URI (URI (uriAuthority, uriScheme), URIAuth (uriRegName, uriUserInfo), parseURI)
 import Ollama.Internal.JSONEndpoint (JSONEndpoint, postJSON)
 
@@ -45,6 +48,7 @@ mkSearchRequest :: Text -> Maybe Int64 -> Either String SearchRequest
 mkSearchRequest query count
   | Text.null (Text.strip query) = Left "--query requires a nonblank search query"
   | maybe False (<= 0) count = Left "--max-results requires a positive count"
+  | maybe False (> 10) count = Left "--max-results allows at most 10 results"
   | otherwise = Right (SearchRequest query count)
 
 mkFetchRequest :: Text -> Either String FetchRequest
@@ -73,8 +77,28 @@ data FetchResult = FetchResult (Maybe Text) (Maybe Text) (Maybe [Text])
   deriving (Eq, Show)
 
 decodeSearch :: ReplyDecoder [SearchResult]
-decodeSearch = decodeReply (FixedFields [] [("results", FixedFields ["title", "url", "content"] [])])
-  (.: "results")
+decodeSearch = decodeSearchWith Nothing
+
+-- | Apply the hosted endpoint's ceiling to a reply for this request.
+decodeSearchFor :: SearchRequest -> ReplyDecoder [SearchResult]
+decodeSearchFor request = snd (searchRequestCodec request)
+
+-- | Encode a search request and select its response decoder. The decoder
+-- captures the effective result limit without retaining the query.
+searchRequestCodec :: SearchRequest -> (LBS.ByteString, ReplyDecoder [SearchResult])
+searchRequestCodec request@(SearchRequest _ count) =
+  (encodeSearch request, decodeSearchWith (Just limit))
+  where
+    !limit = maybe 5 fromIntegral count
+
+decodeSearchWith :: Maybe Int -> ReplyDecoder [SearchResult]
+decodeSearchWith limit = decodeExclusiveReply fields $ \body -> do
+  results <- body .: "results"
+  when (maybe False (length results >) limit) $
+    fail "web search returned more results than requested"
+  pure results
+  where
+    fields = FixedFields [] [("results", FixedFields ["title", "url", "content"] [])]
 
 decodeFetch :: ReplyDecoder FetchResult
 decodeFetch = decodeReply (FixedFields ["title", "content", "links"] []) $ \fields ->

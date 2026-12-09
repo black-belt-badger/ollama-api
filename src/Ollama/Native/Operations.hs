@@ -24,6 +24,7 @@ module Ollama.Native.Operations
     -- * Chat and text generation
   , prepareChat, prepareChatStream, prepareGenerate, prepareGenerateStream
   , prepareNativeChat, prepareNativeChatStream, prepareNativeGenerate, prepareNativeGenerateStream
+  , InferenceInputError (..), validateConfiguredChat, validateConfiguredGenerate
 
     -- * Embeddings
   , prepareEmbed, prepareEmbedWithRunner, prepareLegacyEmbeddings
@@ -50,7 +51,8 @@ module Ollama.Native.Operations
   , prepareWebSearchExperimental, prepareWebFetchExperimental, prepareModelRecommendations
   ) where
 
-import Data.Aeson (Key, Object, Value (Null, Object, String), withObject, (.:), (.:?))
+import Control.Monad (unless)
+import Data.Aeson (Object, Value (Null, Object, String), withObject, (.:), (.:?))
 import qualified Data.Aeson as Aeson (toEncoding)
 import Data.Aeson.Decoding.ByteString (bsToTokens)
 import Data.Aeson.Decoding.Tokens
@@ -58,7 +60,7 @@ import Data.Aeson.Decoding.Tokens
   , Tokens (TkArrayOpen, TkNumber, TkRecordOpen, TkText)
   )
 import qualified Data.Aeson.Encoding as Encoding (Encoding, encodingToLazyByteString, list, pair, pairs, unsafeToEncoding)
-import qualified Data.Aeson.KeyMap as KeyMap (lookup, member)
+import qualified Data.Aeson.KeyMap as KeyMap (lookup)
 import Data.Aeson.Types (Parser, parseEither, parseMaybe)
 import Data.ByteString (ByteString)
 import qualified Data.ByteString as BS (drop, isPrefixOf, length, null, take)
@@ -67,6 +69,7 @@ import qualified Data.ByteString.Builder as Builder (byteString)
 import qualified Data.ByteString.Char8 as Char8 (dropWhile, dropWhileEnd, uncons)
 import qualified Data.ByteString.Lazy as LBS (ByteString, toStrict)
 import Data.Char (isHexDigit)
+import Data.Foldable (foldl')
 import Data.Int (Int64)
 import qualified Data.List.NonEmpty as NonEmpty (length, toList)
 import Data.Scientific (toRealFloat)
@@ -83,7 +86,8 @@ import qualified Ollama.Chat as Chat (chatEndpoint)
 import qualified Ollama.Delete as Delete (deleteContentType, deleteMethod, deletePath, deleteSuccessStatus, encodeDeleteRequest)
 import qualified Ollama.Embed as Embed (embedEndpoint, legacyEmbeddingsEndpoint)
 import qualified Ollama.Generate as Generate (generateEndpoint)
-import Ollama.GenerationFields (field, keepAliveField, optional, optionsField)
+import Numeric.Natural (Natural)
+import Ollama.GenerationFields (Logprobs (topAlternatives), field, keepAliveField, optional, optionsField)
 import Ollama.Internal.CheckedJSON (checkStructure, jsonSpace)
 import Ollama.Internal.ExactJSON (decodeExact)
 import Ollama.Internal.JSONEndpoint
@@ -119,14 +123,14 @@ import Ollama.Native.Contracts
   , mediaItemFields, modelText, nonEmptyTextValue
   )
 import qualified Ollama.Reply as Reply
-  ( FixedFields (..), ReplyDecoder, decodeReply, nonnegative, optional, replyFields, replyValue )
+  ( FixedFields (..), ReplyDecoder, decodeExclusiveReply, decodeReply, nonnegative, optional, replyFields, replyValue )
 import qualified Ollama.SystemOne as SystemOne (decodeSystemOneResponse, encodeSystemOneRequest, systemOneEndpoint)
-import qualified Ollama.Web as Web (decodeFetch, decodeSearch, encodeFetch, encodeSearch, fetchEndpoint, searchEndpoint)
+import qualified Ollama.Web as Web (decodeFetch, encodeFetch, fetchEndpoint, searchEndpoint, searchRequestCodec)
 import Prelude
   ( Bool (False, True), Double, Either (Left, Right), Eq, Int, Maybe (Just, Nothing), Show, String
-  , all, any, either, elem, fail, fmap, foldMap, fromInteger, isInfinite, length, lookup, map, maybe, mempty, not, null
-  , otherwise, pure, reverse, snd, traverse
-  , ($), (.), (/=), (==), (<=), (>=), (+), (-), (<>), (<$), (<$>), (<*>), (=<<), (>>=), (&&), (||)
+  , all, either, elem, fail, fmap, foldMap, fromInteger, fromIntegral, isInfinite, length, lookup, map, maxBound, maybe, mempty, not, null
+  , otherwise, pure, reverse, snd, toInteger, traverse
+  , ($), (.), (/=), (==), (>), (<=), (>=), (+), (-), (<>), (<$), (<$>), (<*>), (=<<), (>>=), (&&), (||)
   )
 
 -- | Request metadata. The path is origin-relative and the query is encoded
@@ -282,77 +286,131 @@ decodeNativeError bytes =
 -- <https://github.com/black-belt-badger/ollama-api/blob/e0bb0d099b2f511764c1ed2db1586d1ee4fdd22c/docs/user/cookbook.md#chat-and-generate Chat and Generate recipes>
 -- compare the configured-server and direct-cloud requests.
 prepareChat :: Destination -> ChatInput -> PreparedSingle ChatFinal
-prepareChat destination input =
-  let !logprobs = chatProbabilityRequested input
-  in prepareJSON destination Chat.chatEndpoint (encodeChat False defaultInferenceControls Nothing input)
-       (RequiredBody (singleInference ChatFinal (decodeChat logprobs)))
+prepareChat destination = prepareInferenceSingle destination . chatOperation
 
 -- | Prepare streamed Chat. 'streamResponse' selects the record decoder
 -- for the actual status. The
 -- <https://github.com/black-belt-badger/ollama-api/blob/e0bb0d099b2f511764c1ed2db1586d1ee4fdd22c/docs/user/public-api-guide.md#display-the-same-answer-a-piece-at-a-time Chat walkthrough>
 -- shows how to frame the response and display each delta.
 prepareChatStream :: Destination -> ChatInput -> PreparedStream ChatPart ChatFinal
-prepareChatStream destination input =
-  let !logprobs = chatProbabilityRequested input
-  in prepareJSONStream destination Chat.chatEndpoint (encodeChat True defaultInferenceControls Nothing input)
-       (streamInference ChatFinal (decodeChat logprobs))
+prepareChatStream destination = prepareInferenceStream destination . chatOperation
+
+-- Force the settings projection before building the decoder so retaining the
+-- decoder alone lets the request input be collected before the first reply.
+chatOperation :: ChatInput -> InferenceOperation ChatPart ChatFinal
+chatOperation input = InferenceOperation Chat.chatEndpoint
+  (\streaming -> encodeChat streaming defaultInferenceControls Nothing input)
+  (streamInference ChatFinal (decodeChat logprobs))
+  where
+    !logprobs = chatLogprobOptions input
 
 -- | Prepare single Generate for the selected destination, including validated
 -- completion.
 prepareGenerate :: Destination -> GenerateInput -> PreparedSingle GenerateFinal
-prepareGenerate destination input =
-  let !logprobs = generateProbabilityRequested input
-  in prepareJSON destination Generate.generateEndpoint
-       (encodeGenerate False defaultInferenceControls Nothing Nothing input)
-       (RequiredBody (singleInference GenerateFinal (decodeGenerate logprobs)))
+prepareGenerate destination = prepareInferenceSingle destination . generateOperation
 
 -- | Prepare streamed Generate. Treat the terminal part as the final delta exactly
 -- once.
 prepareGenerateStream :: Destination -> GenerateInput -> PreparedStream GeneratePart GenerateFinal
-prepareGenerateStream destination input =
-  let !logprobs = generateProbabilityRequested input
-  in prepareJSONStream destination Generate.generateEndpoint
-       (encodeGenerate True defaultInferenceControls Nothing Nothing input)
-       (streamInference GenerateFinal (decodeGenerate logprobs))
+prepareGenerateStream destination = prepareInferenceStream destination . generateOperation
+
+generateOperation :: GenerateInput -> InferenceOperation GeneratePart GenerateFinal
+generateOperation input = InferenceOperation Generate.generateEndpoint
+  (\streaming -> encodeGenerate streaming defaultInferenceControls Nothing Nothing input)
+  (streamInference GenerateFinal (decodeGenerate logprobs))
+  where
+    !logprobs = generateLogprobOptions input
 
 -- | Opt into configured-server Chat controls and per-record remote origin metadata.
 -- A supplied list of 'NativeToolDefinition's replaces the input's standard tool
 -- list. 'Nothing' uses the input's tools. 'Just' @[]@ sends @"tools":[]@.
+--
+-- Explicit Cloud references bypass local runner selection. For manifest-backed
+-- remote Chat, the server normalizes @runner@ and uses it to select the local
+-- manifest, which determines the remote target. The server clears @runner@
+-- before forwarding in both cases.
 prepareNativeChat :: InferenceControls -> Maybe [NativeToolDefinition] -> ChatInput
   -> PreparedSingle (InferenceReply ChatFinal)
-prepareNativeChat controls tools input =
-  let !logprobs = chatProbabilityRequested input
-  in prepareJSON ConfiguredServer Chat.chatEndpoint (encodeChat False controls tools input)
-       (RequiredBody (singleInference (completeRemote ChatFinal) (decodeChatReply logprobs)))
+prepareNativeChat controls tools = prepareInferenceSingle ConfiguredServer . nativeChatOperation controls tools
 
 -- | Streaming form of 'prepareNativeChat'.
 prepareNativeChatStream :: InferenceControls -> Maybe [NativeToolDefinition] -> ChatInput
   -> PreparedStream (InferenceReply ChatPart) (InferenceReply ChatFinal)
-prepareNativeChatStream controls tools input =
-  let !logprobs = chatProbabilityRequested input
-  in prepareJSONStream ConfiguredServer Chat.chatEndpoint (encodeChat True controls tools input)
-       (streamInference (completeRemote ChatFinal) (decodeChatReply logprobs))
+prepareNativeChatStream controls tools = prepareInferenceStream ConfiguredServer . nativeChatOperation controls tools
+
+nativeChatOperation :: InferenceControls -> Maybe [NativeToolDefinition] -> ChatInput
+  -> InferenceOperation (InferenceReply ChatPart) (InferenceReply ChatFinal)
+nativeChatOperation controls tools input = InferenceOperation Chat.chatEndpoint
+  (\streaming -> encodeChat streaming controls tools input)
+  (streamInference (completeRemote ChatFinal) (decodeChatReply logprobs))
+  where
+    !logprobs = chatLogprobOptions input
 
 -- | Opt into configured-server Generate controls, an optional Go prompt
 -- template override, an optional deprecated continuation token vector,
 -- and remote origin metadata. Supply a previous t'NativeGenerateFinal'
 -- context to continue generation. 'Nothing' omits @context@ and
--- 'Just' @[]@ sends an explicit empty array. The server rejects a template
--- override or nonempty context in raw mode.
+-- 'Just' @[]@ sends an explicit empty array and suppresses the local model's
+-- default messages. Raw mode omits the system prompt. Use
+-- 'validateConfiguredGenerate' to check conflicting local options before
+-- preparation.
+--
+-- Explicit Cloud references bypass local runner selection. For manifest-backed
+-- remote Generate, the server normalizes @runner@ and uses it to select the local
+-- manifest, which determines the remote target. The server clears @runner@
+-- before forwarding in both cases.
 prepareNativeGenerate :: InferenceControls -> Maybe NonEmptyText -> Maybe [Int64] -> GenerateInput
   -> PreparedSingle (InferenceReply NativeGenerateFinal)
-prepareNativeGenerate controls template context input =
-  let !logprobs = generateProbabilityRequested input
-  in prepareJSON ConfiguredServer Generate.generateEndpoint (encodeGenerate False controls template context input)
-       (RequiredBody (singleInference completeNativeGenerate (decodeGenerateReply logprobs)))
+prepareNativeGenerate controls template context =
+  prepareInferenceSingle ConfiguredServer . nativeGenerateOperation controls template context
 
 -- | Streaming form of 'prepareNativeGenerate'.
 prepareNativeGenerateStream :: InferenceControls -> Maybe NonEmptyText -> Maybe [Int64] -> GenerateInput
   -> PreparedStream (InferenceReply GeneratePart) (InferenceReply NativeGenerateFinal)
-prepareNativeGenerateStream controls template context input =
-  let !logprobs = generateProbabilityRequested input
-  in prepareJSONStream ConfiguredServer Generate.generateEndpoint (encodeGenerate True controls template context input)
-       (streamInference completeNativeGenerate (decodeGenerateReply logprobs))
+prepareNativeGenerateStream controls template context =
+  prepareInferenceStream ConfiguredServer . nativeGenerateOperation controls template context
+
+nativeGenerateOperation :: InferenceControls -> Maybe NonEmptyText -> Maybe [Int64] -> GenerateInput
+  -> InferenceOperation (InferenceReply GeneratePart) (InferenceReply NativeGenerateFinal)
+nativeGenerateOperation controls template context input = InferenceOperation Generate.generateEndpoint
+  (\streaming -> encodeGenerate streaming controls template context input)
+  (streamInference completeNativeGenerate (decodeGenerateReply logprobs))
+  where
+    !logprobs = generateLogprobOptions input
+
+-- | Option conflicts checked against the pinned configured-server profile.
+data InferenceInputError
+  = TooManyLogprobAlternatives Natural
+  | RawGenerateTemplate
+  | RawGenerateContext
+  | RawGenerateSuffix
+  deriving (Eq, Show)
+
+-- | Check the configured server's @top_logprobs@ range before preparing Chat.
+validateConfiguredChat :: ChatInput -> Either InferenceInputError ()
+validateConfiguredChat = validateConfiguredLogprobs . chatLogprobOptions
+
+-- | Check the local Generate option combinations in either streaming mode.
+-- The encoder omits system text in raw mode, which permits an explicit empty
+-- continuation. A nonempty suffix in raw mode would trigger an insert
+-- capability check without performing insertion.
+validateConfiguredGenerate :: Maybe NonEmptyText -> Maybe [Int64] -> GenerateInput
+  -> Either InferenceInputError ()
+validateConfiguredGenerate template context input = do
+  validateConfiguredLogprobs (generateLogprobOptions input)
+  case generateRaw options of
+    Just True
+      | Just _ <- template -> Left RawGenerateTemplate
+      | maybe False (not . null) context -> Left RawGenerateContext
+      | maybe False (not . Text.null) (generateSuffix options) -> Left RawGenerateSuffix
+    _ -> Right ()
+  where
+    (_, _, _, options) = generateInputFields input
+
+validateConfiguredLogprobs :: Maybe Logprobs -> Either InferenceInputError ()
+validateConfiguredLogprobs settings = case settings >>= topAlternatives of
+  Just count | count > 20 -> Left (TooManyLogprobAlternatives count)
+  _ -> Right ()
 
 completeNativeGenerate :: InferenceReply GeneratePart -> (Metrics, Maybe [Int64]) -> InferenceReply NativeGenerateFinal
 completeNativeGenerate reply (metrics, context) = completeRemote complete reply metrics
@@ -363,20 +421,24 @@ completeRemote :: (part -> Metrics -> final) -> InferenceReply part -> Metrics -
 completeRemote complete reply metrics =
   reply {inferenceReplyValue = complete (inferenceReplyValue reply) metrics}
 
-chatProbabilityRequested :: ChatInput -> Bool
-chatProbabilityRequested input =
-  let (_, _, options) = chatInputFields input in requestsLogprobs (chatInferenceOptions options)
+chatLogprobOptions :: ChatInput -> Maybe Logprobs
+chatLogprobOptions input =
+  let (_, _, options) = chatInputFields input in inferenceLogprobs (chatInferenceOptions options)
 
-generateProbabilityRequested :: GenerateInput -> Bool
-generateProbabilityRequested input =
-  let (_, _, _, options) = generateInputFields input in requestsLogprobs (generateInferenceOptions options)
+generateLogprobOptions :: GenerateInput -> Maybe Logprobs
+generateLogprobOptions input =
+  let (_, _, _, options) = generateInputFields input in inferenceLogprobs (generateInferenceOptions options)
 
-requestsLogprobs :: InferenceOptions -> Bool
-requestsLogprobs = maybe False (\_ -> True) . inferenceLogprobs
+data InferenceOperation part final = InferenceOperation JSONEndpoint (Bool -> LBS.ByteString)
+  (ByteString -> Either ProtocolError (Record part final))
 
-singleInference :: (part -> terminal -> final)
-  -> (ByteString -> Either ProtocolError (part, Maybe terminal)) -> ByteString -> Either ProtocolError final
-singleInference complete decode = decodeSingle (streamInference complete decode)
+prepareInferenceSingle :: Destination -> InferenceOperation part final -> PreparedSingle final
+prepareInferenceSingle destination (InferenceOperation endpoint encode decode) =
+  prepareJSON destination endpoint (encode False) (RequiredBody (decodeSingle decode))
+
+prepareInferenceStream :: Destination -> InferenceOperation part final -> PreparedStream part final
+prepareInferenceStream destination (InferenceOperation endpoint encode decode) =
+  prepareJSONStream destination endpoint (encode True) decode
 
 streamInference :: (part -> terminal -> final) -> (ByteString -> Either ProtocolError (part, Maybe terminal))
   -> ByteString -> Either ProtocolError (Record part final)
@@ -393,12 +455,14 @@ decodeSingle decode bytes = do
 
 -- | Prepare embeddings for the selected input profile. The decoder checks
 -- the vector count against the encoded inputs and requires nonempty vectors
--- of consistent width. An explicit local empty batch expects zero vectors.
+-- of consistent width that matches requested dimensions. An explicit local
+-- empty batch expects zero vectors.
 prepareEmbed :: EmbedTarget -> EmbedRequest -> Either InputError (PreparedSingle (Reply Embeddings))
 prepareEmbed target = prepareEmbedding target Nothing
 
 -- | Select the runner for a configured-server embedding request. This uses
 -- the local embedding profile, including media and load-only empty input.
+-- The configured server drops the runner for an explicit Cloud model reference.
 prepareEmbedWithRunner :: NonEmptyText -> EmbedRequest -> Either InputError (PreparedSingle (Reply Embeddings))
 prepareEmbedWithRunner runner = prepareEmbedding LocalEmbedExtensions (Just runner)
 
@@ -406,15 +470,17 @@ prepareEmbedding :: EmbedTarget -> Maybe NonEmptyText -> EmbedRequest
   -> Either InputError (PreparedSingle (Reply Embeddings))
 prepareEmbedding target runner request = do
   (!count, inputEncoding) <- encodeEmbedInput target input
-  let bytes = Encoding.encodingToLazyByteString $ Encoding.pairs $
+  -- Bind only the response dimensions, independently of the model options.
+  let !dimensions = embedDimensions options
+      bytes = Encoding.encodingToLazyByteString $ Encoding.pairs $
         field "model" (modelText model)
         <> Encoding.pair "input" inputEncoding
         <> optional "truncate" (embedTruncate options)
-        <> optional "dimensions" (embedDimensions options)
+        <> optional "dimensions" dimensions
         <> foldMap keepAliveField (embedKeepAlive options)
         <> foldMap optionsField (embedModelOptions options)
         <> optional "runner" (nonEmptyTextValue <$> runner)
-  pure (prepareJSON destination Embed.embedEndpoint bytes (RequiredBody (decodeEmbeddings count)))
+  pure (prepareJSON destination Embed.embedEndpoint bytes (RequiredBody (decodeEmbeddings count dimensions)))
   where
     (model, input, options) = embedRequestFields request
     destination = case target of
@@ -441,28 +507,12 @@ encodeMediaItem item = Encoding.pairs $
     (text, image, audio) = mediaItemFields item
     base64 = decodeUtf8 . Base64.encode
 
-decodeEmbeddings :: Int -> ByteString -> Either ProtocolError (Reply Embeddings)
-decodeEmbeddings expected bytes = case Reply.decodeReply fixedFields parseEmbeddings bytes of
-  Left problem -> Left (MalformedResponse problem)
-  Right (Left providerError) -> embeddingProviderError embeddingKeys bytes providerError
-  Right (Right reply) -> reply <$ validateVectors expected (Reply.replyValue reply)
+decodeEmbeddings :: Int -> Maybe Int64 -> ByteString -> Either ProtocolError (Reply Embeddings)
+decodeEmbeddings expected dimensions bytes = do
+  reply <- providerResult (Reply.decodeExclusiveReply fields parseEmbeddings) bytes
+  reply <$ validateVectors expected dimensions (Reply.replyValue reply)
   where
-    fixedFields = Reply.FixedFields embeddingKeys []
-
-embeddingKeys :: [Key]
-embeddingKeys = ["embeddings", "model", "total_duration", "load_duration", "prompt_eval_count"]
-
--- The existing Reply decoder recognizes error envelopes. Check for mixed
--- success fields on that path before presenting the error as a provider error.
-embeddingProviderError :: [Key] -> ByteString -> Text -> Either ProtocolError a
-embeddingProviderError successKeys bytes message =
-  case decodeExact bytes >>= parseEither (withObject "embedding error" hasSuccessFields) of
-    Left problem -> Left (MalformedResponse problem)
-    Right () -> Left (ProviderError message)
-  where
-    hasSuccessFields fields
-      | any (\key -> KeyMap.member key fields) successKeys = fail "Ollama error object contains embedding fields"
-      | otherwise = pure ()
+    fields = Reply.FixedFields ["embeddings", "model", "total_duration", "load_duration", "prompt_eval_count"] []
 
 parseEmbeddings :: Object -> Parser Embeddings
 parseEmbeddings fields = do
@@ -476,12 +526,19 @@ parseEmbeddings fields = do
   where
     nonnegative key = traverse Reply.nonnegative =<< Reply.optional fields key
 
-validateVectors :: Int -> Embeddings -> Either ProtocolError ()
-validateVectors expected result
+validateVectors :: Int -> Maybe Int64 -> Embeddings -> Either ProtocolError ()
+validateVectors expected dimensions result
   -- Cardinality takes precedence, then any empty vector, then width.
   | actual /= expected = Left (EmbeddingCardinality expected actual)
   | Just index <- firstEmpty 0 items = Left (EmptyEmbeddingVector index)
-  | Just width <- vectorWidth result = checkWidths width 0 items
+  | Just width <- vectorWidth result = do
+      checkWidths width 0 items
+      case dimensions of
+        Just requested | toInteger requested /= toInteger width ->
+          if toInteger requested > toInteger (maxBound :: Int)
+            then Left (MalformedResponse "requested embedding dimensions exceed the supported vector length")
+            else Left (InconsistentEmbeddingWidth 0 (fromIntegral requested) width)
+        _ -> Right ()
   | otherwise = Right ()
   where
     items = vectors result
@@ -514,12 +571,9 @@ prepareLegacyEmbeddings request =
       | otherwise = field "runner" runner
 
 decodeLegacyEmbeddings :: ByteString -> Either ProtocolError (Reply LegacyEmbeddings)
-decodeLegacyEmbeddings bytes = case Reply.decodeReply (Reply.FixedFields keys []) parse bytes of
-  Left problem -> Left (MalformedResponse problem)
-  Right (Left message) -> embeddingProviderError keys bytes message
-  Right (Right reply) -> Right reply
+decodeLegacyEmbeddings bytes = providerResult (Reply.decodeExclusiveReply fields parse) bytes
   where
-    keys = ["embedding"]
+    fields = Reply.FixedFields ["embedding"] []
     parse _ = LegacyEmbeddings <$> either fail pure (legacyEmbeddingComponents bytes)
 
 -- decodeReply has checked the object and its delimiters before calling this
@@ -685,14 +739,17 @@ encodePull streaming (PullInput model runner insecure) = case runner of
 
 -- | Prepare a single push progress response for the selected model.
 preparePush :: PushInput -> PreparedSingle (Reply Progress)
-preparePush (PushInput model insecure) =
-  lifecycleSingle (Native.transferEndpoint Native.Push) (Native.encodeTransfer model (Just False) insecure)
+preparePush input =
+  lifecycleSingle (Native.transferEndpoint Native.Push) (encodePush False input)
 
 -- | Prepare streaming push progress; only the terminal record completes the
 -- operation.
 preparePushStream :: PushInput -> PreparedStream (Reply Progress) (Reply Progress)
-preparePushStream (PushInput model insecure) =
-  lifecycleStream (Native.transferEndpoint Native.Push) (Native.encodeTransfer model (Just True) insecure)
+preparePushStream input =
+  lifecycleStream (Native.transferEndpoint Native.Push) (encodePush True input)
+
+encodePush :: Bool -> PushInput -> LBS.ByteString
+encodePush streaming (PushInput model insecure) = Native.encodeTransfer model (Just streaming) insecure
 
 lifecycleSingle :: JSONEndpoint -> LBS.ByteString -> PreparedSingle (Reply Progress)
 lifecycleSingle endpoint bytes =
@@ -746,12 +803,20 @@ decodePreparedUsage query bytes = do
   traverse validateCounts decoded
   where
     validateCounts reply
-      | validSummary (Account.usageTotals usage)
-      , all validBucket (Account.usageBuckets usage) = Right reply
-      | otherwise = Left "usage token counts must be nonnegative"
+      | not (all validSummary summaries) = Left "usage token counts must be nonnegative"
+      | not (all withinAggregate summaries) = Left "usage breakdown request counts exceed the summary"
+      | otherwise = Right reply
       where
         usage = Reply.replyValue reply
-    validBucket (Account.UsageBucket _ _ _ summary) = validSummary summary
+        summaries = Account.usageTotals usage : map bucketSummary (Account.usageBuckets usage)
+    bucketSummary (Account.UsageBucket _ _ _ summary) = summary
+    -- The aggregate includes recorded inference and web requests. The
+    -- model breakdown accounts for listed models and other model groups.
+    withinAggregate summary =
+      let count = toInteger . Account.requestCount
+          listed = maybe [] (map (count . snd)) (Account.summaryGroups summary)
+          remainder = maybe 0 count (Account.summaryRemainder summary)
+      in foldl' (+) remainder listed <= count (Account.summaryMetrics summary)
     validSummary summary =
       validCounts (Account.summaryMetrics summary)
         && all (all (validCounts . snd)) (Account.summaryGroups summary)
@@ -835,8 +900,9 @@ prepareBalance destination =
 
 -- | Prepare a native web-search request without performing the network operation.
 prepareWebSearch :: SearchRequest -> PreparedSingle (Reply [SearchResult])
-prepareWebSearch request = prepareJSON OllamaCloud Web.searchEndpoint (Web.encodeSearch request)
-  (RequiredBody (providerResult Web.decodeSearch))
+prepareWebSearch request = case Web.searchRequestCodec request of
+  (body, decodeSearch) ->
+    prepareJSON OllamaCloud Web.searchEndpoint body (RequiredBody (providerResult decodeSearch))
 
 -- | Prepare native web-page fetch without performing network access.
 prepareWebFetch :: FetchRequest -> PreparedSingle (Reply FetchResult)
@@ -850,7 +916,7 @@ keyPathPrefix = "/api/user/keys/"
 
 -- | Look up the configured server's signed-in account. The request has no body.
 prepareMe :: PreparedSingle (Reply UserResponse)
-prepareMe = localSingle "POST" mePath NoBody (localResult decodeUser) [401, 500, 503]
+prepareMe = localSingle "POST" mePath NoBody (localResult decodeUser) decodeLocalError [401, 500, 503]
   where
     decodeUser = Reply.decodeReply (Reply.FixedFields keys []) $ \fields -> do
       accountId <- fields .: "id"
@@ -881,7 +947,7 @@ prepareDisconnect key
       || c == '-' || c == '_'
 
 prepareSession :: ByteString -> ByteString -> PreparedSingle ()
-prepareSession method path = localSingle method path NoBody decodeSession [401, 500]
+prepareSession method path = localSingle method path NoBody decodeSession decodeLocalError [401, 500]
   where
     decodeSession bytes = case decodeExact bytes of
       Right Null -> Right ()
@@ -894,19 +960,24 @@ webFetchExperimentalEndpoint = postJSON "/api/experimental/web_fetch"
 -- | Search via the configured server's signed-in account. The JSON payload
 -- uses the same codec as 'prepareWebSearch'.
 prepareWebSearchExperimental :: SearchRequest -> PreparedSingle (Reply [SearchResult])
-prepareWebSearchExperimental request = prepareExperimentalWeb webSearchExperimentalEndpoint
-  (Web.encodeSearch request) Web.decodeSearch
+prepareWebSearchExperimental request = case Web.searchRequestCodec request of
+  (body, decodeSearch) ->
+    let decodeFailure bytes = case decodeSearch bytes of
+          Right (Left _) -> redactedLocalError
+          _ -> malformedLocalResponse
+    in prepareExperimentalWeb webSearchExperimentalEndpoint body decodeSearch decodeFailure
 
 -- | Fetch via the configured server's signed-in account. The JSON payload
 -- uses the same codec as 'prepareWebFetch'.
 prepareWebFetchExperimental :: FetchRequest -> PreparedSingle (Reply FetchResult)
 prepareWebFetchExperimental request = prepareExperimentalWeb webFetchExperimentalEndpoint
-  (Web.encodeFetch request) Web.decodeFetch
+  (Web.encodeFetch request) Web.decodeFetch decodeLocalError
 
-prepareExperimentalWeb :: JSONEndpoint -> LBS.ByteString -> Reply.ReplyDecoder a -> PreparedSingle (Reply a)
-prepareExperimentalWeb endpoint body decode =
+prepareExperimentalWeb :: JSONEndpoint -> LBS.ByteString -> Reply.ReplyDecoder a
+  -> (ByteString -> Either ProtocolError (Reply a)) -> PreparedSingle (Reply a)
+prepareExperimentalWeb endpoint body decode decodeFailure =
   localSingle (endpointMethod endpoint) (endpointPath endpoint) (JSONBytes body)
-    (localResult decode) [400, 401, 403, 429, 500, 502]
+    (localResult decode) decodeFailure [400, 401, 403, 429, 500, 502]
 
 -- | Read the configured server's cached or default recommendations. The
 -- local handler sends an ordered list under @recommendations@.
@@ -922,21 +993,28 @@ prepareModelRecommendations = prepareGet ConfiguredServer (getJSON "/api/experim
         <*> estimate entry "vram_bytes" <*> Reply.optional entry "required_plan"
         <*> pure (KeyMap.lookup "thinking" entry >>= parseMaybe (withObject "recommendation thinking" parseThinking))
     estimate entry key = traverse Reply.nonnegative =<< entry .:? key
-    parseThinking entry = RecommendationThinking <$> entry .: "values" <*> entry .: "default"
+    parseThinking entry = do
+      values <- entry .: "values"
+      defaultMode <- entry .: "default"
+      case (values, defaultMode) of
+        (Just choices, Just selected) ->
+          unless (selected `elem` choices) (fail "recommended thinking default is outside advertised values")
+        _ -> pure ()
+      pure (RecommendationThinking values defaultMode)
     fields = Reply.FixedFields [] [("recommendations", Reply.FixedFields
       ["model", "description", "context_length", "max_output_tokens", "vram_bytes", "required_plan"]
       [("thinking", Reply.FixedFields ["values", "default"] [])])]
 
 localSingle :: ByteString -> ByteString -> BodyBytes -> (ByteString -> Either ProtocolError a)
-  -> [Int] -> PreparedSingle a
-localSingle method path body decode failures =
+  -> (ByteString -> Either ProtocolError a) -> [Int] -> PreparedSingle a
+localSingle method path body decode decodeFailure failures =
   PreparedSingle (RequestHead ConfiguredServer method path "" contentType) body
     ((200, RequiredBody decode) : map (\status -> (status, errorBody)) failures)
   where
     contentType = case body of
       NoBody -> Nothing
       JSONBytes _ -> Just "application/json"
-    errorBody = RequiredBody (localErrorEnvelope . decodeExact)
+    errorBody = RequiredBody decodeFailure
 
 localResult :: Reply.ReplyDecoder a -> ByteString -> Either ProtocolError (Reply a)
 localResult decode bytes = case decode bytes of
@@ -948,6 +1026,9 @@ localErrorEnvelope :: Either String Value -> Either ProtocolError a
 localErrorEnvelope document = case document of
   Right (Object fields) | Just (String _) <- KeyMap.lookup "error" fields -> redactedLocalError
   _ -> malformedLocalResponse
+
+decodeLocalError :: ByteString -> Either ProtocolError a
+decodeLocalError = localErrorEnvelope . decodeExact
 
 redactedLocalError :: Either ProtocolError a
 redactedLocalError = Left (ProviderError "local Ollama returned an error")

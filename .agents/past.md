@@ -31,3 +31,16 @@ The Areion contributor setup gave humans and agents common instructions. Reposit
 Hackage accepts one source archive per package version. Maintainers wanted to rehearse the file they would actually upload. Cabal became the canonical producer, while Stack retained its role building and testing under each locked compiler plan. Both generating the archive and supplying it to the verifier succeeded. The change landed at `c951c22`. The real Client must still pass against the exact API candidate before it takes over the duplicated consumer coverage. [Release verification](https://github.com/black-belt-badger/ollama-api/pull/85) · [Integrated CI](https://github.com/black-belt-badger/ollama-api/actions/runs/48088112699)
 
 The cleanup also exposed two competing accounts of current state. Maintainers consolidated them into one present, kept consequential history alongside it and separated shaped future work from exploratory notes. The new layout landed at `2d31a0c` and its main-branch verification passed. [Memory decision](https://github.com/black-belt-badger/ollama-api/issues/84) · [Integrated CI](https://github.com/black-belt-badger/ollama-api/actions/runs/48108900411)
+
+## December 9 — Native behavior review prepared for delivery
+
+The review of issues #97–#123 uses the pinned Go handlers and offline
+fixtures to fix request-bound response checks while preserving existing
+request preparation signatures and bytes. Configured-server inference
+exposes opt-in preflight checks because validation depends on destination
+and the existing builders are total. The grouped account check bounds
+model-group request counts by the aggregate, which also covers web usage.
+The release verifier stages the Cabal source inventory and ignores Hspec
+configuration that could accidentally filter the checkout or archive run.
+These changes are pending independent review and integration.
+[Contract evidence](../docs/developer/architecture/ollama-server-compatibility.md)

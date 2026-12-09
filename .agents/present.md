@@ -8,6 +8,11 @@ The API prepares native Ollama requests and interprets supplied responses in pur
 
 Preserve existing imports, exact legacy wire behavior and error precedence. Add richer projections through opt-in operations when existing callers depend on a narrower result. The configured-server profile is pinned to Ollama v0.40.19. Direct-cloud endpoints have their own contracts, and individual features can depend on the target model. The compatibility inventory records the routes, fields and qualifications established from upstream source and offline fixtures. [Server compatibility](../docs/developer/architecture/ollama-server-compatibility.md)
 
+The native contract review for issues #97–#123 is awaiting delivery.
+It adds optional configured-server inference validation and tighter checks
+on prepared replies and Create inputs. Existing inference builders retain
+their request bytes. [Native options](../docs/user/public-api-guide.md#match-native-options-to-the-destination)
+
 ## What contributors must verify
 
 Support six locked Linux x86-64 GHC plans from 9.2.8 through 9.12.4. The default development and verification-tools compiler is 9.10.3. Keep the public examples runnable offline from the shipped archive. Maintain the manual in Markdown and keep the rendered Haddock links usable through to the matching example source. [Compiler matrix](../README.md#verified-compiler-compatibility) · [Cookbook](../docs/user/cookbook.md)

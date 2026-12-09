@@ -32,7 +32,7 @@ import System.Process (readProcess)
 -- Parent.child, and Parent(..) is reserved for the reviewed in-package types.
 allowedImports :: [(String, String)]
 allowedImports =
-  [ ("Control.Monad", "unless when")
+  [ ("Control.Monad", "foldM unless when")
   , ("Data.Aeson",
       ".: .:! .:? .= Encoding FromJSON FromJSON.parseJSON Key Object ToJSON ToJSON.toEncoding \
       \Value Value.Array Value.Bool Value.Null Value.Object Value.String eitherDecodeStrict' encode object toEncoding \
@@ -61,7 +61,7 @@ allowedImports =
   , ("Data.Maybe", "fromMaybe mapMaybe")
   , ("Data.Scientific", "Scientific base10Exponent coefficient normalize toBoundedInteger toRealFloat")
   , ("Data.Text",
-      "Text all append breakOn breakOnEnd drop dropAround filter isInfixOf isPrefixOf isSuffixOf length null \
+      "Text all any append breakOn breakOnEnd drop dropAround filter isInfixOf isPrefixOf isSuffixOf length null \
       \pack span splitOn strip stripPrefix stripSuffix take toCaseFold toLower unpack")
   , ("Data.Text.Encoding", "decodeUtf8 decodeUtf8' encodeUtf8")
   , ("Data.Time",
@@ -85,7 +85,7 @@ allowedImports =
   , ("Ollama.Embed", "embedEndpoint legacyEmbeddingsEndpoint")
   , ("Ollama.Generate", "generateEndpoint")
   , ("Ollama.GenerationFields",
-      "KeepAlive KeepAlive(..) Logprob Logprob(..) Logprobs Logprobs(..) RequestFormat RequestFormat(..) \
+      "KeepAlive KeepAlive(..) Logprob Logprob(..) Logprobs Logprobs(..) Logprobs.topAlternatives RequestFormat RequestFormat(..) \
       \ResponseMetadata TokenProbability TokenProbability(..) field formatField keepAliveField \
       \optional optionsField parseLogprobs parseMetadata probabilityFields")
   , ("Ollama.Internal.CheckedJSON", "checkStructure decodeChecked jsonSpace scanNumbers validateDocument")
@@ -103,6 +103,7 @@ allowedImports =
       \ShowManifest(..) ShowManifestDescription(..) ShowManifestsResult(..) ShowResult(..) ShowSelection(..) \
       \TagDiscovery(..) ThinkingMode(..) decodeShowDiscovery decodeShowResult decodeTagsDiscovery defaultShowInput encodeShowInput \
       \NativeTag(..) NativeRunningModel(..) decodeNativeTags decodeNativePS")
+  , ("Ollama.Internal.Timestamp", "checkLeapSecond checkUTCOffset parseInferenceTimestamp parseUTCLocal")
   , ("Ollama.JSON", "CheckedObject jsonSpace objectEncoding optionalField optionalValue validateObject")
   , ("Ollama.Model", "Model mkModel modelText")
   , ("Ollama.Models",
@@ -133,21 +134,21 @@ allowedImports =
       \CloudStatus CloudStatus.CloudStatus ServerReadiness ServerReadiness.ServerReadiness ServerStatus ServerStatus.ServerStatus \
       \EncodedKeyError(..) ModelRecommendation(..) ModelRecommendations(..) RecommendationThinking(..) UserResponse(..)")
   , ("Ollama.Reply",
-      "FixedFields(..) Reply ReplyDecoder WireTime decodeReply nonnegative optional parseWireTime \
+      "FixedFields(..) Reply ReplyDecoder WireTime decodeExclusiveReply decodeReply nonnegative optional parseWireTime \
       \replyBytes replyDocument replyFields replyValue utcTime")
   , ("Ollama.SystemOne",
       "Answer(..) Media Question(..) Questions State SystemOneKeepAlive SystemOneRequest SystemOneResponse SystemOneResponse(..) \
       \Usage(..) decodeSystemOneResponse encodeMedia encodeSystemOneRequest mkState mkSystemOneRequest parseKeepAlive parseQuestions \
       \parseStateJSON questionDefinitions systemOneEndpoint")
   , ("Ollama.Web",
-      "FetchRequest FetchResult(..) SearchRequest SearchResult(..) decodeFetch decodeSearch encodeFetch encodeSearch \
-      \fetchEndpoint mkFetchRequest mkSearchRequest searchEndpoint")
+      "FetchRequest FetchResult(..) SearchRequest SearchResult(..) decodeFetch decodeSearch decodeSearchFor encodeFetch encodeSearch \
+      \fetchEndpoint mkFetchRequest mkSearchRequest searchEndpoint searchRequestCodec")
   , ("Prelude",
       "$ && * + ++ - . /= < <$ <$> <*> <= <> =<< == > >= >>= ^ || \
       \Bool Bool.False Bool.True Char Double Either Either.Left Either.Right Eq Int Integer Maybe Maybe.Just Maybe.Nothing \
       \Ordering Ordering.LT Show String abs all any compare const div dropWhile either elem fail fmap foldMap \
-      \fromInteger id isInfinite length lookup map mapM_ max maxBound maybe mempty mod not null otherwise pure quot \
-      \realToFrac reverse show snd toInteger traverse")
+      \fromInteger fromIntegral id isInfinite length lookup map mapM_ max maxBound maybe mempty mod not null otherwise pure quot \
+      \realToFrac reverse show snd toInteger traverse zip")
   , ("Text.Read", "readMaybe")
   ]
 
