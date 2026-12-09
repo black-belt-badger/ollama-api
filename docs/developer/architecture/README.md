@@ -6,6 +6,63 @@ An application can prepare a Chat request, inspect its exact JSON and decode a s
 
 Consider the trade-offs. A codecs-only API leaves each executor to pair routes, status codes and decoders correctly. A single HTTP library can provide a convenient entry point, but ties protocol consumers to its transport dependencies. Our two-package design binds each request to its response rules and lets applications choose an executor. It costs us a public boundary whose compatibility we must verify whenever the Client updates its API dependency. The [Client design review](https://github.com/black-belt-badger/ollama-client/issues/8) records the runtime responsibilities.
 
+## API components and Client dependency
+
+The C4 component view uses the `ollama-api` library as its boundary.
+`Ollama.Native.Contracts` provides the input and result types.
+`Ollama.Native.Operations` turns those inputs into prepared values that pair
+request bytes with status and response rules. For Chat and Generate it uses
+the encoders and decoders in `Ollama.Internal.NativeInference`.
+`Ollama.Native.Framing` splits response chunks into records for the executor
+to hand to the selected decoder. The Client imports these public API modules
+at compile time. Both libraries run in the caller's process.
+
+[![C4 component diagram showing Ollama Client depending on the pure Ollama API](api-components.svg)](api-components.svg)
+
+[Editable C4 source](api-components.puml)
+
+## Streaming Chat across the contract boundary
+
+The caller constructs a `ChatInput`, prepares it with
+`prepareChatStream ConfiguredServer`, and passes the resulting
+`PreparedStream ChatPart ChatFinal` to `runStream` in
+`Ollama.Native.Client`. The Client takes the request from `streamRequest`,
+resolves the destination and credentials, and sends the prepared JSON.
+It passes the actual HTTP status to `streamResponse` to select the decoder
+bound to that request.
+
+[![Sequence diagram showing streaming Chat preparation, HTTP execution, framing and typed results](streaming-chat.svg)](streaming-chat.svg)
+
+[Editable sequence source](streaming-chat.puml)
+
+The Client sets the record byte limit, reads chunks and skips blank records.
+On `Progress`, it calls the caller's handler. `Continue` lets the Client
+process any saved remainder before reading more bytes. `Stop` discards
+that remainder and ends the run. `Terminal` ends consumption immediately
+and returns a `ChatFinal` that can include the last message delta.
+At EOF the Client tries to decode any buffered nonblank record from
+`finishFraming`. If it still needs another record, it reports
+`IncompleteStream`. The Client handles cancellation and releases the HTTP
+response before returning to the caller.
+
+The [offline Chat walkthrough](../../user/public-api-guide.md#display-the-same-answer-a-piece-at-a-time)
+exercises the same API boundary with supplied chunks.
+
+### Regenerate the diagrams
+
+Use Java, Graphviz (`dot` on `PATH`), and the DejaVu Sans font.
+Download the PlantUML 1.2025.10 JAR from the
+[pinned Maven release](https://repo.maven.apache.org/maven2/net/sourceforge/plantuml/plantuml/1.2025.10/).
+Set `PLANTUML_JAR` to its path. The C4 macros come from the JAR's bundled
+standard library, so rendering works offline after setup. From the repository
+root, run the following command and review both updated SVGs.
+
+```sh
+java -jar "$PLANTUML_JAR" -failfast2 -nometadata -tsvg \
+  docs/developer/architecture/api-components.puml \
+  docs/developer/architecture/streaming-chat.puml
+```
+
 ## Public API design
 
 These decisions follow from the [offline quickstart](../../user/public-api-guide.md)

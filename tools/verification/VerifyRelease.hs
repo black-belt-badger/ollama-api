@@ -121,6 +121,8 @@ verifyRelease root checker compiler = do
       forM_ (words "LICENSE package.yaml README.md CHANGELOG.md CONTRIBUTING.md SECURITY.md AGENTS.md CLAUDE.md GEMINI.md src test examples") $ \f -> copyTree f (stage </> f)
       forM_ [ "docs/README.md", "docs/user/README.md"
             , "docs/developer/architecture/ollama-server-compatibility.md", "docs/developer/architecture/README.md"
+            , "docs/developer/architecture/api-components.puml", "docs/developer/architecture/api-components.svg"
+            , "docs/developer/architecture/streaming-chat.puml", "docs/developer/architecture/streaming-chat.svg"
             , "docs/user/public-api-guide.md", "docs/user/cookbook.md"
             , ".agents/HARNESS.md", "docs/developer/requirements/scrapbook.md"
             , "docs/developer/requirements/future.md"
@@ -241,6 +243,10 @@ linkFixtures checker work source = do
     Nothing -> line
   expectFailure (work </> "missing-reader-link.log")
     ["Missing Markdown reader link in README.md: docs/user/README.md"] checker (check tree)
+  copyFile (source </> "README.md") readme
+  appendFile readme "\n[![Diagram](missing.svg)](docs/developer/architecture/api-components.svg)\n"
+  expectFailure (work </> "missing-diagram-image.log")
+    ["Broken archive link in README.md: missing.svg"] checker (check tree)
   copyFile (source </> "README.md") readme
   mutate guide $ \line -> case stripPrefix "[`prepareChat`" line of
     Just suffix -> "`prepareChat`" ++ suffix

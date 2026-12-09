@@ -66,7 +66,7 @@ hiddenModules = Set.union legacyHidden (Set.fromList
 moduleFile :: String -> FilePath
 moduleFile modName = "src/" ++ map (\c -> if c == '.' then '/' else c) modName ++ ".hs"
 
-libraryFiles, testFiles, exampleFiles, docs, packageFiles, legacyFiles, libraryDeps :: Set.Set FilePath
+libraryFiles, testFiles, exampleFiles, docs, diagrams, packageFiles, legacyFiles, libraryDeps :: Set.Set FilePath
 libraryFiles = Set.map moduleFile (Set.union publicModules hiddenModules)
 testFiles = Set.fromList
   [ "test/legacy/Spec.hs", legacySpec
@@ -92,8 +92,14 @@ docs = Set.fromList
   , "docs/developer/requirements/future.md"
   , ".agents/present.md", ".agents/past.md"
   ]
+diagrams = Set.fromList
+  [ "docs/developer/architecture/api-components.puml"
+  , "docs/developer/architecture/api-components.svg"
+  , "docs/developer/architecture/streaming-chat.puml"
+  , "docs/developer/architecture/streaming-chat.svg"
+  ]
 packageFiles = Set.unions
-  [ libraryFiles, testFiles, exampleFiles, docs
+  [ libraryFiles, testFiles, exampleFiles, docs, diagrams
   , Set.fromList ["LICENSE", "package.yaml", cabalFile]
   ]
 legacyFiles = Set.insert legacySpec (Set.map moduleFile (Set.union legacyPublic legacyHidden))
@@ -319,10 +325,12 @@ checkDocLinks root = do
         , (manual "cookbook.md", ["../../examples/EndpointRecipes.hs"])
         ]
   forM_ (Set.toAscList docs) $ \name -> do
-    targets <- markdownTargets <$> readUtf8 (root </> name)
+    source <- readUtf8 (root </> name)
+    let targets = markdownTargets source
+        images = [Text.unpack url | Markdown.Node _ (Markdown.IMAGE url _) _ <- markdownNodes source]
     forM_ (Map.findWithDefault [] name readerLinks) $ \link ->
       require (link `elem` targets) ("Missing Markdown reader link in " ++ name ++ ": " ++ link)
-    forM_ targets $ \link -> do
+    forM_ (targets ++ images) $ \link -> do
       let (linkPath, fragmentRaw) = break (== '#') link
           (rawPath, _) = break (== '?') linkPath
       external <- isExternalLink rawPath
