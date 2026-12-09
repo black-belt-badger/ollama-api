@@ -93,6 +93,7 @@ one with `cabal sdist`. The checks cover four kinds of failure.
   protocol errors and streaming. They run in the checkout and from the archive
   with a fixed seed, without environment or `.hspec` overrides.
 - Archive checks compare the packed paths and bytes to the expected source.
+  The archived Cabal file must retain the public issue tracker URL.
   Markdown links, Haddock and runnable examples check what readers receive.
 - Frozen source, import policy and package registration checks guard
   legacy compatibility, module visibility and the pure library's dependencies.
@@ -137,6 +138,8 @@ a fresh extraction. It calls the second executable, `check-package`, for
 archive, documentation and package policy checks. This lets the import
 checker use the pinned GHC parser while the driver exercises other compilers.
 Library tests and examples live in `test/` and `examples/`.
+See the [verification diagram](docs/developer/architecture/README.md#release-verification)
+for the checkout and extracted-package flow.
 
 Both Ollama and both SEC EDGAR libraries carry identical
 `SourceArchive.hs` and `SourceArchiveFixtures.hs` modules. They are

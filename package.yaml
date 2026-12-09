@@ -39,10 +39,15 @@ extra-doc-files:
   - .agents/HARNESS.md
   - docs/developer/architecture/ollama-server-compatibility.md
   - docs/developer/architecture/README.md
+  - docs/developer/architecture/coverage.md
   - docs/developer/architecture/api-components.puml
   - docs/developer/architecture/api-components.svg
   - docs/developer/architecture/streaming-chat.puml
   - docs/developer/architecture/streaming-chat.svg
+  - docs/developer/architecture/single-and-upload.puml
+  - docs/developer/architecture/single-and-upload.svg
+  - docs/developer/architecture/release-verification.puml
+  - docs/developer/architecture/release-verification.svg
   - docs/developer/requirements/scrapbook.md
   - docs/developer/requirements/future.md
   - .agents/present.md

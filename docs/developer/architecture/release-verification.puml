@@ -1,0 +1,25 @@
+@startuml
+title Release verification from the Git checkout
+skinparam defaultFontName DejaVu Sans
+
+start
+:Select Git revision and locked GHC plan;
+:Build maintainer tools with GHC 9.10.3;
+:Check frozen source, import policy and Markdown;
+:Compare the Cabal source list with the expected inventory;
+:Stage listed source files and verify Hpack output;
+if (A candidate archive was supplied?) then (yes)
+  :Use the supplied archive;
+else (no)
+  :Create the candidate with Cabal sdist;
+endif
+:Build and run strict native and legacy checkout tests;
+:Compare archive inventory and bytes against the checkout;
+:Verify extracted Cabal metadata and print the archive digest;
+:Build and test the extracted library with the locked plan;
+:Build and run the independent consumer and shipped examples;
+:Generate Haddock and check manual links;
+:Check installed registration and negative compiler probes;
+:Report Git revision and completed checks;
+stop
+@enduml

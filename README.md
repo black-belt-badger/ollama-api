@@ -15,10 +15,15 @@ managed HTTP execution. Both packages are preparing for a
   types and protocol errors.
 - `Ollama.Native.Operations` prepares single, streaming and blob-upload
   operations and exposes their request and response views.
+- `Ollama.Native.Framing` splits response chunks into size-bounded NDJSON
+  records for the selected streaming decoder.
 
 Start with the [offline Chat quickstart](docs/user/public-api-guide.md).
 It takes you from a prepared request to a tested cookbook recipe in a
 Git checkout or an unpacked source archive.
+Find the complete prepared surface and the direct codecs in the
+[architecture coverage map](docs/developer/architecture/coverage.md).
+Report bugs through the [public issue tracker](https://github.com/black-belt-badger/ollama-api/issues).
 Use the private reporting path in the [security policy](SECURITY.md).
 
 We use AI-assisted software engineering (AI4SE) to refine issues,
@@ -28,11 +33,10 @@ its [local verification steps](CONTRIBUTING.md#local-verification).
 
 ## Verified compiler compatibility
 
-The [historical API verification record](.agents/past.md#verification-records)
-covers the six Linux x86-64 results below, starting with GHC 9.2.8. The
-locked plans use LTS 24.67, Aeson 2.2.5.1, Hspec 2.11.18 and QuickCheck
-2.15.0.1. Each row uses its own GHC and Haddock, Stack 3.11.1 with Hpack
-0.39.6, and cabal-install 3.16.1.0.
+All six Linux x86-64 jobs passed on integrated revision `4733e4d`.
+The locked plans use LTS 24.67, Aeson 2.2.5.1, Hspec 2.11.18 and
+QuickCheck 2.15.0.1. Each row uses its own GHC and Haddock, Stack 3.11.1
+with Hpack 0.39.6, and cabal-install 3.16.1.0. [Integrated CI run](https://github.com/black-belt-badger/ollama-api/actions/runs/48393844550)
 
 | GHC | `base` | `bytestring` | `text` | `time` | Library build | Both strict test suites | Distribution and consumer |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -46,7 +50,8 @@ locked plans use LTS 24.67, Aeson 2.2.5.1, Hspec 2.11.18 and QuickCheck
 The distribution checks include archive contents, `cabal check`, Haddock,
 and tests, shipped examples and a consumer built from an independent extraction.
 They also check the installed package's exports, hidden modules and opaque
-constructors. The tests cover exact JSON bytes and numeric tokens, malformed
+constructors, and the issue tracker URL in the archived Cabal file.
+The tests cover exact JSON bytes and numeric tokens, malformed
 input and error precedence, and NDJSON framing, completion and EOF.
 
 The 9.10.3 plan uses the top-level Stack lock. The profiles in `packaging/stack/`

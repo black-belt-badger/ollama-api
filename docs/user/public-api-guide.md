@@ -286,14 +286,16 @@ chooses the model, decides whether to send the request and handles the result.
 The client quickstart linked from the [ollama-client README](https://github.com/black-belt-badger/ollama-client)
 uses the same prepared Chat operation shown here.
 
-
 ## Match native options to the destination
 
 Use `validateConfiguredChat` and `validateConfiguredGenerate` before
 preparing a request for the pinned configured-server profile. Both check
-the local `top_logprobs` range of 0–20. An explicit count bounds the
-returned alternatives per token in both single and streaming replies.
-The generated token is separate from the alternatives.
+the local `top_logprobs` range of 0–20. Use `Nothing` for the template
+and continuation arguments to `validateConfiguredGenerate` with the
+standard Generate builders. When using the native builders, pass the
+same optional values to the check and the builder. An explicit count
+bounds the returned alternatives per token in both single and streaming
+replies. The generated token is separate from the alternatives.
 
 For local Generate in raw mode, omit the template and any nonempty
 continuation. The encoder omits system text in raw mode and the server

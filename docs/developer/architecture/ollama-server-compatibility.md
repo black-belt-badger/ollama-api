@@ -9,10 +9,10 @@ and [bundled docs](https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf0
 define the local profile. Separately, the hosted API references describe
 `ollama.com` and may change independently of the local server. Use the
 published contract for the named cloud destination. Both profiles depend
-on model capabilities. Version 0.1.2.0 extends the prepared inference,
-embedding and blob operations introduced in 0.1.1.0. The table distinguishes
-prepared operations, a legacy codec and surfaces outside this package's
-implemented contracts. Evidence is static.
+on model capabilities. Version numbers in the table are development
+milestones. The [coverage map](coverage.md) inventories the builders in the
+current tree. The evidence here comes from the pinned source and offline
+fixtures.
 
 | Classification | Surface | Coverage decision |
 | --- | --- | --- |
@@ -34,8 +34,9 @@ implemented contracts. Evidence is static.
 
 - The documented direct-cloud catalog is public `GET /api/tags`. Prepared
   tags and runtime preserve the typed `AvailableModel` and `RunningModel`
-  projections. Catalog capabilities and runner/length fields added to
-  catalog/runtime details remain available in the full `Reply` document.
+  projections. Catalog capabilities and runtime runner metadata remain
+  available in the full `Reply` document. Use `prepareNativeTags` and
+  `prepareNativePS` for the additional typed fields.
   The published show API describes the configured-server route. The pinned
   handler itself can proxy a cloud model reference and clears local runner
   and all-manifest options before proxying. [Hosted catalog](https://docs.ollama.com/cloud/models#model-names),
@@ -144,8 +145,10 @@ The original response bytes and document retain all fields.
 
 ## Field inventory at v0.40.19
 
-This audit compares the pin with Haskell revision
-`eb50001412819cee32631dfce5add62167796e6a`. There are **29 native method/path
+The original audit compared the pin with Haskell revision
+`eb50001412819cee32631dfce5add62167796e6a`. The library coverage below
+includes the prepared extensions and contract fixes integrated through
+`4733e4d`. There are **29 native method/path
 pairs** registered by the configured server. The two direct-cloud web
 targets called by its experimental proxies have separate entries below.
 The Codex desktop wildcard, CORS middleware and compatibility adapters
@@ -162,7 +165,7 @@ error statuses with the established redacted local error contract. Statuses
 below describe handler branches, plus forwarded statuses where applicable,
 independently of Gin middleware.
 
-| Native method and path | Request fields | Status and response fields | Public prepared operation at the review base |
+| Native method and path | Request fields | Status and response fields | Public prepared operation |
 | --- | --- | --- | --- |
 | `HEAD /` | — | 200, no wire body | `prepareRootHead` |
 | `GET /` | — | 200, plain text `Ollama is running` | `prepareRoot` |
@@ -170,9 +173,9 @@ independently of Gin middleware.
 | `GET /api/version` | — | 200, `version` | `prepareVersion` |
 | `GET /api/status` | — | 200, `cloud` with `disabled`, `source` | `prepareStatus` |
 | `HEAD /api/tags` | — | 200 or list failure 500, no wire body | `prepareTagsHead` |
-| `GET /api/tags` | — | 200, `models[]` with `name`, `model`, `remote_model`, `remote_host`, `modified_at`, `size`, `digest`, `details`, `capabilities`. 500 on list failure with JSON string `error` | `prepareTags` / `prepareTagsDiscovery`. `capabilities` and the extra detail fields below are retained in the document |
+| `GET /api/tags` | — | 200, `models[]` with `name`, `model`, `remote_model`, `remote_host`, `modified_at`, `size`, `digest`, `details`, `capabilities`. 500 on list failure with JSON string `error` | `prepareTags` / `prepareNativeTags` / `prepareTagsDiscovery` |
 | `POST /api/show` | `model`, `runner` or `all_manifests`, `verbose`, `system`, `options`. Deprecated `name` alias excluded. Deprecated `template` has no local effect | 200 description or manifest aggregate below. 400/404/500 or a model-lookup status, with `error`. When cloud access is disabled, both the cloud cache branch and lookup of a remote-backed manifest return 403 with `error`. Explicit cloud proxying uses the [shared proxy statuses](#configured-server-cloud-proxy-statuses) and can forward provider statuses and bodies | `prepareShow` / `prepareShowDiscovery`; effective branch is request-bound |
-| `GET /api/ps` | — | 200, `models[]` with `name`, `model`, `size`, `digest`, `details`, `expires_at`, `size_vram`, `context_length`, `runner` | `preparePS`. `runner` and extra detail fields are retained in the document |
+| `GET /api/ps` | — | 200, `models[]` with `name`, `model`, `size`, `digest`, `details`, `expires_at`, `size_vram`, `context_length`, `runner` | `preparePS` / `prepareNativePS` |
 | `POST /api/create` | `model`, `stream`, `quantize`, `draft_quantize`, `from`, `list`, `remote_host`, `files`, `draft_files`, `template`, `license`, `system`, `parameters`, `messages`, `renderer`, `parser`, `requires`, `capabilities`, `info`. Deprecated `name` and `quantization` excluded; nonempty `adapters` rejected upstream | 200 terminal JSON or NDJSON progress with a terminal success or error record. 400/500/503 JSON failures in single mode or before the first progress record in stream mode. Early 503 can come from MLX runtime validation | `prepareCreate` / `prepareCreateStream` |
 | `POST /api/pull` | `model`, `runner`, `stream`, `insecure`. Deprecated `name` alias and unused `username`, `password` excluded. Handler passes `insecure` to registry options | 200 terminal JSON or NDJSON progress with a terminal success or error record. 400 JSON validation errors. 500 JSON worker errors in single mode or before the first progress record in stream mode | `preparePull` / `preparePullStream` |
 | `POST /api/push` | `model`, `stream`, `insecure`. Deprecated `name` alias and unused `username`, `password` excluded | 200 terminal JSON or NDJSON progress with a terminal success or error record. 400 JSON validation errors. 500 JSON worker errors in single mode or before the first progress record in stream mode | `preparePush` / `preparePushStream` |
@@ -180,11 +183,11 @@ independently of Gin middleware.
 | `DELETE /api/delete` | `model`; deprecated `name` alias excluded | 200 empty; 400/404/500 JSON errors | `prepareDelete` |
 | `HEAD /api/blobs/:digest` | `digest` path segment | 200 present or 404 absent, no wire body; 400/500 also bodyless | `prepareBlobHead` |
 | `POST /api/blobs/:digest` | `digest` path segment and raw blob | 200 already present or 201 created, both empty. 400/500 JSON errors | `prepareBlobUpload` |
-| `POST /api/generate` | Inference fields and branch details below | 200 JSON or NDJSON. 400/404/499/500/503, or model/runner status errors. The remote-backed model branch returns 403 with `error` when cloud access is disabled. Explicit cloud proxying uses the [shared proxy statuses](#configured-server-cloud-proxy-statuses) and can forward provider statuses and bodies | `prepareGenerate` / `prepareGenerateStream` |
-| `POST /api/chat` | Inference fields and branch details below | 200 JSON or NDJSON. 400/404/499/500/503, or model/runner status errors. The remote-backed model branch returns 403 with `error` when cloud access is disabled. Explicit cloud proxying uses the [shared proxy statuses](#configured-server-cloud-proxy-statuses) and can forward provider statuses and bodies | `prepareChat` / `prepareChatStream` |
-| `POST /api/embed` | `model`, `input`, `keep_alive`, `truncate`, `dimensions`, `options`. Missing selector `runner`; effective input forms below | 200, `model`, `embeddings`, `total_duration`, `load_duration`, `prompt_eval_count`. Load-only gives empty `embeddings` without metrics. Local 400/404/413/499/500/503 and runner status errors have `error`. Explicit cloud proxying uses the [shared proxy statuses](#configured-server-cloud-proxy-statuses) and can forward provider statuses and bodies | `prepareEmbed` with per-item count, uniform nonempty vectors and requested dimensions |
+| `POST /api/generate` | Inference fields and branch details below | 200 JSON or NDJSON. 400/404/499/500/503, or model/runner status errors. The remote-backed model branch returns 403 with `error` when cloud access is disabled. Explicit cloud proxying uses the [shared proxy statuses](#configured-server-cloud-proxy-statuses) and can forward provider statuses and bodies | `prepareGenerate` / `prepareGenerateStream` / `prepareNativeGenerate` / `prepareNativeGenerateStream` |
+| `POST /api/chat` | Inference fields and branch details below | 200 JSON or NDJSON. 400/404/499/500/503, or model/runner status errors. The remote-backed model branch returns 403 with `error` when cloud access is disabled. Explicit cloud proxying uses the [shared proxy statuses](#configured-server-cloud-proxy-statuses) and can forward provider statuses and bodies | `prepareChat` / `prepareChatStream` / `prepareNativeChat` / `prepareNativeChatStream` |
+| `POST /api/embed` | `model`, `input`, `keep_alive`, `truncate`, `dimensions`, `options`. `runner` through the configured-server extension; effective input forms below | 200, `model`, `embeddings`, `total_duration`, `load_duration`, `prompt_eval_count`. Load-only gives empty `embeddings` without metrics. Local 400/404/413/499/500/503 and runner status errors have `error`. Explicit cloud proxying uses the [shared proxy statuses](#configured-server-cloud-proxy-statuses) and can forward provider statuses and bodies | `prepareEmbed` / `prepareEmbedWithRunner` with per-item count, uniform nonempty vectors and requested dimensions |
 | `POST /api/embeddings` | `model`, `runner`, `prompt`, `keep_alive`, `options` | 200, `embedding` (float64, empty for an empty prompt). Local 400/404/499/500/503 have `error`. Explicit cloud proxying uses the [shared proxy statuses](#configured-server-cloud-proxy-statuses) and can forward provider statuses and bodies | `prepareLegacyEmbeddings` |
-| `POST /v1/systemone` | `model`, `state`, `images`, `questions`, `keep_alive`. Missing local selector `runner`; local validation rejects `videos`. Structured state and question fields below | 200, `model`, `answers` in submitted question order, `usage`; scorer branch can emit `prompt_eval_cached_count` (unprojected). Score legends can contain JSON values or rendered strings. Local 400/404/413/499/500/503 and runner status errors have `error`. Passthrough can return 400 with `error` for decompression setup, body read or model rewrite failures. Explicit cloud proxying uses the [shared proxy statuses](#configured-server-cloud-proxy-statuses) and can forward provider statuses and bodies | `prepareSystemOne` binds answers to request, uses string score criteria and legends, and lists answers by sorted name |
+| `POST /v1/systemone` | `model`, `state`, `images`, `questions`, `keep_alive`. `runner` through the configured-server extension; local validation rejects `videos`. Structured state and question fields below | 200, `model`, `answers` in submitted question order, `usage`; scorer branch can emit `prompt_eval_cached_count` (unprojected). Score legends can contain JSON values or rendered strings. Local 400/404/413/499/500/503 and runner status errors have `error`. Passthrough can return 400 with `error` for decompression setup, body read or model rewrite failures. Explicit cloud proxying uses the [shared proxy statuses](#configured-server-cloud-proxy-statuses) and can forward provider statuses and bodies | `prepareSystemOne` / `prepareNativeSystemOne` bind answers to the request. The native projection exposes JSON score criteria and legends, submitted question order and cached token usage |
 | `POST /api/me` | — | 200, `id`, `email`, `name`, `bio`, `avatarurl`, `firstname`, `lastname`, `plan` (blank upstream plan becomes `free`). 401 `error` and `signin_url`, 500/503 `error` | `prepareMe`, error details are redacted |
 | `POST /api/signout` | — | 200 JSON `null`; 401/500 `error` | `prepareSignout` |
 | `DELETE /api/user/keys/:encodedKey` | `encodedKey` path segment, ignored by the configured-server handler | Same as signout | `prepareDisconnect`, deprecated route |

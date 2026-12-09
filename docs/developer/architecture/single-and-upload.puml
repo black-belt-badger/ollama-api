@@ -1,0 +1,44 @@
+@startuml
+title Buffered operations and blob upload
+hide footbox
+skinparam defaultFontName DejaVu Sans
+
+participant Caller
+participant "HTTP executor\n(e.g. ollama-client)" as Client
+box "ollama-api · pure Haskell" #E9F2FA
+  participant "Ollama.Native.Operations" as API
+end box
+participant "Ollama origin" as Server
+
+alt Buffered operation
+  Caller -> API : Prepare typed input or select a bodyless probe
+  API --> Caller : PreparedSingle
+  Caller -> Client : Run prepared operation
+  Client -> API : singleRequest
+  API --> Client : RequestHead and BodyBytes
+  Client -> Server : Resolve origin and identity, send request
+  Server --> Client : HTTP status
+  Client -> API : singleResponse with actual status
+  API --> Client : SingleBody rule or UnexpectedStatus
+else Blob upload
+  Caller -> API : prepareBlobUpload digest
+  API --> Caller : PreparedUpload
+  Caller -> Client : Run with a source for the blob bytes
+  Client -> API : uploadRequest
+  API --> Client : RequestHead and expected BlobDigest
+  Client -> Server : POST caller-supplied bytes to the configured server
+  Server --> Client : HTTP status
+  Client -> API : uploadResponse with actual status
+  API --> Client : Empty-body rule for 200 or 201, or UnexpectedStatus
+end
+alt Accepted status
+  Client -> Server : Read reply subject to executor limits
+  Server --> Client : Reply bytes, possibly empty
+  Client -> API : interpretBody with selected rule and bytes
+  API --> Client : Typed result or ProtocolError
+else Unaccepted status
+  Client -> Client : Handle error response under executor policy
+end
+Client -> Client : Release response and any upload source
+Client --> Caller : Result or failure
+@enduml
