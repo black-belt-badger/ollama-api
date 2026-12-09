@@ -6,7 +6,7 @@ destination, identity and exact body bytes, then apply the status and
 response view paired with that request. Applications supply HTTP transport,
 credentials, streaming reads, file access and resource management.
 
-Development version 0.1.2.0 by Marek Dudek, licensed under the [MIT licence](LICENSE).
+Development version 0.1.3.0 by Marek Dudek, licensed under the [MIT licence](LICENSE).
 Use [ollama-client](https://github.com/black-belt-badger/ollama-client) for
 managed HTTP execution. Both packages are preparing for a
 [coordinated first Hackage release](.agents/present.md).

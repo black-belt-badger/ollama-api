@@ -17,7 +17,7 @@ import System.Process
 import Text.Printf (printf)
 
 package :: String
-package = "ollama-api-0.1.2.0"
+package = "ollama-api-0.1.3.0"
 
 stackFlags, strict, tests :: [String]
 stackFlags = ["--system-ghc","--no-install-ghc","--lock-file","error-on-write"]

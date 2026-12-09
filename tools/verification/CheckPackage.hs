@@ -42,7 +42,7 @@ import System.Posix.Files (getSymbolicLinkStatus, isDirectory, isRegularFile)
 import Text.HTML.TagSoup (Tag (TagOpen), parseTags)
 
 packageVersion, packageName, cabalFile :: String
-packageVersion = "0.1.2.0"
+packageVersion = "0.1.3.0"
 packageName = "ollama-api-" ++ packageVersion
 cabalFile = "ollama-api.cabal"
 
