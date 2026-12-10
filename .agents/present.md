@@ -15,10 +15,15 @@ tighter checks on prepared replies and Create inputs. Existing inference
 builders retain their request bytes. [Merged PR](https://github.com/black-belt-badger/ollama-api/pull/124) ·
 [Native options](../docs/user/public-api-guide.md#match-native-options-to-the-destination)
 
-The buffered Chat change for [#128](https://github.com/black-belt-badger/ollama-api/issues/128)
-is pending integration. Prepared Chat requests with a nonempty message list
-require a message in the terminal response. Empty-input probes and stream
-terminators still accept omission.
+Main at `f4e81a7` requires a message in prepared buffered Chat replies to
+a nonempty message list. Empty-input probes and stream terminators still
+accept omission. The follow-up documents empty Chat content and adds a
+pending requirement for string response text in buffered Generate replies
+to a nonempty prompt from the configured server's local and manifest-backed
+branches. Direct and explicitly proxied Cloud replies retain their
+omitted-text fallback pending stronger upstream evidence.
+[#128](https://github.com/black-belt-badger/ollama-api/issues/128) ·
+[#129](https://github.com/black-belt-badger/ollama-api/issues/129)
 
 ## What contributors must verify
 

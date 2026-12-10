@@ -128,9 +128,18 @@ envelope. A valid error envelope at 401 from `prepareMe` yields
 `BodyRejected (ProviderError "local Ollama returned an error")`.
 
 For buffered Chat with a nonempty message list, a terminal response that
-omits `message` yields `MalformedResponse`. An assistant message may
-contain empty text or only tool calls. Empty-message-list probes and
-stream terminators can still omit `message`.
+omits `message` yields `MalformedResponse`. Within a message, `content:""`
+and omitted `content` both yield empty text. Tool-only replies can have
+empty text and still carry calls to execute. Empty-message-list probes
+and stream terminators can omit `message`. Null `message` or `content`
+yields `MalformedResponse`.
+
+For buffered Generate through `ConfiguredServer`, a nonempty prompt requires
+a string `response` unless the model explicitly selects Cloud, for example
+`kimi-k2.5:cloud` or `kimi-k2.5:32b-cloud`. The empty string is valid. Explicit
+Cloud proxy replies, buffered `OllamaCloud` replies, empty-prompt load and
+unload probes, and stream terminators can omit `response`. A null `response`
+yields `MalformedResponse`.
 
 An HTTP executor can call `singleResponse prepared status` as soon as the
 response headers arrive. On success it can collect the bytes under its own

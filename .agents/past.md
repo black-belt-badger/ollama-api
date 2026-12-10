@@ -65,3 +65,17 @@ and cache analysis. The audit found zero completed open issues to close.
 [Cleanup audit](https://github.com/black-belt-badger/ollama-api/issues/125) ·
 [CI timing issue](https://github.com/black-belt-badger/ollama-api/issues/94) ·
 [Compiler cache change](https://github.com/black-belt-badger/ollama-api/pull/95)
+
+## December 10 — Empty inference replies
+
+Main at `f4e81a7` distinguished a message-less buffered Chat reply from an
+assistant message carrying empty text. The follow-up traced Generate's local
+and remote-backed writers to the Go string field, which is serialized even
+when empty. The direct-Cloud contract remains ambiguous because the published
+schema allows omission and explicit Cloud proxying can pass through provider
+bodies. Review caught a forwarded thinking-only reply that the initial
+candidate rejected for omitting text. The repaired candidate requires a
+string when the server serializes a prompted single Generate reply and
+keeps the existing terminal fallbacks for explicit Cloud proxying, direct
+Cloud, residency probes and streaming.
+[Contract evidence](../docs/developer/architecture/README.md#3-missing-and-empty-terminal-response)

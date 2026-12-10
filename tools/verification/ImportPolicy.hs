@@ -102,7 +102,7 @@ allowedImports =
       \ShowDiscoveryDescription(..) ShowDiscoveryManifest(..) ShowDiscoveryResult(..) ShowInput(..) \
       \ShowManifest(..) ShowManifestDescription(..) ShowManifestsResult(..) ShowResult(..) ShowSelection(..) \
       \TagDiscovery(..) ThinkingMode(..) decodeShowDiscovery decodeShowResult decodeTagsDiscovery defaultShowInput encodeShowInput \
-      \NativeTag(..) NativeRunningModel(..) decodeNativeTags decodeNativePS")
+      \NativeTag(..) NativeRunningModel(..) decodeNativeTags decodeNativePS hasCloudSource")
   , ("Ollama.Internal.Timestamp", "checkLeapSecond checkUTCOffset parseInferenceTimestamp parseUTCLocal")
   , ("Ollama.JSON", "CheckedObject jsonSpace objectEncoding optionalField optionalValue validateObject")
   , ("Ollama.Model", "Model mkModel modelText")

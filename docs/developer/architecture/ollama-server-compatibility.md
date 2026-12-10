@@ -140,8 +140,9 @@ The original response bytes and document retain all fields.
   mode. [Pinned Generate handler](https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L444-L530),
   [pinned Chat handler](https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L2910),
   [hosted thinking capability](https://docs.ollama.com/capabilities/thinking).
-- The prepared Generate response rules and their offline fixtures are
-  recorded in the [native Generate contract decisions](README.md#native-generate-contract-decisions).
+- The prepared inference decoders distinguish [Chat message presence](#chat-message-presence)
+  and [Generate response text](README.md#3-missing-and-empty-terminal-response)
+  from explicit empty strings.
 
 ## Field inventory at v0.40.19
 
@@ -257,6 +258,42 @@ The provider defines the JSON fields of forwarded errors.
 [Go status error fields](https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/api/types.go#L25-L30),
 [Inkling2 tool rendering](https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/model/renderers/inkling2.go#L68-L102),
 [proxy error and forwarding branches](https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/cloud_proxy.go#L176-L279).
+
+#### Chat message presence
+
+The pinned Go response serializes both `message` and its string `content`
+on local replies. The buffered writer aggregates text, thinking and tool
+calls across chunks. A tool-only reply can have `content:""`, as in the
+bundled example. Both local residency branches return an assistant message
+whose content serializes to `""`. Local stream records use the same Go
+types. The manifest-backed remote branch also serializes those types after
+decoding the upstream response.
+[Go types](https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/api/types.go#L202-L215) ·
+[Response type](https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/api/types.go#L644-L666) ·
+[Buffered writer](https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L2991-L3043) ·
+[Tool-only example](https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/docs/api.md#L742-L770) ·
+[Local load and unload examples](https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/docs/api.md#L1113-L1170) ·
+[Remote writer](https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L3171-L3195)
+
+The Cloud API guide reads ordinary text from `message.content`. The shared
+success schema allows omitted `content` and describes it as a string.
+The pinned server's mock Cloud fixtures cover a tool delta and a terminal
+message with omitted `content`, plus a separate message-less terminal
+record in the proxy framing tests. These fixtures establish compatibility
+cases for streams. Direct Cloud serialization of empty single replies
+remains unverified.
+[Direct Cloud guide](https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/docs/cloud/api.mdx#L22-L44) ·
+[Success schema](https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/docs/openapi.yaml#L305-L339) ·
+[Mock Cloud tool stream](https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes_cloud_test.go#L819-L836) ·
+[Proxy framing fixture](https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/cloud_proxy_test.go#L327-L343)
+
+Prepared Chat continues to require a `message` object for buffered calls
+with a nonempty message list. Within a message, omitted `content` and `""`
+both project to empty text while tool calls and thinking are preserved.
+Empty-input probes and stream terminators may omit the entire `message`.
+Null `message` or `content` is malformed in every mode.
+The offline cases are in `test/native/InferenceSpec.hs`.
+[Issue #128](https://github.com/black-belt-badger/ollama-api/issues/128)
 
 #### Configured-server inference checks
 

@@ -96,7 +96,8 @@ import Ollama.Internal.NativeDecision (decodeNativeSystemOne, encodeNativeSystem
 import Ollama.Internal.NativeInference
   ( decodeChat, decodeChatReply, decodeGenerate, decodeGenerateReply, encodeChat, encodeGenerate )
 import Ollama.Internal.NativeModels
-  ( decodeNativePS, decodeNativeTags, decodeShowDiscovery, decodeShowResult, decodeTagsDiscovery, encodeShowInput )
+  ( decodeNativePS, decodeNativeTags, decodeShowDiscovery, decodeShowResult, decodeTagsDiscovery, encodeShowInput
+  , hasCloudSource )
 import qualified Ollama.Models as Models (decodeModels, decodeRunning, modelsEndpoint, runningEndpoint, showEndpoint)
 import qualified Ollama.Native as Native
   ( Transfer (Pull, Push), completeProgress, copyEndpoint, createEndpoint, decodeCopy, decodeProgress, decodeVersion
@@ -284,7 +285,8 @@ decodeNativeError bytes =
 -- with 'singleRequest', then select a body rule with 'singleResponse' and
 -- apply it with 'interpretBody'. A terminal reply must include @message@
 -- when the request contains messages. An empty message list permits a
--- message-less terminal reply for load and unload probes. The
+-- message-less terminal reply for load and unload probes. Within a message,
+-- empty or omitted @content@ projects to empty text. The
 -- <https://github.com/black-belt-badger/ollama-api/blob/e0bb0d099b2f511764c1ed2db1586d1ee4fdd22c/docs/user/cookbook.md#chat-and-generate Chat and Generate recipes>
 -- compare the configured-server and direct-cloud requests.
 prepareChat :: Destination -> ChatInput -> PreparedSingle ChatFinal
@@ -307,20 +309,26 @@ chatOperation !allowMissingMessage input = InferenceOperation Chat.chatEndpoint
   where
     !logprobs = chatLogprobOptions input
 
--- | Prepare single Generate for the selected destination, including validated
--- completion.
+-- | Prepare single Generate for the selected destination. A terminal reply
+-- to a nonempty prompt on 'ConfiguredServer' requires string @response@,
+-- which may be empty. Explicit Cloud model references through that server,
+-- empty-input probes and 'OllamaCloud' retain the terminal fallback for
+-- omitted text.
 prepareGenerate :: Destination -> GenerateInput -> PreparedSingle GenerateFinal
-prepareGenerate destination = prepareInferenceSingle destination . generateOperation
+prepareGenerate destination input =
+  prepareInferenceSingle destination (generateOperation allowMissingResponse input)
+  where
+    allowMissingResponse = destination == OllamaCloud || allowMissingConfiguredGenerateResponse input
 
 -- | Prepare streamed Generate. Treat the terminal part as the final delta exactly
 -- once.
 prepareGenerateStream :: Destination -> GenerateInput -> PreparedStream GeneratePart GenerateFinal
-prepareGenerateStream destination = prepareInferenceStream destination . generateOperation
+prepareGenerateStream destination = prepareInferenceStream destination . generateOperation True
 
-generateOperation :: GenerateInput -> InferenceOperation GeneratePart GenerateFinal
-generateOperation input = InferenceOperation Generate.generateEndpoint
+generateOperation :: Bool -> GenerateInput -> InferenceOperation GeneratePart GenerateFinal
+generateOperation !allowMissingResponse input = InferenceOperation Generate.generateEndpoint
   (\streaming -> encodeGenerate streaming defaultInferenceControls Nothing Nothing input)
-  (streamInference GenerateFinal (decodeGenerate logprobs))
+  (streamInference GenerateFinal (decodeGenerate allowMissingResponse logprobs))
   where
     !logprobs = generateLogprobOptions input
 
@@ -356,7 +364,8 @@ nativeChatOperation !allowMissingMessage controls tools input = InferenceOperati
 -- and remote origin metadata. Supply a previous t'NativeGenerateFinal'
 -- context to continue generation. 'Nothing' omits @context@ and
 -- 'Just' @[]@ sends an explicit empty array and suppresses the local model's
--- default messages. Raw mode omits the system prompt. Use
+-- default messages. Raw mode omits the system prompt. The single-response
+-- text requirement is the same as for 'prepareGenerate' on 'ConfiguredServer'. Use
 -- 'validateConfiguredGenerate' to check conflicting local options before
 -- preparation.
 --
@@ -366,20 +375,21 @@ nativeChatOperation !allowMissingMessage controls tools input = InferenceOperati
 -- before forwarding in both cases.
 prepareNativeGenerate :: InferenceControls -> Maybe NonEmptyText -> Maybe [Int64] -> GenerateInput
   -> PreparedSingle (InferenceReply NativeGenerateFinal)
-prepareNativeGenerate controls template context =
-  prepareInferenceSingle ConfiguredServer . nativeGenerateOperation controls template context
+prepareNativeGenerate controls template context input =
+  prepareInferenceSingle ConfiguredServer
+    (nativeGenerateOperation (allowMissingConfiguredGenerateResponse input) controls template context input)
 
 -- | Streaming form of 'prepareNativeGenerate'.
 prepareNativeGenerateStream :: InferenceControls -> Maybe NonEmptyText -> Maybe [Int64] -> GenerateInput
   -> PreparedStream (InferenceReply GeneratePart) (InferenceReply NativeGenerateFinal)
 prepareNativeGenerateStream controls template context =
-  prepareInferenceStream ConfiguredServer . nativeGenerateOperation controls template context
+  prepareInferenceStream ConfiguredServer . nativeGenerateOperation True controls template context
 
-nativeGenerateOperation :: InferenceControls -> Maybe NonEmptyText -> Maybe [Int64] -> GenerateInput
+nativeGenerateOperation :: Bool -> InferenceControls -> Maybe NonEmptyText -> Maybe [Int64] -> GenerateInput
   -> InferenceOperation (InferenceReply GeneratePart) (InferenceReply NativeGenerateFinal)
-nativeGenerateOperation controls template context input = InferenceOperation Generate.generateEndpoint
+nativeGenerateOperation !allowMissingResponse controls template context input = InferenceOperation Generate.generateEndpoint
   (\streaming -> encodeGenerate streaming controls template context input)
-  (streamInference completeNativeGenerate (decodeGenerateReply logprobs))
+  (streamInference completeNativeGenerate (decodeGenerateReply allowMissingResponse logprobs))
   where
     !logprobs = generateLogprobOptions input
 
@@ -428,6 +438,11 @@ completeRemote complete reply metrics =
 
 emptyChatInput :: ChatInput -> Bool
 emptyChatInput input = let (_, messages, _) = chatInputFields input in null messages
+
+allowMissingConfiguredGenerateResponse :: GenerateInput -> Bool
+allowMissingConfiguredGenerateResponse input = Text.null prompt || hasCloudSource model
+  where
+    (model, prompt, _, _) = generateInputFields input
 
 chatLogprobOptions :: ChatInput -> Maybe Logprobs
 chatLogprobOptions input =

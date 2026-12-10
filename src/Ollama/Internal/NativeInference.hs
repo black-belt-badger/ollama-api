@@ -185,17 +185,17 @@ decodeChatWith extraKeys project allowMissingMessage includeLogprobs bytes =
       <*> parseToolResult fields
       <*> pure probabilities
 
-decodeGenerate :: Maybe Logprobs -> ByteString -> Either ProtocolError (GeneratePart, Maybe Metrics)
+decodeGenerate :: Bool -> Maybe Logprobs -> ByteString -> Either ProtocolError (GeneratePart, Maybe Metrics)
 decodeGenerate = decodeGenerateWith [] (\_ -> pure) (\_ -> pure)
 
-decodeGenerateReply :: Maybe Logprobs -> ByteString
+decodeGenerateReply :: Bool -> Maybe Logprobs -> ByteString
   -> Either ProtocolError (InferenceReply GeneratePart, Maybe (Metrics, Maybe [Int64]))
 decodeGenerateReply = decodeGenerateWith remoteKeys parseRemote $ \fields metrics ->
   (,) metrics <$> Reply.optional fields "context"
 
 decodeGenerateWith :: [Key] -> (Object -> GeneratePart -> Parser a) -> (Object -> Metrics -> Parser terminal)
-  -> Maybe Logprobs -> ByteString -> Either ProtocolError (a, Maybe terminal)
-decodeGenerateWith extraKeys project complete includeLogprobs bytes =
+  -> Bool -> Maybe Logprobs -> ByteString -> Either ProtocolError (a, Maybe terminal)
+decodeGenerateWith extraKeys project complete allowMissingResponse includeLogprobs bytes =
   -- Model and creation time may accompany an error as envelope context.
   decodeInference (["response", "thinking", "tool_calls", "context"] <> successKeys <> extraKeys) parseResponse bytes
   where
@@ -206,8 +206,7 @@ decodeGenerateWith extraKeys project complete includeLogprobs bytes =
       terminal <- if done then Just <$> complete fields metrics else pure Nothing
       pure (part, terminal)
     parsePart fields done = GeneratePart
-      -- The prepared API has always accepted omitted text on terminal records.
-      <$> (if done then fromMaybe "" <$> fields .:! "response" else fields .: "response")
+      <$> (if allowMissingResponse && done then fromMaybe "" <$> fields .:! "response" else fields .: "response")
       <*> fields .:! "thinking"
       <*> parseToolCalls (Right bytes) fields
       <*> responseLogprobs includeLogprobs fields

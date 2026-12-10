@@ -11,6 +11,7 @@ module Ollama.Internal.NativeModels
   , DiscoveryThinking (..), ThinkingMode (..)
   , decodeTagsDiscovery, decodeShowDiscovery
   , NativeTag (..), NativeRunningModel (..), decodeNativeTags, decodeNativePS
+  , hasCloudSource
   ) where
 
 import Data.Aeson (FromJSON (parseJSON), Key, Object, Value (Bool, Null, String), withObject, (.:), (.:?))
@@ -21,7 +22,7 @@ import qualified Data.ByteString.Lazy as LBS (ByteString)
 import Data.Char (isSpace)
 import Data.Int (Int64)
 import Data.Text (Text)
-import qualified Data.Text as Text (breakOnEnd, dropAround, isInfixOf, isSuffixOf, null, toLower)
+import qualified Data.Text as Text (breakOnEnd, dropAround, isInfixOf, stripSuffix, toLower)
 import Data.Word (Word64)
 import Ollama.GenerationFields (field, optional)
 import Ollama.JSON (CheckedObject, objectEncoding)
@@ -30,7 +31,7 @@ import Ollama.Models (AvailableModel, ModelDetails (..), RunningModel)
 import Ollama.Reply (FixedFields (..), ReplyDecoder, decodeExclusiveReply, decodeReply, nonnegative)
 import qualified Ollama.Reply as Reply (optional)
 import Prelude
-  ( Bool (True), Eq, Maybe (Just, Nothing), Show, elem, fail, foldMap, mempty, not, otherwise, pure, traverse
+  ( Bool (False, True), Eq, Maybe (Just, Nothing), Show, elem, fail, foldMap, mempty, not, otherwise, pure, traverse
   , ($), (&&), (.), (<>), (<$>), (<*>), (=<<), (==), (||)
   )
 
@@ -126,14 +127,26 @@ decodeShowResult input
 expectsManifestList :: ShowInput -> Bool
 expectsManifestList input = showSelection input == AllManifests && not (hasCloudSource (showModel input))
 
--- The pinned handler clears all_manifests when proxying explicit cloud references.
--- The server still validates the full reference and receives its original spelling.
+-- Match the pinned modelref.ParseRef source rules for response selection.
+-- The server validates the model name and receives its original spelling.
 hasCloudSource :: Model -> Bool
-hasCloudSource model = not (Text.null prefix) &&
-  (suffix == "cloud" || ("-cloud" `Text.isSuffixOf` suffix && not ("/" `Text.isInfixOf` suffix)))
+hasCloudSource model
+  | Just (base, True) <- sourceSuffix (trimSpace (modelText model))
+  , Nothing <- sourceSuffix base = True
+  | otherwise = False
   where
-    (prefix, rawSuffix) = Text.breakOnEnd ":" (modelText model)
-    suffix = Text.toLower (Text.dropAround isGoSpace rawSuffix)
+    sourceSuffix name = do
+      let (prefix, rawSuffix) = Text.breakOnEnd ":" name
+          suffix = Text.toLower (trimSpace rawSuffix)
+      base <- Text.stripSuffix ":" prefix
+      case suffix of
+        "cloud" -> Just (base, True)
+        "local" -> Just (base, False)
+        _
+          | not ("/" `Text.isInfixOf` suffix)
+          , Just tag <- Text.stripSuffix "-cloud" suffix -> Just (prefix <> tag, True)
+          | otherwise -> Nothing
+    trimSpace = Text.dropAround isGoSpace
     -- Go's strings.TrimSpace includes these Unicode White_Space characters.
     isGoSpace c = isSpace c || c `elem` ['\x0085', '\x2028', '\x2029']
 
