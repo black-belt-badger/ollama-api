@@ -194,34 +194,108 @@ spec = do
         streamLogs defaultRecord (progress value) `shouldBe` Right []
       singleLogs defaultBody (terminal "[{\"token\":\"x\",\"token\":\"y\",\"logprob\":0}]") `shouldSatisfy` malformed
 
-    it "handles explicit empty terminal text and retains compatibility for omitted terminal text" $ do
+    it "requires response text for prompted configured-server single replies" $ do
       model <- fixtureModel
-      let operation prompt inference = prepareGenerate ConfiguredServer $
-            generateInput model prompt "" (defaultGenerateOptions {generateInferenceOptions = inference})
+      let input = generateInput model "prompt" "" defaultGenerateOptions
+          native = prepareNativeGenerate defaultInferenceControls Nothing Nothing input
+          content = generateContent . finalOutput
+      configured <- right (singleResponse (prepareGenerate ConfiguredServer input) 200)
+      enriched <- right (singleResponse native 200)
+      cloud <- right (singleResponse (prepareGenerate OllamaCloud input) 200)
+      let configuredDecoders =
+            [ fmap content . interpretBody configured
+            , fmap (content . nativeGenerateCompletion . inferenceReplyValue) . interpretBody enriched
+            ]
+          cloudDecoder = fmap content . interpretBody cloud
+          missing = "{\"done\":true}"
+      forM_ (cloudDecoder : configuredDecoders) $ \decode -> do
+        forM_ [("\"hello\"", "hello"), ("\"\"", "")] $ \(wire, expected) ->
+          decode ("{\"done\":true,\"response\":" <> wire <> "}") `shouldBe` Right expected
+        decode "{\"done\":true,\"response\":null}" `shouldSatisfy` malformed
+        decode "{\"done\":false,\"response\":\"part\"}" `shouldBe` Left IncompleteSingle
+      forM_ configuredDecoders $ \decode -> do
+        decode missing `shouldSatisfy` malformed
+        decode "{\"done\":true,\"done_reason\":\"load\"}" `shouldSatisfy` malformed
+      cloudDecoder missing `shouldBe` Right ""
+      let whitespace = generateInput model " " "" defaultGenerateOptions
+      whitespaceBody <- right (singleResponse (prepareGenerate ConfiguredServer whitespace) 200)
+      (() <$ interpretBody whitespaceBody missing) `shouldSatisfy` malformed
+
+    it "keeps the terminal text fallback for explicit Cloud references on a configured server" $ do
+      let references =
+            [ ("kimi-k2.5:cloud", True)
+            , ("kimi-k2.5:32b-cloud", True)
+            , (" registry.example.test:5000/team/kimi-k2.5:32b: CLOUD\x0085", True)
+            , ("kimi-k2.5:32b-CLOUD", True)
+            , ("kimi-k2.5-cloud", False)
+            , ("registry.example.test:5000/team/kimi-k2.5-cloud", False)
+            , ("kimi-k2.5:32b:local", False)
+            , ("kimi-k2.5:local:cloud", False)
+            , ("kimi-k2.5:32b-cloud:cloud", False)
+            , ("kimi-k2.5:cloud-cloud", False)
+            ]
+          reply part = (generateContent part, generateThinking part)
+          omitted = "{\"done\":true,\"thinking\":\"plan\"}"
+      forM_ references $ \(reference, proxied) -> do
+        model <- just (mkModel reference)
+        let input = generateInput model "prompt" "" defaultGenerateOptions
+            basic = prepareGenerate ConfiguredServer input
+            native = prepareNativeGenerate defaultInferenceControls Nothing Nothing input
+            wire = JSONBytes ("{\"model\":\"" <> LBS.fromStrict (Text.encodeUtf8 reference)
+              <> "\",\"prompt\":\"prompt\",\"system\":\"\",\"stream\":false}")
+        forM_ [singleRequest basic, singleRequest native] $ \request ->
+          checkJSON request ConfiguredServer ConfiguredByExecutor "/api/generate" wire
+        basicBody <- right (singleResponse basic 200)
+        nativeBody <- right (singleResponse native 200)
+        forM_ [ fmap (reply . finalOutput) . interpretBody basicBody
+              , fmap (reply . finalOutput . nativeGenerateCompletion . inferenceReplyValue) . interpretBody nativeBody
+              ] $ \decode -> do
+          if proxied
+            then decode omitted `shouldBe` Right ("", Just "plan")
+            else decode omitted `shouldSatisfy` malformed
+          decode "{\"done\":true,\"response\":\"\"}" `shouldBe` Right ("", Nothing)
+          decode "{\"done\":true,\"response\":null}" `shouldSatisfy` malformed
+          decode "{\"done\":false,\"thinking\":\"plan\"}" `shouldSatisfy` malformed
+
+    it "accepts empty or omitted terminal text for Generate residency and streams" $ do
+      model <- fixtureModel
+      let probeInput inference =
+            generateInput model "" "" (defaultGenerateOptions {generateInferenceOptions = inference})
+          operation = prepareGenerate ConfiguredServer . probeInput
           completion final = (generateContent (finalOutput final), doneReason (generateMetrics final))
-          load = operation "" defaultInferenceOptions
-          unload = operation "" (defaultInferenceOptions {inferenceKeepAlive = Just UnloadImmediately})
-          loadReply = "{\"done_reason\":\"load\",\"done\":true,\"response\":\"\"}"
+          unloadOptions = defaultInferenceOptions {inferenceKeepAlive = Just UnloadImmediately}
+          load = operation defaultInferenceOptions
+          unload = operation unloadOptions
       snd (singleRequest load) `shouldBe` JSONBytes
         "{\"model\":\"fixture\",\"prompt\":\"\",\"system\":\"\",\"stream\":false}"
       snd (singleRequest unload) `shouldBe` JSONBytes
         "{\"model\":\"fixture\",\"prompt\":\"\",\"system\":\"\",\"stream\":false,\"keep_alive\":0}"
-      loadBody <- right (singleResponse load 200)
-      unloadBody <- right (singleResponse unload 200)
-      (completion <$> interpretBody loadBody loadReply) `shouldBe` Right ("", Just "load")
-      (completion <$> interpretBody unloadBody "{\"response\":\"\",\"done\":true,\"done_reason\":\"unload\"}")
-        `shouldBe` Right ("", Just "unload")
-      (completion <$> interpretBody loadBody "{\"done\":true,\"done_reason\":\"load\"}") `shouldBe` Right ("", Just "load")
+      forM_ [(defaultInferenceOptions, "load"), (unloadOptions, "unload")] $ \(options, reason) -> do
+        basic <- right (singleResponse (operation options) 200)
+        native <- right (singleResponse
+          (prepareNativeGenerate defaultInferenceControls Nothing Nothing (probeInput options)) 200)
+        let terminal member = "{\"done\":true,\"done_reason\":\"" <> Text.encodeUtf8 reason <> "\"" <> member <> "}"
+        forM_ [ fmap completion . interpretBody basic
+              , fmap (completion . nativeGenerateCompletion . inferenceReplyValue) . interpretBody native
+              ] $ \decode -> do
+          forM_ ["", ",\"response\":\"\""] $ \member ->
+            decode (terminal member) `shouldBe` Right ("", Just reason)
+          decode (terminal ",\"response\":null") `shouldSatisfy` malformed
       let input = generateInput model "p" "" defaultGenerateOptions
       record <- right (streamResponse (prepareGenerateStream ConfiguredServer input) 200)
-      forM_ ["{\"response\":\"\",\"done\":true}", "{\"done\":true}"] $ \bytes -> do
-        event <- right (record bytes)
-        case event of
-          Terminal final -> completion final `shouldBe` ("", Nothing)
-          Progress _ -> expectationFailure "expected terminal Generate record"
-      forM_ ["{\"response\":null,\"done\":true}", "{\"done\":false}"] $ \bytes ->
-        (() <$ record bytes) `shouldSatisfy` malformed
-      (() <$ interpretBody loadBody "{\"response\":null,\"done\":true}") `shouldSatisfy` malformed
+      nativeRecord <- right (streamResponse (prepareNativeGenerateStream defaultInferenceControls Nothing Nothing input) 200)
+      let content event = case event of
+            Progress part -> Left (generateContent part)
+            Terminal final -> Right (completion final)
+          nativeContent event = case event of
+            Progress part -> content (Progress (inferenceReplyValue part))
+            Terminal final -> content (Terminal (nativeGenerateCompletion (inferenceReplyValue final)))
+      forM_ [fmap content . record, fmap nativeContent . nativeRecord] $ \decode -> do
+        decode "{\"response\":\"part\",\"done\":false}" `shouldBe` Right (Left "part")
+        forM_ [("", ""), (",\"response\":\"\"", ""), (",\"response\":\"end\"", "end")] $ \(member, expected) ->
+          decode ("{\"done\":true" <> member <> "}") `shouldBe` Right (Right (expected, Nothing))
+        forM_ ["{\"response\":null,\"done\":true}", "{\"done\":false}"] $ \bytes ->
+          decode bytes `shouldSatisfy` malformed
 
     it "accepts provider error context and rejects contradictory Generate fields" $ do
       model <- fixtureModel

@@ -241,31 +241,47 @@ changes that would require a major version under the Haskell PVP.
   [Load and unload examples](https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/docs/api.md#L434-L484) ·
   [Streaming guide](https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/docs/api/streaming.mdx#L5-L23) ·
   [Success schemas](https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/docs/openapi.yaml#L116-L204)
-- **Observed upstream.** The server's Generate response has a string field
-  serialized even when empty. An empty prompt with `keep_alive:0` selects
-  unload, while the ordinary empty-prompt path loads the model. Both return
-  one JSON object. On input, the Go SDK unmarshals into a zero-valued struct,
-  so omitted text and an explicit empty string both produce empty Go text.
-  The Python SDK's optional text defaults to `None`, preserving the
-  distinction between omission and an explicit empty string.
+- **Observed upstream.** The local single writer concatenates the generated
+  text and serializes its string `response` even when empty. An empty prompt
+  with `keep_alive:0` selects unload. The ordinary empty-prompt path loads
+  the model and leaves the Go field at its zero value. Both serialize that
+  empty string. The NDJSON writer serializes the same field on each success record.
+  The manifest-backed remote branch decodes and reserializes the Go struct,
+  which also emits a string when the upstream field was absent or null.
+  The Python SDK projects omission and null to `None` and preserves `""`.
   [Go response type](https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/api/types.go#L1122-L1162) ·
+  [Single writer](https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L854-L896) ·
+  [NDJSON writer](https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L2635-L2677) ·
   [Unload path](https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L479-L490) ·
   [Load path](https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L565-L574) ·
+  [Unload fixture](https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes_generate_test.go#L2943-L2972) ·
+  [Remote writer](https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L429-L453) ·
   [Go SDK](https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/api/client.go#L269-L285) ·
   [Python SDK response](https://github.com/ollama/ollama-python/blob/29b7d09d10df5e46810af4d7f1742ccd6ae0a290/ollama/_types.py#L275-L290)
-- **Verdict and fixtures.** Preserve prepared acceptance pending an owner
-  decision on exposing field presence. `{"response":"","done":true}` carries
-  valid empty text. Separately, `{"done":true}` omits text and follows the
-  existing prepared fallback to empty text. This fallback is a library
-  compatibility policy. `{"response":null,"done":true}` is malformed, as is
-  `{"done":false}` without text. The fixtures cover explicit load and unload,
-  a nonempty terminal delta, and empty and omitted terminal text separately.
-- **Alternatives and PVP.** Requiring terminal text would match the local Go
-  emitter and would reject previously accepted replies despite the optional
-  schema and permissive SDKs. Exposing absence through
-  `generateContent :: Maybe Text` would require a PVP major change to the
-  public type. Both changes are deferred. Current prepared and legacy
-  acceptance for this case stays as at the baseline.
+- **Cloud evidence.** The explicit Cloud-model proxy can forward provider
+  bodies unchanged. The pinned source parser recognizes `:cloud` and
+  tagged `-cloud` suffixes after trimming whitespace and ignoring suffix
+  case. A bare model ending in `-cloud` has no explicit source. Nested
+  source suffixes are rejected by the server. The shared OpenAPI schema
+  allows omission and gives a populated single example. This evidence
+  leaves direct Cloud's empty single-reply serialization unresolved.
+  [Model source parser](https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/internal/modelref/modelref.go#L28-L52) ·
+  [Suffix rules](https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/internal/modelref/modelref.go#L99-L118) ·
+  [Parser fixtures](https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/internal/modelref/modelref_test.go#L21-L71) ·
+  [Explicit Cloud branch](https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/routes.go#L335-L347) ·
+  [Proxy response copy](https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/server/cloud_proxy.go#L238-L257) ·
+  [Single example](https://github.com/ollama/ollama/blob/8ae8acb81afba9c3c67adf08190964eb7d1207ef/docs/openapi.yaml#L1410-L1426)
+- **Verdict and fixtures.** Both prepared single Generate builders require a
+  string `response` for nonempty prompts served by the configured server's
+  local and manifest-backed branches. `""` is valid. An explicit Cloud
+  reference through that server retains the same terminal omission fallback
+  as direct `OllamaCloud`. The tests cover both reference forms and verify
+  that a forwarded thinking-only reply preserves thinking. Empty-prompt
+  probes and terminal stream records also project omission to empty text.
+  Null is malformed in every mode. Progress requires a string, and a
+  response `done_reason` cannot turn a prompted request into a probe. The
+  public types, request bytes and standalone legacy codecs retain their
+  existing contract. [Issue #129](https://github.com/black-belt-badger/ollama-api/issues/129)
 
 ### 4. Provider error with metadata
 

@@ -53,6 +53,7 @@ main = do
     (replyBytes reply == body && replyValue reply == FetchResult (Just "fixture") Nothing (Just []))
   checkNative model
   checkChatMessages model
+  checkGenerateResponses model
   checkPinnedFields model
   checkReadiness
   checkLocalServices
@@ -137,9 +138,29 @@ checkChatMessages model = do
       expect "packaged empty Chat probe"
         (Native.chatContent (Native.finalMessage final) == ""))
     [Ops.interpretBody probe, fmap Native.inferenceReplyValue . Ops.interpretBody nativeProbe]
+  let unloadOptions = Native.defaultInferenceOptions {Native.inferenceKeepAlive = Just Native.UnloadImmediately}
+      unload = Native.chatInput model [] Native.defaultChatOptions {Native.chatInferenceOptions = unloadOptions}
+  unloadProbe <- checked (Ops.singleResponse (Ops.prepareChat Ops.ConfiguredServer unload) 200)
+  mapM_ (\(body, reason, reasonBytes) -> do
+      let record members = "{\"done\":true,\"done_reason\":\"" <> reasonBytes <> "\"" <> members <> "}"
+      mapM_ (\members -> do
+          final <- checked (Ops.interpretBody body (record members))
+          expect "packaged Chat residency completion"
+            (Native.chatContent (Native.finalMessage final) == "" && Native.doneReason (Native.chatMetrics final) == Just reason))
+        ["", ",\"message\":{\"role\":\"assistant\",\"content\":\"\"}"])
+    [(probe, "load", "load"), (unloadProbe, "unload", "unload")]
   where
     checkReply decode = do
       expect "packaged single Chat rejects an omitted message" (isMalformed (decode "{\"done\":true}"))
+      expect "packaged single Chat rejects a null message" (isMalformed (decode "{\"done\":true,\"message\":null}"))
+      let message members = "{\"done\":true,\"message\":{\"role\":\"assistant\"" <> members <> "}}"
+      mapM_ (\(members, content) -> do
+          reply <- checked (decode (message members))
+          expect "packaged single Chat projects assistant text"
+            (Native.chatContent (Native.finalMessage reply) == content))
+        [(",\"content\":\"hello\"", "hello"), ("", "")]
+      expect "packaged single Chat rejects null assistant content"
+        (isMalformed (decode (message ",\"content\":null")))
       emptyReply <- Native.finalMessage <$> checked (decode "{\"done\":true,\"message\":{\"role\":\"assistant\",\"content\":\"\"}}")
       expect "packaged single Chat accepts an explicitly empty assistant message"
         (Native.chatRole emptyReply == Native.Assistant
@@ -149,6 +170,71 @@ checkChatMessages model = do
       expect "packaged single Chat preserves a tool-only assistant message"
         (Native.chatRole toolReply == Native.Assistant && Native.chatContent toolReply == ""
           && map Native.toolCallName (Native.chatToolCalls toolReply) == ["lookup"])
+
+checkGenerateResponses :: Native.Model -> IO ()
+checkGenerateResponses model = do
+  let input prompt options = Native.generateInput model prompt ""
+        Native.defaultGenerateOptions {Native.generateInferenceOptions = options}
+      prompted = input "hello" Native.defaultInferenceOptions
+      native = Ops.prepareNativeGenerate Native.defaultInferenceControls Nothing Nothing
+      content = Native.generateContent . Native.finalOutput
+      missing = "{\"done\":true}"
+  configured <- checked (Ops.singleResponse (Ops.prepareGenerate Ops.ConfiguredServer prompted) 200)
+  cloud <- checked (Ops.singleResponse (Ops.prepareGenerate Ops.OllamaCloud prompted) 200)
+  enriched <- checked (Ops.singleResponse (native prompted) 200)
+  let configuredDecoders =
+        [ fmap content . Ops.interpretBody configured
+        , fmap (content . Native.nativeGenerateCompletion . Native.inferenceReplyValue) . Ops.interpretBody enriched
+        ]
+      cloudDecoder = fmap content . Ops.interpretBody cloud
+  mapM_ (\decode -> do
+      mapM_ (\(response, expected) ->
+          expect "packaged single Generate projects response text"
+            (decode ("{\"done\":true,\"response\":" <> response <> "}") == Right expected))
+        [("\"hello\"", "hello"), ("\"\"", "")]
+      expect "packaged single Generate rejects null response text"
+        (isMalformed (decode "{\"done\":true,\"response\":null}")))
+    (cloudDecoder : configuredDecoders)
+  mapM_ (\decode -> expect "packaged prompted configured-server Generate rejects omitted text"
+    (isMalformed (decode missing))) configuredDecoders
+  expect "packaged direct Cloud Generate retains the omitted-text fallback" (cloudDecoder missing == Right "")
+
+  mapM_ (\reference -> do
+      forwardedModel <- maybe (fail "fixture Cloud model") pure (mkModel reference)
+      let forwarded = Native.generateInput forwardedModel "hello" "" Native.defaultGenerateOptions
+          result reply = let part = Native.finalOutput reply
+                         in (Native.generateContent part, Native.generateThinking part)
+      basic <- checked (Ops.singleResponse (Ops.prepareGenerate Ops.ConfiguredServer forwarded) 200)
+      full <- checked (Ops.singleResponse (native forwarded) 200)
+      mapM_ (\decode -> do
+          expect "packaged configured-server Cloud proxy preserves a thinking-only reply"
+            (decode "{\"done\":true,\"thinking\":\"plan\"}" == Right ("", Just "plan"))
+          expect "packaged configured-server Cloud proxy rejects null response text"
+            (isMalformed (decode "{\"done\":true,\"response\":null}")))
+        [ fmap result . Ops.interpretBody basic
+        , fmap (result . Native.nativeGenerateCompletion . Native.inferenceReplyValue) . Ops.interpretBody full
+        ])
+    ["kimi-k2.5:cloud", "kimi-k2.5:32b-cloud"]
+
+  let unload = Native.defaultInferenceOptions {Native.inferenceKeepAlive = Just Native.UnloadImmediately}
+  mapM_ (\(options, reason, reasonBytes) -> do
+      probe <- checked (Ops.singleResponse (Ops.prepareGenerate Ops.ConfiguredServer (input "" options)) 200)
+      mapM_ (\members -> do
+          final <- checked (Ops.interpretBody probe
+            ("{\"done\":true,\"done_reason\":\"" <> reasonBytes <> "\"" <> members <> "}"))
+          expect "packaged Generate residency completion"
+            (content final == "" && Native.doneReason (Native.generateMetrics final) == Just reason))
+        ["", ",\"response\":\"\""])
+    [(Native.defaultInferenceOptions, "load", "load"), (unload, "unload", "unload")]
+
+  stream <- checked (Ops.streamResponse (Ops.prepareGenerateStream Ops.ConfiguredServer prompted) 200)
+  progress <- checked (stream "{\"done\":false,\"response\":\"hello\"}")
+  terminal <- checked (stream missing)
+  case (progress, terminal) of
+    (Ops.Progress part, Ops.Terminal final) ->
+      expect "packaged Generate stream retains the omitted terminal text fallback"
+        (Native.generateContent part == "hello" && content final == "")
+    _ -> fail "expected Generate progress and terminal records"
 
 checkNative :: Native.Model -> IO ()
 checkNative model = do
@@ -203,11 +289,6 @@ checkNative model = do
             _ -> fail "expected message-less Chat terminal"
         _ -> fail "expected Chat progress and a terminal frame"
     _ -> fail "expected Chat progress frame"
-  let generate = Native.generateInput model "hello" "" Native.defaultGenerateOptions
-  generateBody <- checked (Ops.singleResponse (Ops.prepareGenerate Ops.OllamaCloud generate) 200)
-  generated <- checked (Ops.interpretBody generateBody "{\"response\":\"hello\",\"done\":true}")
-  expect "typed single completion" (Native.generateContent (Native.finalOutput generated) == "hello")
-
   embed <- checked
     (Native.embedInput model (Native.TextInput (Native.TextBatch ("q" :| [""]))) Native.defaultEmbedOptions
       >>= Ops.prepareEmbed (Native.PortableEmbed Ops.ConfiguredServer))

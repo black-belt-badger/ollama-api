@@ -224,9 +224,9 @@ spec = do
           origin final `shouldBe` expected
           chatContent (inferenceReplyValue part) `shouldBe` "part"
         _ -> expectationFailure "expected Chat progress and terminal records"
-      local <- right (interpretBody generateSingle "{\"done\":true,\"done_reason\":\"load\"}")
+      local <- right (interpretBody generateSingle "{\"done\":true,\"response\":\"\"}")
       origin local `shouldBe` (Nothing, Nothing, Nothing, Nothing)
-      let malformedRemote = "{\"done\":true,\"remote_host\":[\"https://example.test\"]}"
+      let malformedRemote = "{\"done\":true,\"response\":\"\",\"remote_host\":[\"https://example.test\"]}"
       (const () <$> interpretBody generateSingle malformedRemote) `shouldSatisfy` malformed
       let malformedChatRemote = "{\"done\":true,\"message\":{\"role\":\"assistant\",\"content\":\"\"},\"remote_host\":[\"https://example.test\"]}"
       (const () <$> interpretBody chatSingle malformedChatRemote) `shouldSatisfy` malformed
@@ -299,6 +299,53 @@ spec = do
           chatContent part <> chatContent (finalMessage final) `shouldBe` "Hello!"
           evalCount (chatMetrics final) `shouldBe` Just 2
         _ -> expectationFailure "expected chat progress and completion"
+
+    it "distinguishes a Chat message from its optional text" $ do
+      model <- fixtureModel
+      let input = chatInput model [userMessage "prompt"] defaultChatOptions
+          native = prepareNativeChat defaultInferenceControls Nothing input
+          message members = "{\"done\":true,\"message\":{\"role\":\"assistant\"" <> members <> "}}"
+          calls = ",\"tool_calls\":[{\"function\":{\"name\":\"lookup\",\"arguments\":{}}}]"
+          result final = let part = finalMessage final
+                         in (chatRole part, chatContent part, map toolCallName (chatToolCalls part))
+      configured <- right (singleResponse (prepareChat ConfiguredServer input) 200)
+      cloud <- right (singleResponse (prepareChat OllamaCloud input) 200)
+      enriched <- right (singleResponse native 200)
+      forM_ [ fmap result . interpretBody configured
+            , fmap result . interpretBody cloud
+            , fmap (result . inferenceReplyValue) . interpretBody enriched
+            ] $ \decode -> do
+        forM_ [ (",\"content\":\"hello\"", "hello", [])
+              , (",\"content\":\"\"", "", [])
+              , ("", "", [])
+              , (",\"content\":\"\"" <> calls, "", ["lookup"])
+              , (calls, "", ["lookup"])
+              ] $ \(members, content, names) ->
+          decode (message members) `shouldBe` Right (Assistant, content, names)
+        forM_ ["{\"done\":true}", "{\"done\":true,\"message\":null}", message ",\"content\":null"
+              , message (",\"content\":null" <> calls)] $ \bytes ->
+          decode bytes `shouldSatisfy` malformed
+
+    it "retains message-less Chat residency and stream completion" $ do
+      model <- fixtureModel
+      let unload = defaultInferenceOptions {inferenceKeepAlive = Just UnloadImmediately}
+      forM_ [(defaultInferenceOptions, "load"), (unload, "unload")] $ \(options, reason) -> do
+        let input = chatInput model [] defaultChatOptions {chatInferenceOptions = options}
+            record members = "{\"done\":true,\"done_reason\":\"" <> reason <> "\"" <> members <> "}"
+        body <- right (singleResponse (prepareChat ConfiguredServer input) 200)
+        forM_ ["", ",\"message\":{\"role\":\"assistant\",\"content\":\"\"}"] $ \members ->
+          (chatContent . finalMessage <$> interpretBody body (record members)) `shouldBe` Right ""
+        (() <$ interpretBody body (record ",\"message\":null")) `shouldSatisfy` malformed
+      let input = chatInput model [userMessage "prompt"] defaultChatOptions
+      stream <- right (streamResponse (prepareChatStream ConfiguredServer input) 200)
+      case (stream "{\"done\":false,\"message\":{\"role\":\"assistant\",\"content\":\"hello\"}}",
+            stream "{\"done\":true,\"eval_count\":2}") of
+        (Right (Progress part), Right (Terminal final)) -> do
+          chatContent part <> chatContent (finalMessage final) `shouldBe` "hello"
+          evalCount (chatMetrics final) `shouldBe` Just 2
+        _ -> expectationFailure "expected Chat progress and a message-less terminal record"
+      forM_ ["{\"done\":false}", "{\"done\":true,\"message\":null}"] $ \bytes ->
+        (() <$ stream bytes) `shouldSatisfy` malformed
 
     it "validates present Chat metadata in ordinary and native single and stream records" $ do
       model <- fixtureModel
@@ -429,7 +476,7 @@ spec = do
             <> "{\"function\":{\"arguments\":" <> secondArgs <> ",\"name\":\"write\",\"index\":1}},"
             <> "{\"id\":\"third\",\"function\":{\"index\":3,\"name\":\"list\",\"arguments\":{}}}]"
           chatReply items = "{\"mess\\u0061ge\":{\"role\":\"assistant\",\"tool_\\u0063alls\":" <> items <> "},\"done\":true}"
-          generateReply items = "{\"done\":true,\"tool_\\u0063alls\":" <> items <> "}"
+          generateReply items = "{\"done\":true,\"response\":\"\",\"tool_\\u0063alls\":" <> items <> "}"
       chatBody <- right (singleResponse (prepareChat ConfiguredServer chat) 200)
       generateBody <- right (singleResponse (prepareGenerate ConfiguredServer generate) 200)
       let decodeChatCalls = fmap (chatToolCalls . finalMessage) . interpretBody chatBody . chatReply
@@ -471,7 +518,7 @@ spec = do
       mapM_ (\bytes -> decode bytes `shouldSatisfy` malformed)
         [ "{\"error\":\"bad\",\"eval_count\":1}", "{\"error\":\"bad\",\"done\":true}", "{\"error\":1}"
         , "{\"response\":\"ok\"}", "{\"response\":1,\"done\":true}", "{\"done\":true,\"done\":false}"
-        , "{\"done\":true,\"tool_calls\":[{\"function\":{\"name\":\"f\",\"arguments\":[]}}]}"
+        , "{\"done\":true,\"response\":\"\",\"tool_calls\":[{\"function\":{\"name\":\"f\",\"arguments\":[]}}]}"
         ]
       chatBody <- right (singleResponse (prepareChat ConfiguredServer (chatInput model [] defaultChatOptions)) 200)
       (chatContent . finalMessage <$> interpretBody chatBody "{\"done\":true}") `shouldBe` Right ""

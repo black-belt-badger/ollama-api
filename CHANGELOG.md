@@ -7,6 +7,10 @@ These versions record development history before the first Hackage upload.
 - Added configured-server preflight checks for Chat and Generate options.
   Prepared inference replies check explicit alternative counts and preserve
   tool argument bytes without re-decoding each tool call.
+- Prepared single Chat requires a message for nonempty conversation input.
+  Prepared single Generate requires a string response to a nonempty prompt
+  from the configured server's local and manifest-backed branches. Explicit
+  empty text remains valid and Cloud proxy replies can still omit the field.
 - Tightened prepared reply validation for embeddings, lifecycle, account,
   inventory and web search. Create validates file maps, draft quantization
   prerequisites, manifest-list conflicts and case-folded struct keys.
