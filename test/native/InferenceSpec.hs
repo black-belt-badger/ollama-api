@@ -228,11 +228,12 @@ spec = do
       origin local `shouldBe` (Nothing, Nothing, Nothing, Nothing)
       let malformedRemote = "{\"done\":true,\"remote_host\":[\"https://example.test\"]}"
       (const () <$> interpretBody generateSingle malformedRemote) `shouldSatisfy` malformed
-      (const () <$> interpretBody chatSingle malformedRemote) `shouldSatisfy` malformed
+      let malformedChatRemote = "{\"done\":true,\"message\":{\"role\":\"assistant\",\"content\":\"\"},\"remote_host\":[\"https://example.test\"]}"
+      (const () <$> interpretBody chatSingle malformedChatRemote) `shouldSatisfy` malformed
       oldGenerate <- right (singleResponse (prepareGenerate ConfiguredServer generate) 200)
       oldChat <- right (singleResponse (prepareChat ConfiguredServer chat) 200)
       (doneReason . generateMetrics <$> interpretBody oldGenerate malformedRemote) `shouldBe` Right Nothing
-      (doneReason . chatMetrics <$> interpretBody oldChat malformedRemote) `shouldBe` Right Nothing
+      (doneReason . chatMetrics <$> interpretBody oldChat malformedChatRemote) `shouldBe` Right Nothing
 
     it "projects remote-backed Chat and Generate status errors and sign-in errors" $ do
       model <- fixtureModel

@@ -127,6 +127,11 @@ examined. Some operations accept a status specifically to read an error
 envelope. A valid error envelope at 401 from `prepareMe` yields
 `BodyRejected (ProviderError "local Ollama returned an error")`.
 
+For buffered Chat with a nonempty message list, a terminal response that
+omits `message` yields `MalformedResponse`. An assistant message may
+contain empty text or only tool calls. Empty-message-list probes and
+stream terminators can still omit `message`.
+
 An HTTP executor can call `singleResponse prepared status` as soon as the
 response headers arrive. On success it can collect the bytes under its own
 limit and pass them to `interpretBody rule bytes`. See the [body

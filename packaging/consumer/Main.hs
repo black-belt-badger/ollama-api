@@ -52,6 +52,7 @@ main = do
   expect "reply bytes and typed projection"
     (replyBytes reply == body && replyValue reply == FetchResult (Just "fixture") Nothing (Just []))
   checkNative model
+  checkChatMessages model
   checkPinnedFields model
   checkReadiness
   checkLocalServices
@@ -114,6 +115,41 @@ checkPinnedFields model = do
     (replyBytes scoreReply == scoreWire && Native.nativeDecisionAnswers (replyValue scoreReply) ==
       [("fixture", Native.NativeScoreAnswer 1 [Null, object ["text" .= String "High"]] [0, 1] 1)])
 
+checkChatMessages :: Native.Model -> IO ()
+checkChatMessages model = do
+  let input messages = Native.chatInput model messages Native.defaultChatOptions
+      prompt = input [Native.userMessage "hello"]
+      empty = input []
+      native = Ops.prepareNativeChat Native.defaultInferenceControls Nothing
+      missing = "{\"done\":true,\"eval_count\":2}"
+  configured <- checked (Ops.singleResponse (Ops.prepareChat Ops.ConfiguredServer prompt) 200)
+  cloud <- checked (Ops.singleResponse (Ops.prepareChat Ops.OllamaCloud prompt) 200)
+  enriched <- checked (Ops.singleResponse (native prompt) 200)
+  mapM_ checkReply
+    [ Ops.interpretBody configured
+    , Ops.interpretBody cloud
+    , fmap Native.inferenceReplyValue . Ops.interpretBody enriched
+    ]
+  probe <- checked (Ops.singleResponse (Ops.prepareChat Ops.ConfiguredServer empty) 200)
+  nativeProbe <- checked (Ops.singleResponse (native empty) 200)
+  mapM_ (\decode -> do
+      final <- checked (decode missing)
+      expect "packaged empty Chat probe"
+        (Native.chatContent (Native.finalMessage final) == ""))
+    [Ops.interpretBody probe, fmap Native.inferenceReplyValue . Ops.interpretBody nativeProbe]
+  where
+    checkReply decode = do
+      expect "packaged single Chat rejects an omitted message" (isMalformed (decode "{\"done\":true}"))
+      emptyReply <- Native.finalMessage <$> checked (decode "{\"done\":true,\"message\":{\"role\":\"assistant\",\"content\":\"\"}}")
+      expect "packaged single Chat accepts an explicitly empty assistant message"
+        (Native.chatRole emptyReply == Native.Assistant
+          && Native.chatContent emptyReply == "" && null (Native.chatToolCalls emptyReply))
+      toolReply <- Native.finalMessage <$> checked (decode
+        "{\"done\":true,\"message\":{\"role\":\"assistant\",\"tool_calls\":[{\"function\":{\"name\":\"lookup\",\"arguments\":{}}}]}}")
+      expect "packaged single Chat preserves a tool-only assistant message"
+        (Native.chatRole toolReply == Native.Assistant && Native.chatContent toolReply == ""
+          && map Native.toolCallName (Native.chatToolCalls toolReply) == ["lookup"])
+
 checkNative :: Native.Model -> IO ()
 checkNative model = do
   let chat = Native.chatInput model [Native.userMessage "hello"] Native.defaultChatOptions
@@ -149,6 +185,24 @@ checkNative model = do
             _ -> fail "expected the last frame"
         _ -> fail "expected progress"
     _ -> fail "expected first frame"
+  terminalFrame <- checked (frameNext fresh
+    ("{\"message\":{\"role\":\"assistant\",\"content\":\"hello\"},\"done\":false}\n"
+      <> "{\"done\":true,\"eval_count\":2}\n"))
+  case terminalFrame of
+    Frame first rest -> do
+      progress <- checked (decode first)
+      next <- checked (frameNext fresh rest)
+      case (progress, next) of
+        (Ops.Progress part, Frame raw trailing) | BS.null trailing -> do
+          event <- checked (decode raw)
+          case event of
+            Ops.Terminal final ->
+              expect "packaged Chat accepts a message-less stream terminator after progress"
+                (Native.chatContent part == "hello" && Native.chatContent (Native.finalMessage final) == ""
+                  && Native.evalCount (Native.chatMetrics final) == Just 2)
+            _ -> fail "expected message-less Chat terminal"
+        _ -> fail "expected Chat progress and a terminal frame"
+    _ -> fail "expected Chat progress frame"
   let generate = Native.generateInput model "hello" "" Native.defaultGenerateOptions
   generateBody <- checked (Ops.singleResponse (Ops.prepareGenerate Ops.OllamaCloud generate) 200)
   generated <- checked (Ops.interpretBody generateBody "{\"response\":\"hello\",\"done\":true}")

@@ -15,6 +15,11 @@ tighter checks on prepared replies and Create inputs. Existing inference
 builders retain their request bytes. [Merged PR](https://github.com/black-belt-badger/ollama-api/pull/124) ·
 [Native options](../docs/user/public-api-guide.md#match-native-options-to-the-destination)
 
+The buffered Chat change for [#128](https://github.com/black-belt-badger/ollama-api/issues/128)
+is pending integration. Prepared Chat requests with a nonempty message list
+require a message in the terminal response. Empty-input probes and stream
+terminators still accept omission.
+
 ## What contributors must verify
 
 Support six locked Linux x86-64 GHC plans from 9.2.8 through 9.12.4.

@@ -156,15 +156,15 @@ encodeToolCall call = Encoding.pairs $
     <> field "name" (toolCallName call)
     <> Encoding.pair "arguments" (objectEncoding (toolCallArguments call)))
 
-decodeChat :: Maybe Logprobs -> ByteString -> Either ProtocolError (ChatPart, Maybe Metrics)
+decodeChat :: Bool -> Maybe Logprobs -> ByteString -> Either ProtocolError (ChatPart, Maybe Metrics)
 decodeChat = decodeChatWith [] (\_ -> pure)
 
-decodeChatReply :: Maybe Logprobs -> ByteString -> Either ProtocolError (InferenceReply ChatPart, Maybe Metrics)
+decodeChatReply :: Bool -> Maybe Logprobs -> ByteString -> Either ProtocolError (InferenceReply ChatPart, Maybe Metrics)
 decodeChatReply = decodeChatWith remoteKeys parseRemote
 
-decodeChatWith :: [Key] -> (Object -> ChatPart -> Parser a) -> Maybe Logprobs -> ByteString
+decodeChatWith :: [Key] -> (Object -> ChatPart -> Parser a) -> Bool -> Maybe Logprobs -> ByteString
   -> Either ProtocolError (a, Maybe Metrics)
-decodeChatWith extraKeys project includeLogprobs bytes =
+decodeChatWith extraKeys project allowMissingMessage includeLogprobs bytes =
   decodeInference (["message", "model", "created_at"] <> successKeys <> extraKeys) parseResponse bytes
   where
     parseResponse fields = do
@@ -174,7 +174,7 @@ decodeChatWith extraKeys project includeLogprobs bytes =
       pure (part, if done then Just metrics else Nothing)
     parsePart fields done = do
       probabilities <- responseLogprobs includeLogprobs fields
-      if done && not (KeyMap.member "message" fields)
+      if allowMissingMessage && done && not (KeyMap.member "message" fields)
         then pure (ChatPart Assistant "" Nothing [] Nothing probabilities)
         else fields .: "message" >>= withObject "chat message" (parseMessage probabilities)
     parseMessage probabilities fields = ChatPart

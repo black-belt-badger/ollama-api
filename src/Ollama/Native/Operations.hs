@@ -282,25 +282,28 @@ decodeNativeError bytes =
 
 -- | Prepare single Chat for the selected destination. Inspect the request
 -- with 'singleRequest', then select a body rule with 'singleResponse' and
--- apply it with 'interpretBody'. The
+-- apply it with 'interpretBody'. A terminal reply must include @message@
+-- when the request contains messages. An empty message list permits a
+-- message-less terminal reply for load and unload probes. The
 -- <https://github.com/black-belt-badger/ollama-api/blob/e0bb0d099b2f511764c1ed2db1586d1ee4fdd22c/docs/user/cookbook.md#chat-and-generate Chat and Generate recipes>
 -- compare the configured-server and direct-cloud requests.
 prepareChat :: Destination -> ChatInput -> PreparedSingle ChatFinal
-prepareChat destination = prepareInferenceSingle destination . chatOperation
+prepareChat destination input =
+  prepareInferenceSingle destination (chatOperation (emptyChatInput input) input)
 
 -- | Prepare streamed Chat. 'streamResponse' selects the record decoder
 -- for the actual status. The
 -- <https://github.com/black-belt-badger/ollama-api/blob/e0bb0d099b2f511764c1ed2db1586d1ee4fdd22c/docs/user/public-api-guide.md#display-the-same-answer-a-piece-at-a-time Chat walkthrough>
 -- shows how to frame the response and display each delta.
 prepareChatStream :: Destination -> ChatInput -> PreparedStream ChatPart ChatFinal
-prepareChatStream destination = prepareInferenceStream destination . chatOperation
+prepareChatStream destination = prepareInferenceStream destination . chatOperation True
 
 -- Force the settings projection before building the decoder so retaining the
 -- decoder alone lets the request input be collected before the first reply.
-chatOperation :: ChatInput -> InferenceOperation ChatPart ChatFinal
-chatOperation input = InferenceOperation Chat.chatEndpoint
+chatOperation :: Bool -> ChatInput -> InferenceOperation ChatPart ChatFinal
+chatOperation !allowMissingMessage input = InferenceOperation Chat.chatEndpoint
   (\streaming -> encodeChat streaming defaultInferenceControls Nothing input)
-  (streamInference ChatFinal (decodeChat logprobs))
+  (streamInference ChatFinal (decodeChat allowMissingMessage logprobs))
   where
     !logprobs = chatLogprobOptions input
 
@@ -324,6 +327,7 @@ generateOperation input = InferenceOperation Generate.generateEndpoint
 -- | Opt into configured-server Chat controls and per-record remote origin metadata.
 -- A supplied list of 'NativeToolDefinition's replaces the input's standard tool
 -- list. 'Nothing' uses the input's tools. 'Just' @[]@ sends @"tools":[]@.
+-- The single-response message requirement is the same as for 'prepareChat'.
 --
 -- Explicit Cloud references bypass local runner selection. For manifest-backed
 -- remote Chat, the server normalizes @runner@ and uses it to select the local
@@ -331,18 +335,19 @@ generateOperation input = InferenceOperation Generate.generateEndpoint
 -- before forwarding in both cases.
 prepareNativeChat :: InferenceControls -> Maybe [NativeToolDefinition] -> ChatInput
   -> PreparedSingle (InferenceReply ChatFinal)
-prepareNativeChat controls tools = prepareInferenceSingle ConfiguredServer . nativeChatOperation controls tools
+prepareNativeChat controls tools input =
+  prepareInferenceSingle ConfiguredServer (nativeChatOperation (emptyChatInput input) controls tools input)
 
 -- | Streaming form of 'prepareNativeChat'.
 prepareNativeChatStream :: InferenceControls -> Maybe [NativeToolDefinition] -> ChatInput
   -> PreparedStream (InferenceReply ChatPart) (InferenceReply ChatFinal)
-prepareNativeChatStream controls tools = prepareInferenceStream ConfiguredServer . nativeChatOperation controls tools
+prepareNativeChatStream controls tools = prepareInferenceStream ConfiguredServer . nativeChatOperation True controls tools
 
-nativeChatOperation :: InferenceControls -> Maybe [NativeToolDefinition] -> ChatInput
+nativeChatOperation :: Bool -> InferenceControls -> Maybe [NativeToolDefinition] -> ChatInput
   -> InferenceOperation (InferenceReply ChatPart) (InferenceReply ChatFinal)
-nativeChatOperation controls tools input = InferenceOperation Chat.chatEndpoint
+nativeChatOperation !allowMissingMessage controls tools input = InferenceOperation Chat.chatEndpoint
   (\streaming -> encodeChat streaming controls tools input)
-  (streamInference (completeRemote ChatFinal) (decodeChatReply logprobs))
+  (streamInference (completeRemote ChatFinal) (decodeChatReply allowMissingMessage logprobs))
   where
     !logprobs = chatLogprobOptions input
 
@@ -420,6 +425,9 @@ completeNativeGenerate reply (metrics, context) = completeRemote complete reply 
 completeRemote :: (part -> Metrics -> final) -> InferenceReply part -> Metrics -> InferenceReply final
 completeRemote complete reply metrics =
   reply {inferenceReplyValue = complete (inferenceReplyValue reply) metrics}
+
+emptyChatInput :: ChatInput -> Bool
+emptyChatInput input = let (_, messages, _) = chatInputFields input in null messages
 
 chatLogprobOptions :: ChatInput -> Maybe Logprobs
 chatLogprobOptions input =
