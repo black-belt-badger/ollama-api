@@ -244,11 +244,12 @@ account data and certain web routes. **Not every route is portable.** Some
 require a configured server, while others permit either destination. The
 prepared request's destination and identity are authoritative for execution.
 
-`prepareBlobUpload` yields a `PreparedUpload` describing the request and a
-validated digest; **it does not read or upload the blob**. The executor must
-read a caller-authorized source, verify the expected digest/length as needed,
-stream the octets with resource limits and apply the actual upload response
-rule. It must not mistake the digest for an already transmitted body.
+`prepareBlobUpload` yields a `PreparedUpload` describing the request and
+its expected SHA-256 digest. The executor reads a caller-authorized source
+within its resource limits and verifies the exact bytes before dispatch.
+On a mismatch it returns a failure without sending a request. Otherwise it
+sends the verified bytes and selects the upload rule using the actual
+response status.
 
 Avoid retries after uncertain dispatch or after any streamed output unless
 a specific operation and policy prove replay safe. No retry policy is encoded

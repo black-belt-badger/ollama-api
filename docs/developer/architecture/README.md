@@ -25,12 +25,19 @@ and hosted services. Model transfers and inference both support incremental repl
 ## Buffered replies and blob upload
 
 The executor uses `singleRequest` for JSON, text and empty-body operations
-and `uploadRequest` for the expected blob digest. It supplies the upload
-source and passes the actual status to `singleResponse` or `uploadResponse`.
-The selected rule interprets a required, optional or empty response body.
+and `uploadRequest` for upload metadata and the expected SHA-256 digest.
+Before dispatching an upload, the executor verifies the exact bytes it
+will send. The Client hashes immutable bytes directly or stages and hashes
+a file snapshot, then sends the verified bytes. A digest mismatch ends
+the operation without an HTTP request. This check also applies when the
+server can return 200 for an existing blob without reading the body.
+
+After dispatch the executor passes the actual status to `singleResponse`
+or `uploadResponse`. The selected rule interprets a required, optional or
+empty response body.
 The executor can apply its own policy to unexpected statuses and body reads.
 
-[![Sequence diagram showing status and body rule selection for buffered responses and blob upload](single-and-upload.svg)](single-and-upload.svg)
+[![Sequence diagram showing blob verification before dispatch and status and body rule selection](single-and-upload.svg)](single-and-upload.svg)
 
 [Editable buffered and upload sequence](single-and-upload.puml)
 
