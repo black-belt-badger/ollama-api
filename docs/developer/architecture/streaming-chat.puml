@@ -36,7 +36,7 @@ opt Accepted status and response encoding
     alt Chunk or saved remainder
       Client -> Framing : frameNext pending bytes
       Framing --> Client : NeedInput pending, Frame record rest,\nor RecordTooLarge
-    else EOF
+    else EOF (once)
       Client -> Framing : finishFraming pending
       Framing --> Client : Optional buffered record
     end
@@ -48,8 +48,13 @@ opt Accepted status and response encoding
         Caller --> Client : Continue or Stop
       else Terminal
         Client -> Client : Keep ChatFinal and stop consuming bytes
+      else Protocol error
+        Client -> Client : Return failure
       end
     end
+  end
+  opt EOF with no terminal result and no earlier Stop or failure
+    Client -> Client : Report IncompleteStream
   end
 end
 Client -> Client : Release HTTP response

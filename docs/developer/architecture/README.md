@@ -8,27 +8,38 @@ Consider the trade-offs. A codecs-only API leaves each executor to pair routes, 
 
 ## API components and Client dependency
 
-The C4 component view uses the `ollama-api` library as its boundary.
-`Ollama.Native.Contracts` provides the input and result types.
-`Ollama.Native.Operations` turns those inputs into prepared values that pair
-request bytes with status and response rules. For Chat and Generate it uses
-the encoders and decoders in `Ollama.Internal.NativeInference`.
-`Ollama.Native.Framing` splits response chunks into records for the executor
-to hand to the selected decoder. The Client imports these public API modules
-at compile time. Both libraries run in the caller's process.
+The C4 component view groups the public facades, shared codecs and internal
+implementations inside `ollama-api`. `Ollama.Native.Operations` binds request
+metadata and exact bytes or a blob digest to the corresponding response
+rules. `Ollama.Native.Framing` splits response chunks for the executor to pass
+to the selected decoder. Both libraries run in the caller's process.
+The [coverage map](coverage.md) inventories the builders, wire routes and
+all exposed and hidden modules. The [server compatibility inventory](ollama-server-compatibility.md)
+records individual wire fields and differences between configured servers
+and hosted services. Model transfers and inference both support incremental replies.
 
 [![C4 component diagram showing Ollama Client depending on the pure Ollama API](api-components.svg)](api-components.svg)
 
 [Editable C4 source](api-components.puml)
 
-The component view groups the operation families by responsibility. The
-[server compatibility inventory](ollama-server-compatibility.md) records
-individual routes and differences between configured servers and hosted
-services. Model transfers and inference both support incremental replies.
-Blob uploads carry digest and body requirements across the API boundary.
-The executor supplies the bytes. Release verification builds the source
-archive, tests the extracted contracts, and compiles an independent consumer
-against the installed package.
+## Buffered replies and blob upload
+
+The executor uses `singleRequest` for JSON, text and empty-body operations
+and `uploadRequest` for upload metadata and the expected SHA-256 digest.
+Before dispatching an upload, the executor verifies the exact bytes it
+will send. The Client hashes immutable bytes directly or stages and hashes
+a file snapshot, then sends the verified bytes. A digest mismatch ends
+the operation without an HTTP request. This check also applies when the
+server can return 200 for an existing blob without reading the body.
+
+After dispatch the executor passes the actual status to `singleResponse`
+or `uploadResponse`. The selected rule interprets a required, optional or
+empty response body.
+The executor can apply its own policy to unexpected statuses and body reads.
+
+[![Sequence diagram showing blob verification before dispatch and status and body rule selection](single-and-upload.svg)](single-and-upload.svg)
+
+[Editable buffered and upload sequence](single-and-upload.puml)
 
 ## Streaming Chat across the contract boundary
 
@@ -57,19 +68,30 @@ response before returning to the caller.
 The [offline Chat walkthrough](../../user/public-api-guide.md#display-the-same-answer-a-piece-at-a-time)
 exercises the same API boundary with supplied chunks.
 
-### Regenerate the diagrams
+## Release verification
+
+The verifier runs from a checkout under a locked Stack compiler plan.
+It checks the Cabal source inventory, verifies the candidate against the
+checkout, and exercises the extracted library with its own tests,
+Haddock and a downstream consumer.
+
+[![Activity diagram of release verification in the checkout and extracted candidate](release-verification.svg)](release-verification.svg)
+
+[Editable verification activity](release-verification.puml) ·
+[Contributor verification commands](../../../CONTRIBUTING.md#local-verification)
+
+## Regenerate the diagrams
 
 Use Java, Graphviz (`dot` on `PATH`), and the DejaVu Sans font.
 Download the PlantUML 1.2025.10 JAR from the
 [pinned Maven release](https://repo.maven.apache.org/maven2/net/sourceforge/plantuml/plantuml/1.2025.10/).
 Set `PLANTUML_JAR` to its path. The C4 macros come from the JAR's bundled
 standard library, so rendering works offline after setup. From the repository
-root, run the following command and review both updated SVGs.
+root, run the following command and review the four updated SVGs.
 
 ```sh
 java -jar "$PLANTUML_JAR" -failfast2 -nometadata -tsvg \
-  docs/developer/architecture/api-components.puml \
-  docs/developer/architecture/streaming-chat.puml
+  docs/developer/architecture/*.puml
 ```
 
 ## Public API design

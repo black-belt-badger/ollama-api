@@ -18,10 +18,13 @@ import qualified Data.Set as Set
 import qualified Data.Text as Text
 import qualified Data.Text.Encoding as Encoding
 import qualified Distribution.InstalledPackageInfo as Cabal
+import Distribution.PackageDescription (bugReports, packageDescription)
+import Distribution.PackageDescription.Parsec (parseGenericPackageDescriptionMaybe)
 import Distribution.Pretty (prettyShow)
 import Distribution.Types.PackageId (pkgName, pkgVersion)
 import Distribution.Types.PackageName (unPackageName)
 import Distribution.Types.UnitId (UnitId, unUnitId)
+import Distribution.Utils.ShortText (fromShortText)
 import DocLinks (decodePercent, isExternalLink, readUtf8, safeRelative)
 import GHC.IO.Encoding (setFileSystemEncoding, setLocaleEncoding, utf8)
 import ImportPolicy (checkImports)
@@ -87,6 +90,7 @@ docs = Set.fromList
   , "CLAUDE.md", "GEMINI.md", ".github/copilot-instructions.md"
   , "docs/README.md", "docs/user/README.md"
   , "docs/developer/architecture/ollama-server-compatibility.md", "docs/developer/architecture/README.md"
+  , "docs/developer/architecture/coverage.md"
   , "docs/user/public-api-guide.md", "docs/user/cookbook.md"
   , ".agents/HARNESS.md", "docs/developer/requirements/scrapbook.md"
   , "docs/developer/requirements/future.md"
@@ -97,6 +101,10 @@ diagrams = Set.fromList
   , "docs/developer/architecture/api-components.svg"
   , "docs/developer/architecture/streaming-chat.puml"
   , "docs/developer/architecture/streaming-chat.svg"
+  , "docs/developer/architecture/single-and-upload.puml"
+  , "docs/developer/architecture/single-and-upload.svg"
+  , "docs/developer/architecture/release-verification.puml"
+  , "docs/developer/architecture/release-verification.svg"
   ]
 packageFiles = Set.unions
   [ libraryFiles, testFiles, exampleFiles, docs, diagrams
@@ -269,6 +277,12 @@ checkExtracted root staging = do
     expected <- BS.readFile (root </> name)
     require (contents == expected)
       ("Extracted archive contents differ from verified source: " ++ name)
+  descriptorBytes <- BS.readFile (staging </> packageName </> cabalFile)
+  descriptor <- maybe (die "Cannot parse the archived Cabal file") pure
+    (parseGenericPackageDescriptionMaybe descriptorBytes)
+  require (fromShortText (bugReports (packageDescription descriptor)) ==
+           "https://github.com/black-belt-badger/ollama-api/issues")
+    "The archived Cabal file must name the public issue tracker"
   putStrLn ("Verified the complete extracted sdist tree and " ++
             show (Set.size packageFiles) ++ " regular files")
 

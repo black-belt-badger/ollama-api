@@ -4,30 +4,35 @@
 title Ollama API component view
 LAYOUT_TOP_DOWN()
 skinparam defaultFontName DejaVu Sans
+AddElementTag("externalBoundary", $bgColor="#505B66", $fontColor="#FFFFFF")
 
-System_Ext(caller, "Caller", "Application using the libraries")
-Container_Ext(client, "Ollama Client", "ollama-client", "Ollama.Native.Client\nExecutes operations over HTTP")
+System_Ext(caller, "Caller", "Constructs inputs and handles results", $tags="externalBoundary")
+Container_Ext(client, "Ollama Client", "ollama-client", "Manages HTTP, credentials, response lifetimes and callbacks", $tags="externalBoundary")
+System_Ext(provider, "Ollama origins", "Configured server and direct cloud", $tags="externalBoundary")
 
 Container_Boundary(api, "Ollama API · ollama-api") {
-  Component(contracts, "Ollama.Native.Contracts", "Public Haskell module", "Typed inputs, replies and protocol errors")
-  Component(operations, "Ollama.Native.Operations", "Public Haskell module", "Prepares request bytes and pairs them with status and response rules")
-  Component(framing, "Ollama.Native.Framing", "Public Haskell module", "Splits chunks into bounded NDJSON records")
-  Component(inference, "Ollama.Internal.NativeInference", "Internal Haskell module", "Chat and Generate: single and streamed replies, thinking, tools and structured JSON")
-  Component(models, "Model inventory and lifecycle", "Ollama.Models and Ollama.Native", "Tags, Show, PS and discovery projections; Create, Copy, Delete, Pull and Push")
-  Component(dataops, "Embeddings and blobs", "Ollama.Embed and Ollama.BlobDigest", "Modern and legacy embedding contracts; digest validation, blob lookup and upload metadata")
-  Component(services, "Server and hosted services", "Ollama.Account, Ollama.Web and Ollama.SystemOne", "Readiness, status and version; System One, usage, balance, identity, sign-out, disconnect, recommendations, web search and fetch")
-
+  Component(contracts, "Ollama.Native.Contracts", "Public", "Input constructors, reply types and protocol errors")
+  Component(operations, "Ollama.Native.Operations", "Public", "Binds prepared requests to single, streaming or upload response rules")
+  Component(framing, "Ollama.Native.Framing", "Public", "Bounds and splits NDJSON records")
+  Component(inference, "Inference codecs", "Internal.NativeInference, Chat, Generate, Image", "Chat and Generate, thinking, tools, structured JSON and legacy image replies")
+  Component(models, "Model inventory and lifecycle", "Internal.NativeModels, Models, Native, Delete", "Tags, Show, PS and discovery; Create, Copy, Delete, Pull and Push")
+  Component(dataops, "Embeddings and blobs", "Embed, BlobDigest", "Modern and legacy embeddings; blob lookup and upload metadata")
+  Component(services, "Server and hosted services", "Account, Web, SystemOne, Internal.NativeDecision", "Readiness, version, decisions, accounts, sessions, search, fetch and recommendations")
+  Component(codecs, "Shared codecs and values", "Endpoint, GenerationFields, JSON, Model, Reply", "Request fields, validated inputs and original reply bytes")
+  Component(wire, "Shared wire checks", "Internal.CheckedJSON, Internal.ExactJSON, Internal.JSONEndpoint, Internal.Timestamp", "JSON structure and numeric tokens, endpoint descriptors and timestamp validation")
 }
 
-Rel_R(caller, client, "Submits prepared operations")
-Rel(caller, contracts, "Constructs typed inputs")
-Rel(caller, operations, "Prepares operations from typed inputs")
-Rel(client, operations, "Imports at compile time\nReads requests and selects decoders")
+Rel(caller, operations, "Prepares operations")
+Rel_R(caller, client, "Runs prepared operations")
+Rel_R(client, provider, "Sends HTTP and reads replies")
+Rel(client, operations, "Imports at compile time\nReads requests and selects response rules")
 Rel(client, framing, "Imports at compile time\nFrames response chunks")
-Rel(operations, contracts, "Uses input, reply and error types")
-Rel(operations, inference, "Uses request encoders and response decoders")
-
+Rel(operations, contracts, "Uses typed inputs and replies")
+Rel(operations, inference, "Uses inference codecs")
 Rel(operations, models, "Prepares inventory and model changes")
 Rel(operations, dataops, "Binds dimensions and digest to requests")
-Rel(operations, services, "Selects destination and response contract")
+Rel(operations, services, "Binds destination and response rules")
+Rel(contracts, codecs, "Re-exports shared values")
+Rel(codecs, wire, "Checks wire data")
+
 @enduml

@@ -244,11 +244,12 @@ account data and certain web routes. **Not every route is portable.** Some
 require a configured server, while others permit either destination. The
 prepared request's destination and identity are authoritative for execution.
 
-`prepareBlobUpload` yields a `PreparedUpload` describing the request and a
-validated digest; **it does not read or upload the blob**. The executor must
-read a caller-authorized source, verify the expected digest/length as needed,
-stream the octets with resource limits and apply the actual upload response
-rule. It must not mistake the digest for an already transmitted body.
+`prepareBlobUpload` yields a `PreparedUpload` describing the request and
+its expected SHA-256 digest. The executor reads a caller-authorized source
+within its resource limits and verifies the exact bytes before dispatch.
+On a mismatch it returns a failure without sending a request. Otherwise it
+sends the verified bytes and selects the upload rule using the actual
+response status.
 
 Avoid retries after uncertain dispatch or after any streamed output unless
 a specific operation and policy prove replay safe. No retry policy is encoded
@@ -286,14 +287,16 @@ chooses the model, decides whether to send the request and handles the result.
 The client quickstart linked from the [ollama-client README](https://github.com/black-belt-badger/ollama-client)
 uses the same prepared Chat operation shown here.
 
-
 ## Match native options to the destination
 
 Use `validateConfiguredChat` and `validateConfiguredGenerate` before
 preparing a request for the pinned configured-server profile. Both check
-the local `top_logprobs` range of 0–20. An explicit count bounds the
-returned alternatives per token in both single and streaming replies.
-The generated token is separate from the alternatives.
+the local `top_logprobs` range of 0–20. Use `Nothing` for the template
+and continuation arguments to `validateConfiguredGenerate` with the
+standard Generate builders. When using the native builders, pass the
+same optional values to the check and the builder. An explicit count
+bounds the returned alternatives per token in both single and streaming
+replies. The generated token is separate from the alternatives.
 
 For local Generate in raw mode, omit the template and any nonempty
 continuation. The encoder omits system text in raw mode and the server

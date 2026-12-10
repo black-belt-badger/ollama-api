@@ -44,3 +44,24 @@ The release verifier stages the Cabal source inventory and ignores Hspec
 configuration that could accidentally filter the checkout or archive run.
 These changes landed in PR #124 at `4733e4d`.
 [Contract evidence](../docs/developer/architecture/ollama-server-compatibility.md)
+
+## December 10 — Native contract review integrated
+
+PR #124 landed at `4733e4d47d3b259fe4c00942835c35a8dae3b724` on
+9 December 2026. All six locked compiler jobs passed on that main revision.
+The tracker audit on 10 December confirmed all 27 issues #97–#123 were
+closed as completed and that PR #124 linked the corresponding changes.
+[Merged evidence](https://github.com/black-belt-badger/ollama-api/pull/124) ·
+[Integrated CI](https://github.com/black-belt-badger/ollama-api/actions/runs/48393844550)
+
+PR #126 then updated the architecture component families, delivery status,
+and Hpack issue tracker metadata at `bacb58e`. [Merged PR](https://github.com/black-belt-badger/ollama-api/pull/126)
+
+The other open issues were #25, #91, #94 and this audit (#125).
+The release and upload gates in #25 and #91 remain open. PR #95 introduced
+the pinned compiler cache and PR #124 reduced repeated staging and checks.
+#94 still calls for a comparable before-and-after PR timing, runner-minute
+and cache analysis. The audit found zero completed open issues to close.
+[Cleanup audit](https://github.com/black-belt-badger/ollama-api/issues/125) ·
+[CI timing issue](https://github.com/black-belt-badger/ollama-api/issues/94) ·
+[Compiler cache change](https://github.com/black-belt-badger/ollama-api/pull/95)

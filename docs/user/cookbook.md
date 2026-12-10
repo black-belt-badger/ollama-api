@@ -101,6 +101,9 @@ keep the name `fixture`, report the boolean `remote_model` as
 `DiscoveryUnknown`. Discovery still requires a JSON body and a valid
 catalog structure with a `models` array of objects. An empty HTTP 204
 yields `MissingBody`. [Runnable inventory fixtures](../../examples/EndpointRecipes.hs)
+Each prepared Tags projection rejects an envelope that combines a known
+success field with `error`. Unknown extensions can still be inspected in
+successful reply documents.
 
 | Route | Recipe name | Input, prepared request and result | If it fails |
 | --- | --- | --- | --- |
@@ -332,10 +335,14 @@ record alone gives `IncompleteSingle` in single mode.
 ### Request bound validation
 
 Keep the prepared operation paired with the transport response. Dropping
-one of two vectors causes an embedding cardinality failure. A System One
+one of two vectors causes an embedding cardinality failure. After checking
+count and uniform nonempty vectors, the decoder checks an explicit
+dimension against the returned width. A System One
 answer with an unasked name or unsubmitted choice fails validation.
 A usage reply with a different range, scope, grouping or bucket window
 fails validation even when its JSON parses.
+Both prepared web search routes also check the result count against the
+requested ceiling, which defaults to five when omitted and is at most ten.
 
 ### Destination and identity
 
