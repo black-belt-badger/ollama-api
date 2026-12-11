@@ -47,20 +47,27 @@ import Ollama.Internal.JSONEndpoint (JSONEndpoint, postJSON)
 systemOneEndpoint :: JSONEndpoint
 systemOneEndpoint = postJSON "/v1/systemone"
 
--- Preserve the original validated object when encoding. A KeyMap does not
--- preserve the order in which the user wrote alternatives.
+-- | Validated legacy question definitions. Request encoding preserves the
+-- original object and the order of its alternatives.
 data Questions = Questions CheckedObject (KeyMap.KeyMap Question)
 
+-- | A legacy choice, noul or score question. The first field is the instruction
+-- text. Criteria are named alternatives, optional true/false descriptions,
+-- or a list of score descriptions in scale order.
 data Question
   = ChoiceQuestion Text (KeyMap.KeyMap (Maybe Text))
   | NoulQuestion Text (Maybe (Maybe Text, Maybe Text))
   | ScoreQuestion Text [Text]
   deriving (Eq, Show)
 
+-- | Return the parsed definitions ordered by question name.
 questionDefinitions :: Questions -> [(Text, Question)]
 questionDefinitions (Questions _ definitions) =
   [(Key.toText key, question) | (key, question) <- KeyMap.toAscList definitions]
 
+-- | Check a nonempty object of named questions with nonblank instructions.
+-- Legacy choice questions require at least two alternatives and legacy
+-- score scales require two to ten descriptions.
 parseQuestions :: ByteString -> Either String Questions
 parseQuestions input = do
   checked <- validateObject input
@@ -109,13 +116,16 @@ sameKeys left right =
 nonblank :: Text -> Bool
 nonblank = not . Text.all isSpace
 
+-- | State text sent as a JSON string by the legacy decision request.
 newtype State = State Text
 
+-- | Construct state from nonblank text, preserving its spelling.
 mkState :: Text -> Maybe State
 mkState value
   | nonblank value = Just (State value)
   | otherwise = Nothing
 
+-- | Validate a complete JSON object or array and retain its UTF-8 text as state.
 parseStateJSON :: ByteString -> Either String State
 parseStateJSON input = do
   tokens <- validateDocument input
@@ -126,9 +136,13 @@ parseStateJSON input = do
   where
     state = State <$> either (Left . show) Right (decodeUtf8' input)
 
+-- | A residency policy or an explicit integer duration in seconds.
 data SystemOneKeepAlive = Residency KeepAlive | KeepAliveSeconds Int64
   deriving (Eq, Show)
 
+-- | Parse @0@ as unload, @-1@ as indefinite residency, and nonnegative
+-- decimal seconds in the signed 64-bit range. Other nonblank duration
+-- strings are passed to the provider.
 parseKeepAlive :: String -> Either String SystemOneKeepAlive
 parseKeepAlive "0" = Right (Residency UnloadImmediately)
 parseKeepAlive "-1" = Right (Residency KeepIndefinitely)
@@ -147,13 +161,17 @@ parseKeepAlive input
     significant = dropWhile (== '0') input
     significantOrZero = if null significant then "0" else significant
 
+-- | Base64-encoded media for a decision request.
 newtype Media = Media Text
 
+-- | Encode raw media bytes as base64.
 encodeMedia :: ByteString -> Media
 encodeMedia = Media . decodeUtf8 . Base64.encode
 
+-- | A legacy decision request built from validated state and questions.
 data SystemOneRequest = SystemOneRequest Model State Questions [Media] (Maybe SystemOneKeepAlive)
 
+-- | Supply the model, state, questions, media and optional residency control.
 mkSystemOneRequest :: Model -> State -> Questions -> [Media] -> Maybe SystemOneKeepAlive -> SystemOneRequest
 mkSystemOneRequest = SystemOneRequest
 
@@ -168,6 +186,7 @@ encodeSystemOneRequest (SystemOneRequest model (State state) (Questions checked 
     encodeResidency (Residency value) = keepAliveField value
     encodeResidency (KeepAliveSeconds seconds) = field "keep_alive" seconds
 
+-- | The reported model, question answers and token usage for a decision.
 data SystemOneResponse = SystemOneResponse
   { systemOneModel :: Model
   , systemOneAnswers :: [(Text, Answer)]
@@ -175,6 +194,9 @@ data SystemOneResponse = SystemOneResponse
   }
   deriving (Eq, Show)
 
+-- | A decision answer. Choices carry the selected name, probabilities and
+-- confidence. Noul reports a probability. Scores carry the score, legend,
+-- probabilities in scale order and confidence.
 data Answer
   = ChoiceAnswer Text [(Text, Scientific)] Scientific
   | NoulAnswer Scientific

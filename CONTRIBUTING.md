@@ -119,6 +119,34 @@ confirm the destination headings. The verifier checks the rendered links,
 then parses the shipped guides as GitHub-flavored Markdown to validate
 their links and heading anchors offline.
 
+### Prepare the Hackage documentation archive
+
+Use the GHC and Haddock 9.10.3 toolchain. Build Hackage-format docs in a fresh
+extraction of the checked source archive, with the Cabal build directory
+outside the checkout. The command writes the documentation tarball to that
+build directory.
+
+```sh
+cd "$extracted_source"
+cabal haddock lib:ollama-api --haddock-for-hackage --disable-documentation \
+  --builddir="$haddock_build"
+cd "$checkout"
+./tools/verify-release --hackage-docs \
+  "$haddock_build/ollama-api-$version-docs.tar.gz" "$release_artifacts"
+```
+
+Use an existing output directory separate from the Cabal output. The verifier
+validates the input archive before staging. It requires a single
+`ollama-api-$version-docs` directory tree with regular files and directories.
+It rejects symbolic links, hard links and entries outside that tree. It uses
+the source pages bundled by Haddock for instance attributions whose defining
+modules are private and gives generated instance methods working fragment
+links. It validates the repacked archive with the same rules, then checks
+internal files and fragments, verifies the Markdown reader links and prints
+the corrected archive's SHA-256. Use that checked archive for Hackage
+documentation. To recheck a fresh extraction independently, run
+`./tools/verify-release --check-hackage-docs "$extracted_doc_root"`.
+
 ### Checkout tooling layout
 
 | Path | Purpose |
@@ -186,6 +214,19 @@ Use the top-level lock for 9.10.3 and the checked-in plans under
 for `hsc2hs`. Use a separate `STACK_ROOT` per compiler when running jobs
 concurrently.
 
+The independent Cabal job uses GHC 9.2.8, Cabal 3.16.1.0, the public Hackage
+index and `jq`. It enables both suites during solving and records every
+package and version reachable from the API library in the job log. Use
+`cabal.project.ghc-9.2.8` for the supported Cabal resolution on this compiler.
+
+```sh
+cabal update
+cabal build all --project-file=cabal.project.ghc-9.2.8 --dry-run
+./tools/check-cabal-runtime dist-newstyle/cache/plan.json
+cabal test all --project-file=cabal.project.ghc-9.2.8 \
+  --test-show-details=direct --test-options='--ignore-dot-hspec --seed=9124'
+```
+
 ## Review a source archive
 
 From a clean checkout of the proposed release commit, create and review
@@ -235,11 +276,33 @@ discovered `spec`. Its previous SHA-256 was
 `87bff0ba65cd8a7d4dbf8679f98df4b04e8a89f12e04bc7c203e5bee7bfc0f31`.
 The examples, completion property and QuickCheck settings are the same.
 
-The native contract review updates the baseline entries for
-`Ollama.Models`, `Ollama.Native`, `Ollama.Reply` and `Ollama.Web`.
-The changes cover Tags envelopes, Create validation, lifecycle counters,
-wire timestamps and web search. The historical Chat, Generate, Embed and
-System One codecs and the legacy test checksum retain their existing bytes.
+### First Hackage release compatibility review
+
+The reviewed API revision `b9cd41a` passes all 20 current compatibility
+checksums. Its manifest differs from the original frozen baseline on eight
+entries. Chat, Embed, System One and the moved legacy test account for four
+of those entries as described above. The other four came from the
+[native contract review in PR #124](https://github.com/black-belt-badger/ollama-api/pull/124).
+
+| Module | Observable change from the frozen baseline |
+| --- | --- |
+| `Ollama.Models` | `decodeModels` rejects a Tags envelope containing both `error` and `models`. The previous decoder returned the provider error. |
+| `Ollama.Native` | `decodeProgress` rejects a completed byte count larger than the total when both are supplied. `parseCreateConfig` validates file map size and paths, draft quantization prerequisites, manifest-list conflicts and case-folded struct keys. |
+| `Ollama.Reply` | UTC timestamp decoding checks leap-second placement. `parseWireTime` checks offsets in its zoned fallback. The new `decodeExclusiveReply` is available for callers that require disjoint success and error members. |
+| `Ollama.Web` | `mkSearchRequest` rejects counts above ten and `decodeSearch` rejects mixed error and results envelopes. The request-aware decoder also applies the requested limit, or the provider default of five. |
+
+The Haddock review refreshes 13 checksums for comment edits in the legacy
+sources. The legacy declarations and executable code match `b9cd41a`.
+The original checksum manifest and historical tag are separate comparison
+points. At `b9cd41a` the tag comparison differs on Models, Native, Reply,
+System One, Web and the moved test.
+
+For [#131](https://github.com/black-belt-badger/ollama-api/issues/131), the
+recommendation is to keep 0.1.3.0 as the first Hackage version and accept the
+four validation changes explicitly. This keeps the coordinated Client's API
+floor and records the formerly accepted inputs that will now fail. The
+version and compatibility decision await owner sign-off. The historical
+`v0.1.2.0` tag identifies `7ae3f6960228edb0bfdff87c26614ed2937964bf`.
 
 Contributors can build and inspect the candidate and report the tested
 SHA, checks and failures in the PR. Maintainers check each required job

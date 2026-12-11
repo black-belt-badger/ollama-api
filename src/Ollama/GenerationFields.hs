@@ -35,15 +35,17 @@ import Data.Word (Word8)
 import Numeric.Natural (Natural)
 import Ollama.JSON (CheckedObject, objectEncoding, optionalValue)
 
+-- | Ask for JSON output, or supply a checked JSON schema object.
 data RequestFormat = JSONFormat | SchemaFormat CheckedObject
 
--- Strings are provider-interpreted, not locally validated durations.
+-- | Control model residency. A duration string is interpreted by the provider.
 data KeepAlive
   = UnloadImmediately
   | KeepIndefinitely
   | KeepAliveString Text
   deriving (Eq, Show)
 
+-- | Request token log probabilities and optionally a count of alternatives.
 data Logprobs = Logprobs
   { topAlternatives :: Maybe Natural
   }
@@ -70,6 +72,7 @@ optionsField = Encoding.pair "options" . objectEncoding
 probabilityFields :: Logprobs -> Encoding.Series
 probabilityFields config = field "logprobs" True <> optional "top_logprobs" (topAlternatives config)
 
+-- | A token and its log probability, with optional provider-supplied token bytes.
 data TokenProbability = TokenProbability
   { tokenText :: Text
   , tokenLogprob :: Scientific
@@ -77,6 +80,7 @@ data TokenProbability = TokenProbability
   }
   deriving (Eq, Show)
 
+-- | One generated token and the returned alternative tokens.
 data Logprob = Logprob
   { generatedToken :: TokenProbability
   , alternativeTokens :: [TokenProbability]

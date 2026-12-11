@@ -1,6 +1,8 @@
 {-# LANGUAGE NoImplicitPrelude #-}
 {-# LANGUAGE OverloadedStrings #-}
 
+-- | Legacy Generate wire codec for callers that supply their own HTTP and record framing.
+-- Use "Ollama.Native.Operations" for prepared Generate operations.
 module Ollama.Generate
   ( GenerateRequest (..)
   , mkGenerateRequest
@@ -41,17 +43,22 @@ import Ollama.Internal.JSONEndpoint
 import Ollama.JSON (CheckedObject)
 import Ollama.Model (Model, modelText)
 
+-- | Endpoint metadata for the legacy @POST /api/generate@ codec.
 generateEndpoint :: JSONEndpoint
 generateEndpoint = postJSON "/api/generate"
 
+-- | HTTP method, origin-relative path and request content type for Generate.
 generateMethod, generatePath, generateContentType :: ByteString
 generateMethod = endpointMethod generateEndpoint
 generatePath = endpointPath generateEndpoint
 generateContentType = endpointContentType generateEndpoint
 
+-- | Expected HTTP status for a successful Generate response.
 generateSuccessStatus :: Int
 generateSuccessStatus = endpointSuccessStatus generateEndpoint
 
+-- | A text prompt, system instruction, stream flag and optional model controls.
+-- Supply images as already base64-encoded text.
 data GenerateRequest = GenerateRequest
   { requestModel :: Model
   , requestPrompt :: Text
@@ -67,6 +74,8 @@ data GenerateRequest = GenerateRequest
   , requestLogprobs :: Maybe Logprobs
   }
 
+-- | Build a request from a model, prompt, system instruction and stream flag.
+-- All optional controls start unset and the image list starts empty.
 mkGenerateRequest :: Model -> Text -> Text -> Bool -> GenerateRequest
 mkGenerateRequest model prompt system streaming = GenerateRequest
   { requestModel = model
@@ -83,8 +92,8 @@ mkGenerateRequest model prompt system streaming = GenerateRequest
   , requestLogprobs = Nothing
   }
 
--- Compose validated object encodings directly: decoding them to Value would
--- lose original numeric lexemes, including exponents outside Scientific.
+-- | Encode the request body as JSON, preserving the number spellings in
+-- checked objects. Raw mode omits the system instruction.
 encodeGenerateRequest :: GenerateRequest -> LBS.ByteString
 encodeGenerateRequest request = Encoding.encodingToLazyByteString $ Encoding.pairs $
   field "model" (modelText (requestModel request))
@@ -100,11 +109,14 @@ encodeGenerateRequest request = Encoding.encodingToLazyByteString $ Encoding.pai
   <> maybe mempty optionsField (requestOptions request)
   <> maybe mempty probabilityFields (requestLogprobs request)
 
+-- | A decoded Generate record or the message from a provider error envelope.
 data GenerateResponse
   = Generated GenerateChunk
   | ProviderError Text
   deriving (Eq, Show)
 
+-- | One record of generated text with optional thinking and completion reason.
+-- The done flag marks the final record and that record can carry text.
 data GenerateChunk = GenerateChunk
   { responseText :: Text
   , responseThinking :: Maybe Text
@@ -113,6 +125,7 @@ data GenerateChunk = GenerateChunk
   }
   deriving (Eq, Show)
 
+-- | Generate output with the requested log probabilities and terminal metrics.
 data DetailedChunk = DetailedChunk
   { responseChunk :: GenerateChunk
   , responseLogprobs :: [Logprob]
@@ -140,21 +153,28 @@ parseResponse includeLogprobs includeMetrics projection = withObject "Ollama gen
           metadata = if includeMetrics && done then Just (parseMetadata numericFields) else Nothing
       pure (Right (DetailedChunk (GenerateChunk body thinking done reason) records metadata))
 
--- Decode one complete JSON object. The outer Either reports JSON or schema errors.
+-- | Decode one complete JSON object, either a buffered reply or a framed
+-- stream record. A success object must contain string response text and a
+-- Boolean done flag. The outer 'Either' reports structural or schema errors.
 decodeGenerateResponse :: ByteString -> Either String GenerateResponse
 decodeGenerateResponse =
   fmap (either ProviderError (Generated . responseChunk)) . decodeDetailedResponse False False
 
+-- | Decode one complete JSON object with optional log probabilities and
+-- terminal metrics, selected by the first and second flags respectively.
+-- The outer 'Either' reports decoding errors. The inner left carries a
+-- provider error message.
 decodeDetailedResponse :: Bool -> Bool -> ByteString -> Either String (Either Text DetailedChunk)
 decodeDetailedResponse includeLogprobs includeMetrics input = do
   (value, projection) <- decodeChecked (includeLogprobs || includeMetrics) input
   parseEither (parseResponse includeLogprobs includeMetrics projection) value
 
+-- | The input ended before a successfully decoded terminal Generate record.
 data GenerateIncomplete = GenerateIncomplete
   deriving (Eq, Show)
 
--- At the end of input, an absent record or a progress record is incomplete.
--- A terminal record can also complete a stream before EOF.
+-- | Require the last successfully decoded record to have @done: true@.
+-- An absent record or a progress record is incomplete.
 validateGenerateCompletion :: Maybe GenerateChunk -> Either GenerateIncomplete ()
 validateGenerateCompletion (Just chunk) | responseDone chunk = Right ()
 validateGenerateCompletion _ = Left GenerateIncomplete

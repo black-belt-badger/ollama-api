@@ -12,6 +12,7 @@ import System.Environment
 import System.Exit
 import System.FilePath
 import System.IO
+import System.Posix.Files (createLink, createSymbolicLink)
 import System.Posix.Temp (mkdtemp)
 import System.Process
 import Text.Printf (printf)
@@ -76,14 +77,84 @@ main = do
   case args of
     [] -> verifyRelease root checker "9.10.3"
     [v] | validVersion v -> verifyRelease root checker v
-    ["--archive-fixtures"] -> callProcess checker ["archive-fixtures"]
+    ["--archive-fixtures"] -> archiveFixtures checker
+    ["--hackage-docs", raw, destination] -> prepareHackageDocs checker raw destination
+    ["--check-hackage-docs", directory] -> callProcess checker ["check-hackage-docs",directory]
     ["--help"] -> putStrLn usage
     _ -> hPutStrLn stderr usage >> exitWith (ExitFailure 2)
   where
-    usage = "Usage: tools/verify-release [GHC_VERSION | --archive-fixtures]"
+    usage = "Usage: tools/verify-release [GHC_VERSION | --archive-fixtures | " ++
+      "--hackage-docs CABAL_DOCS_TARBALL OUTPUT_DIR | --check-hackage-docs EXTRACTED_DOC_ROOT]"
     validVersion v = length parts == 3 && intercalate "." parts == v && all (all digit) parts
       where parts = words [if c == '.' then ' ' else c | c <- v]
             digit c = c >= '0' && c <= '9'
+
+prepareHackageDocs :: FilePath -> FilePath -> FilePath -> IO ()
+prepareHackageDocs checker raw destination = do
+  let docRoot = package ++ "-docs"
+      filename = docRoot <.> "tar.gz"
+  require (takeFileName raw == filename) ("Expected a Cabal documentation archive named " ++ filename)
+  input <- canonicalizePath raw
+  outDir <- canonicalizePath destination
+  let final = outDir </> filename
+  exists <- doesPathExist final
+  require (not exists) ("Documentation output already exists: " ++ final)
+  bracket (mkdtemp (outDir </> "hackage-docs.")) removePathForcibly $ \work -> do
+    let repacked = work </> filename
+        verification = work </> "verify"
+    callProcess checker ["repair-hackage-docs",input,work]
+    callProcess "tar" ["--format=ustar","-czf",repacked,"-C",work,docRoot]
+    createDirectory verification
+    callProcess checker ["check-hackage-docs-archive",repacked,verification]
+    createLink repacked final
+    callProcess "sha256sum" ["--",final]
+
+archiveFixtures :: FilePath -> IO ()
+archiveFixtures checker = do
+  callProcess checker ["archive-fixtures"]
+  driver <- getExecutablePath
+  temporary <- getTemporaryDirectory
+  bracket (mkdtemp (temporary </> "haddock-fixtures.")) removePathForcibly $ \work -> do
+    let top = package ++ "-docs"
+        fixture = work </> "input" </> "candidate"
+        tree = fixture </> top
+        external = work </> "external"
+        destination = work </> "output"
+        archive = fixture </> top <.> "tar.gz"
+        page = "Ollama-Account.html"
+        source = "src/Ollama.Internal.NativeModels.html"
+        html = B8.pack "Defined in <a href=\"Ollama-Internal-NativeModels.html\">Ollama.Internal.NativeModels</a>"
+        sourceHtml = B8.pack "External source"
+        reject label diagnostic entries = do
+          callProcess "tar" (["--format=ustar","-czf",archive,"-C",fixture] ++ entries)
+          expectFailure (work </> label <.> "log") [diagnostic] driver ["--hackage-docs",archive,destination]
+          listDirectory destination >>= \paths -> require (null paths) (label ++ ": left documentation output")
+          forM_ [(page,html),(source,sourceHtml)] $ \(path, before) -> do
+            actual <- BS.readFile (external </> path)
+            require (actual == before) (label ++ ": modified external file " ++ path)
+    mapM_ (createDirectoryIfMissing True) [fixture,takeDirectory (external </> source),destination]
+    BS.writeFile (external </> page) html
+    BS.writeFile (external </> source) sourceHtml
+    -- Both the fixture and the driver's staging directory sit two levels
+    -- below work, so the archived link would reach the external tree.
+    let externalTarget = ".." </> ".." </> "external"
+    createSymbolicLink externalTarget tree
+    reject "linked-root" "Unexpected TAR member typeflag: 50" [top]
+    expectFailure (work </> "linked-audit.log") ["Symlink in package sources"] driver
+      ["--check-hackage-docs",addTrailingPathSeparator tree]
+    removeFile tree
+    createDirectory tree
+    createSymbolicLink (".." </> externalTarget </> page) (tree </> page)
+    reject "linked-page" "Unexpected TAR member typeflag: 50" [top]
+    removeFile (tree </> page)
+    BS.writeFile (tree </> page) html
+    createLink (tree </> page) (tree </> "other.html")
+    reject "hard-linked-page" "Unexpected TAR member typeflag: 49" [top]
+    removeFile (tree </> "other.html")
+    writeFile (fixture </> "extra") "Unexpected sibling"
+    reject "extra-entry" "Unexpected documentation archive paths" [top,"extra"]
+    reject "missing-root" "Expected documentation root directory" [top </> page]
+    putStrLn "Haddock archive path fixtures passed"
 
 verifyRelease :: FilePath -> FilePath -> String -> IO ()
 verifyRelease root checker compiler = do
@@ -146,7 +217,7 @@ verifyRelease root checker compiler = do
         createDirectoryIfMissing True (takeDirectory (backslash </> manifest))
         copyFile manifest (backslash </> manifest)
         withVar "PATH" policyPath (check ["source",backslash])
-      check ["archive-fixtures"]
+      archiveFixtures checker
       input <- case supplied of
         Just candidate -> pure candidate
         Nothing -> do

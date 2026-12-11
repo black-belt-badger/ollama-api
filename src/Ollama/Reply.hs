@@ -26,18 +26,23 @@ import Data.Time.Format.ISO8601 (iso8601ParseM)
 import Ollama.Internal.ExactJSON (decodeExact)
 import Ollama.Internal.Timestamp (checkLeapSecond, checkUTCOffset, parseUTCLocal)
 
+-- | A successful decoded reply with its original bytes, parsed document and field schema.
 data Reply a = Reply ByteString a Value FixedFields
   deriving (Eq, Show)
 
+-- | Return the original response body bytes.
 replyBytes :: Reply a -> ByteString
 replyBytes (Reply bytes _ _ _) = bytes
 
+-- | Return the operation-specific typed projection.
 replyValue :: Reply a -> a
 replyValue (Reply _ value _ _) = value
 
+-- | Return the parsed JSON document including provider extension members.
 replyDocument :: Reply a -> Value
 replyDocument (Reply _ _ document _) = document
 
+-- | Return the known-member schema for interpreting fields in the document.
 replyFields :: Reply a -> FixedFields
 replyFields (Reply _ _ _ fields) = fields
 

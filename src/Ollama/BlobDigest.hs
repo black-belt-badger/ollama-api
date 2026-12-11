@@ -18,9 +18,12 @@ import Data.Text (Text)
 import qualified Data.Text as Text (all, append, length, stripPrefix, toLower)
 import Prelude (Eq, Show, Either (Left, Right), Int, Maybe (Just), String, (<>), (==), otherwise)
 
+-- | A validated SHA-256 blob digest in canonical wire form.
 newtype BlobDigest = BlobDigest Text
   deriving (Eq, Show)
 
+-- | Require the @sha256:@ prefix and 64 hexadecimal digits. Normalize the
+-- hexadecimal letters to lowercase.
 parseBlobDigest :: Text -> Either String BlobDigest
 parseBlobDigest text
   | Just hex <- Text.stripPrefix "sha256:" text
@@ -28,6 +31,7 @@ parseBlobDigest text
   , Text.all isHexDigit hex = Right (BlobDigest (Text.append "sha256:" (Text.toLower hex)))
   | otherwise = Left "expected sha256: followed by 64 hexadecimal digits"
 
+-- | Read the digest including its @sha256:@ prefix.
 blobDigestText :: BlobDigest -> Text
 blobDigestText (BlobDigest digest) = digest
 
@@ -39,12 +43,14 @@ blobCheckMethod = "HEAD"
 blobUploadMethod = "POST"
 blobContentType = "application/octet-stream"
 
+-- | Whether the configured server already has the requested blob.
 data BlobPresence = BlobPresent | BlobAbsent
   deriving (Eq, Show)
 
 blobPresenceStatuses :: [(Int, BlobPresence)]
 blobPresenceStatuses = [(200, BlobPresent), (404, BlobAbsent)]
 
+-- | Whether upload found an existing blob or created it.
 data BlobUpload = BlobExisting | BlobCreated
   deriving (Eq, Show)
 
