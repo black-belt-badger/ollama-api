@@ -292,7 +292,10 @@ of those entries as described above. The other four came from the
 | `Ollama.Web` | `mkSearchRequest` rejects counts above ten and `decodeSearch` rejects mixed error and results envelopes. The request-aware decoder also applies the requested limit, or the provider default of five. |
 
 The Haddock review refreshes 13 checksums for comment edits in the legacy
-sources. The legacy declarations and executable code match `b9cd41a`.
+sources. The follow-up Cabal compatibility fix refreshes the checker and
+legacy test checksums. The legacy checker validates a bounded numeric
+projection for exponents that cannot fit in Scientific, preserving the
+original request bytes and omitting unrepresentable optional reply numbers.
 The original checksum manifest and historical tag are separate comparison
 points. At `b9cd41a` the tag comparison differs on Models, Native, Reply,
 System One, Web and the moved test.
