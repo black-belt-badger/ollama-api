@@ -7,7 +7,7 @@ Baseline for integrated behavior is `main` at
 
 The API prepares native Ollama requests and interprets supplied responses in pure Haskell. Each prepared operation pairs the method, destination and exact body bytes with the status and decoding rules for that request. Callers can exercise buffered JSON and bounded, incremental NDJSON processing with offline fixtures. The companion Client owns managed HTTP execution. Transport, credential lookup, file access, cancellation and resource lifetimes belong to the executor. [Architecture](../docs/developer/architecture/README.md) · [User guide](../docs/user/public-api-guide.md)
 
-Preserve existing imports, exact legacy wire behavior and error precedence. Add richer projections through opt-in operations when existing callers depend on a narrower result. The configured-server profile is pinned to Ollama v0.40.19. Direct-cloud endpoints have their own contracts, and individual features can depend on the target model. The compatibility inventory records the routes, fields and qualifications established from upstream source and offline fixtures. [Server compatibility](../docs/developer/architecture/ollama-server-compatibility.md)
+Use the first Hackage release as the baseline for published imports, wire behavior and error precedence. Add richer projections through opt-in operations when existing callers depend on a narrower result. The configured-server profile is pinned to Ollama v0.40.19. Direct-cloud endpoints have their own contracts, and individual features can depend on the target model. The compatibility inventory records the routes, fields and qualifications established from upstream source and offline fixtures. [Server compatibility](../docs/developer/architecture/ollama-server-compatibility.md)
 
 The native contract review for issues #97–#123 landed in PR #124. The
 integrated code adds optional configured-server inference validation and
@@ -40,7 +40,7 @@ Use the shared release verifier for local and CI checks. Build and test both the
 
 ## Release decisions still open
 
-The development manifest declares 0.1.3.0. The GitHub release v0.1.2.0 points
+The confirmed first Hackage version is 0.1.3.0. The GitHub release v0.1.2.0 points
 to the earlier `7ae3f69` tree. On 10 December 2026 the public Hackage package
 URLs for both libraries returned HTTP 404. Check the publication channel
 again before reporting availability. [GitHub release](https://github.com/black-belt-badger/ollama-api/releases/tag/v0.1.2.0) ·
@@ -50,9 +50,9 @@ The coordinated first release is awaiting delivery. The reviewed Client
 and its installed examples passed earlier checks. The Demo maintainer
 reported 17 local and 11 cloud workflows and a successful cloud decision
 probe. Cloud embeddings remain unverified. The remaining gates include final
-public API and Haddock review, dependency and solver review, version
-selection, and end-to-end verification with the exact API, Client and Demo
+public API and Haddock review, dependency and solver review, and end-to-end
+verification with the exact API, Client and Demo
 candidates. Candidate upload and final publication each require owner
-approval. API version 0.1.3.0 remains provisional. [Release coordination](https://github.com/black-belt-badger/ollama-api/issues/25) ·
+approval. The first published archive establishes the compatibility baseline. [Release coordination](https://github.com/black-belt-badger/ollama-api/issues/25) ·
 [API upload gate](https://github.com/black-belt-badger/ollama-api/issues/91) ·
 [Project sequence](https://github.com/black-belt-badger/agora/issues/16)

@@ -253,16 +253,25 @@ binaries. Otherwise the verifier removes its scratch directory on exit.
 
 ## Review and maintenance
 
-Keep HTTP, filesystem effects and credentials in callers. Preserve
-existing signatures, error precedence and frozen source bytes. Explain
-any intentional compatibility change in the PR and exercise it through
-public imports. Keep provider credentials and user data out of fixtures.
+Keep HTTP, filesystem effects and credentials in callers. Review changes
+to public signatures, wire behavior and error precedence through the public
+imports. Keep provider credentials and user data out of fixtures.
 
-The compatibility checksum file `tools/verification/legacy-0.1.2.0.sha256`
-protects the legacy modules and regression suite, including reviewed exceptions to the
+### Compatibility policy
+
+The first Hackage release is `0.1.3.0`. Its published public API and
+observable behavior establish the compatibility baseline for subsequent
+Hackage releases. Review later changes against the relevant published
+versions and apply the Haskell Package Versioning Policy. Record the
+release commit and exact source archive SHA-256 with the first publication.
+
+### Development history
+
+The checksum file `tools/verification/legacy-0.1.2.0.sha256` tracks intentional
+changes to the legacy modules and regression suite during development. It
+records changes since the
 [original baseline at `db2146e`](https://github.com/black-belt-badger/ollama-api/blob/db2146e713229e2f7b31fa1f20c31425c6d04ed4/ci/legacy-0.1.2.0.sha256).
-Review intentional changes to that baseline together with their
-compatibility consequences. [PR #19](https://github.com/black-belt-badger/ollama-api/pull/19)
+Use this history and the GitHub-only `v0.1.2.0` tag as regression evidence. [PR #19](https://github.com/black-belt-badger/ollama-api/pull/19)
 made a metadata-only exception for Chat and Embed at the historical tag.
 Chat exports `chatEndpoint` and projects its existing accessors from it.
 Embed exports `legacyEmbeddingsEndpoint` for `/api/embeddings`. Both modules
@@ -276,7 +285,7 @@ discovered `spec`. Its previous SHA-256 was
 `87bff0ba65cd8a7d4dbf8679f98df4b04e8a89f12e04bc7c203e5bee7bfc0f31`.
 The examples, completion property and QuickCheck settings are the same.
 
-### First Hackage release compatibility review
+### Pre-Hackage behavior changes
 
 The reviewed API revision `b9cd41a` passes all 20 current compatibility
 checksums. Its manifest differs from the original frozen baseline on eight
@@ -300,12 +309,8 @@ The original checksum manifest and historical tag are separate comparison
 points. At `b9cd41a` the tag comparison differs on Models, Native, Reply,
 System One, Web and the moved test.
 
-For [#131](https://github.com/black-belt-badger/ollama-api/issues/131), the
-recommendation is to keep 0.1.3.0 as the first Hackage version and accept the
-four validation changes explicitly. This keeps the coordinated Client's API
-floor and records the formerly accepted inputs that will now fail. The
-version and compatibility decision await owner sign-off. The historical
-`v0.1.2.0` tag identifies `7ae3f6960228edb0bfdff87c26614ed2937964bf`.
+The historical `v0.1.2.0` tag identifies
+`7ae3f6960228edb0bfdff87c26614ed2937964bf`.
 
 Contributors can build and inspect the candidate and report the tested
 SHA, checks and failures in the PR. Maintainers check each required job

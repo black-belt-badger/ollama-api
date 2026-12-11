@@ -4,8 +4,8 @@ These versions record development history before the first Hackage upload.
 
 ## 0.1.3.0
 
-First Hackage version under review. The version and legacy compatibility
-exceptions await owner sign-off.
+Confirmed version for the first Hackage release. The published API and
+behavior will establish the compatibility baseline.
 
 - Added configured-server preflight checks for Chat and Generate options.
   Prepared inference replies check explicit alternative counts and preserve
