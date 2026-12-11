@@ -18,7 +18,7 @@ import Data.Aeson.Decoding.Tokens
   , TkArray (TkItem, TkArrayEnd, TkArrayErr), TkRecord (TkPair, TkRecordEnd, TkRecordErr)
   )
 import Data.ByteString (ByteString)
-import qualified Data.ByteString as BS (concat, drop, empty, index, length, take)
+import qualified Data.ByteString as BS (concat, drop, empty, length, take)
 import qualified Data.ByteString.Char8 as Char8 (all, dropWhile, pack, takeWhile, uncons)
 import qualified Data.Aeson.KeyMap as KeyMap (KeyMap, empty, insert, member)
 
@@ -118,7 +118,7 @@ scanNumbersWith nonzero useNumbers input = scan maxNumericWork [] input input
     -- integer zeros, or a token that continues past the exponent digits.
     checkNumberLexeme rest whole fraction afterWhole after
       | start > 0
-      , let c = BS.index input (start - 1)
+      , Just (c, _) <- Char8.uncons (BS.drop (start - 1) input)
       , not (jsonSpace c || c == '[' || c == ',' || c == ':') = invalid
       | BS.length whole == 0 = invalid
       | BS.length whole > 1, Just ('0', _) <- Char8.uncons whole = invalid
