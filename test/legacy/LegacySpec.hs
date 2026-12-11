@@ -151,7 +151,7 @@ generateSpec = describe "Ollama.Generate" $ do
         <> LBS.fromStrict rawObject <> ",\"logprobs\":true,\"top_logprobs\":18446744073709551617}")
 
   it "rejects malformed numbers before projecting wide exponents" $
-    mapM_ (\number -> validateObject ("{\"n\":" <> number <> "}") `shouldSatisfy` isLeft)
+    mapM_ (\number -> isLeft (validateObject ("{\"n\":" <> number <> "}")) `shouldBe` True)
       [ "01e18446744073709551617"
       , "-e18446744073709551617"
       , "1.e18446744073709551617"
