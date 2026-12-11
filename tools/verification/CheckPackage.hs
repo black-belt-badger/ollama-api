@@ -114,7 +114,8 @@ packageFiles = Set.unions
 legacyFiles = Set.insert legacySpec (Set.map moduleFile (Set.union legacyPublic legacyHidden))
 libraryDeps = Set.fromList
   [ "aeson", "base", "base64-bytestring", "bytestring"
-  , "network-uri", "scientific", "text", "time"
+  , "network-uri", "scientific", "text", "text-iso8601", "time"
+  , "unordered-containers"
   ]
 
 legacySpec :: FilePath

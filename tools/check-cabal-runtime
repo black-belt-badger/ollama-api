@@ -26,6 +26,16 @@ jq -er '
     | . != "network-uri"
       and test("^(aws|http|tls|network)|amazonka|credential|^(process|directory)$");
 
+  # Fixed floors from HSEC-2026-0007, -0011, -0012 and -0018.
+  def below_security_floor:
+    {
+      "aeson": [2, 2, 5, 1],
+      "scientific": [0, 3, 10, 0],
+      "text-iso8601": [0, 1, 1, 2],
+      "unordered-containers": [0, 2, 21, 1]
+    }[.[0]] as $floor
+    | $floor != null and (.[1] | split(".") | map(tonumber)) < $floor;
+
   if ."compiler-id" != "ghc-9.2.8" then error("Expected GHC 9.2.8 plan") else . end
   | ."install-plan" as $plan
   | ($plan | map(select(."pkg-name" == "ollama-api" and .style == "local"))) as $api
@@ -38,8 +48,11 @@ jq -er '
   | (closure($units; $library.depends; {}) | values
      | map([."pkg-name", ."pkg-version"]) | sort) as $runtime
   | ($runtime | map(select(.[0] | banned) | join("-"))) as $forbidden
+  | ($runtime | map(select(below_security_floor) | join("-"))) as $below_floor
   | if ($forbidden | length) != 0
     then error("Unexpected runtime dependencies: \($forbidden | join(", "))")
+    elif ($below_floor | length) != 0
+    then error("Runtime dependencies below fixed versions: \($below_floor | join(", "))")
     elif ($runtime | map(select(.[0] == "th-compat"))) != [["th-compat", "0.1.3"]]
     then error("Expected th-compat 0.1.3 in the runtime closure")
     else "ollama-api runtime closure (\($runtime | length) units):",

@@ -27,6 +27,10 @@ behavior will establish the compatibility baseline.
   verifies the extracted archive.
 - Added an independent tests-enabled GHC 9.2.8 Cabal job for the supported
   `th-compat` 0.1.3 runtime resolution.
+- Require fixed versions of `scientific` (0.3.10.0), `text-iso8601`
+  (0.1.1.2), and `unordered-containers` (0.2.21.1) or later in the library
+  dependency plan. See [HSEC-2026-0011], [HSEC-2026-0012],
+  [HSEC-2026-0007], and [HSEC-2026-0018].
 - Updated distribution documentation for the implemented `ollama-client`
   and the coordinated first Hackage release.
 - Allowed compatible QuickCheck 2.15 updates in the test suites. The
@@ -68,3 +72,8 @@ behavior will establish the compatibility baseline.
 
 - Established the standalone wire-contract baseline. The legacy modules
   preserve exact request bytes, response decoding and error precedence.
+
+[HSEC-2026-0007]: https://haskell.github.io/security-advisories/advisory/HSEC-2026-0007.html
+[HSEC-2026-0011]: https://haskell.github.io/security-advisories/advisory/HSEC-2026-0011.html
+[HSEC-2026-0012]: https://haskell.github.io/security-advisories/advisory/HSEC-2026-0012.html
+[HSEC-2026-0018]: https://haskell.github.io/security-advisories/advisory/HSEC-2026-0018.html

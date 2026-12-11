@@ -15,6 +15,7 @@ extra-deps:
   # 0.1.4 added a directory-backed package-root lookup on this compiler.
   - th-compat-0.1.3
   - time-1.12.2
+  - unordered-containers-0.2.21.1
   - unix-2.8.8.0
 packages:
   - ../..

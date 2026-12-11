@@ -58,7 +58,8 @@ The 9.10.3 plan uses the top-level Stack lock. The profiles in `packaging/stack/
 select the other compiler versions and pin dependency replacements. The
 older compilers use newer `bytestring` and `text` where their bundled
 versions fall below the existing bounds. The profile locks track affected
-boot-package dependencies as well as these libraries.
+boot-package dependencies as well as these libraries. All supported profiles
+override the snapshot's `unordered-containers` with 0.2.21.1.
 
 The GHC 9.2.8 Stack profile uses `time` 1.12.2 and `th-compat` 0.1.3.
 For Cabal on GHC 9.2.8, the supported runtime profile also requires
@@ -68,9 +69,9 @@ in `directory`, which the runtime audit rejects. The
 [independent Cabal job](CONTRIBUTING.md#reproduce-a-ci-job) checks the constrained
 library closure and runs both tests against that resolution.
 
-The separate GHC 9.14.2 profile is for local experiments. Its lock selects
-newer `tagged` and `unordered-containers` versions to accommodate the
-compiler's bundled `template-haskell`.
+The separate GHC 9.14.2 profile is for local experiments. In addition to
+the `unordered-containers` override, it selects a newer `tagged` to
+accommodate the compiler's bundled `template-haskell`.
 
 ## Documentation
 

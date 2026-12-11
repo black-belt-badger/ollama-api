@@ -3,5 +3,6 @@ compiler: ghc-9.8.4
 require-stack-version: "== 3.11.1"
 extra-deps:
   - os-string-2.0.11
+  - unordered-containers-0.2.21.1
 packages:
   - ../..
