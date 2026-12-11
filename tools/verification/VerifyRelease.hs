@@ -7,6 +7,7 @@ import qualified Data.ByteString.Char8 as B8
 import Data.Char (isSpace)
 import Data.List (intercalate, isInfixOf, isPrefixOf, isSuffixOf, stripPrefix)
 import Data.Maybe (fromMaybe)
+import GHC.Clock (getMonotonicTimeNSec)
 import System.Directory
 import System.Environment
 import System.Exit
@@ -41,6 +42,16 @@ output cmd args = reverse . dropWhile (== '\n') . reverse <$> readProcess cmd ar
 
 require :: Bool -> String -> IO ()
 require ok msg = unless ok (die msg)
+
+timed :: String -> IO a -> IO a
+timed label action = do
+  start <- getMonotonicTimeNSec
+  printf "Verification phase started: %s\n" label
+  result <- action
+  end <- getMonotonicTimeNSec
+  let seconds = fromIntegral (end - start) / 1e9 :: Double
+  printf "Verification phase finished: %s (%.3fs)\n" label seconds
+  pure result
 
 withVar :: String -> String -> IO a -> IO a
 withVar name value action = do
@@ -158,6 +169,7 @@ archiveFixtures checker = do
 
 verifyRelease :: FilePath -> FilePath -> String -> IO ()
 verifyRelease root checker compiler = do
+  hSetBuffering stdout LineBuffering
   let primary = compiler == "9.10.3"
       project = root </> if primary then "stack.yaml" else "packaging/stack" </> compiler <.> "yaml"
   locked <- and <$> mapM doesFileExist [project,project ++ ".lock"]
@@ -189,7 +201,7 @@ verifyRelease root checker compiler = do
     withVar "TMPDIR" work $ do
       putStrLn ("Verification files in " ++ work)
       let check = callProcess checker
-      withVar "PATH" policyPath $ do
+      timed "Source policy and reader links" $ withVar "PATH" policyPath $ do
         output "ghc" ["--numeric-version"] >>= \v -> require (v == "9.10.3") "Wrong policy compiler"
         check ["source",root]
         check ["doc-links",root]
@@ -197,44 +209,47 @@ verifyRelease root checker compiler = do
       let stage = work </> "staging"
           cabalDist = work </> "cabal-sdist"
           inventory = cabalDist </> package <.> "list"
-      createDirectory stage
-      callProcess "cabal" ["sdist", "--list-only", "--output-directory=" ++ cabalDist]
-      check ["stage-source",root,inventory,stage]
-      when primary (sourceInventoryFixtures checker root work inventory)
-      let configure dir pkgs = do
+          configure dir pkgs = do
             writeFile (dir </> "stack.yaml") (unlines (settings ++ ["packages:"] ++ map ("  - " ++) pkgs))
             copyFile (project ++ ".lock") (dir </> "stack.yaml.lock")
-      configure stage ["."]
-      withCurrentDirectory stage $
-        stack ["--hpack-force","config","build-files"]
-      callProcess "cmp" ["ollama-api.cabal",stage </> "ollama-api.cabal"]
-      -- The regression concerns the pinned source checker, not the library
-      -- compiler. Run it in the primary job for each checked revision.
-      when primary $ do
-        let backslash = work </> "source\\with-backslash"
-            manifest = "tools/verification/legacy-0.1.2.0.sha256"
-        copyTree stage backslash
-        createDirectoryIfMissing True (takeDirectory (backslash </> manifest))
-        copyFile manifest (backslash </> manifest)
-        withVar "PATH" policyPath (check ["source",backslash])
-      archiveFixtures checker
-      input <- case supplied of
-        Just candidate -> pure candidate
-        Nothing -> do
-          withCurrentDirectory stage $
-            callProcess "cabal" ["sdist","--output-directory=" ++ cabalDist]
-          pure (cabalDist </> package <.> "tar.gz")
+      input <- timed "Source archive preparation and archive fixtures" $ do
+        createDirectory stage
+        callProcess "cabal" ["sdist", "--list-only", "--output-directory=" ++ cabalDist]
+        check ["stage-source",root,inventory,stage]
+        when primary (sourceInventoryFixtures checker root work inventory)
+        configure stage ["."]
+        withCurrentDirectory stage $
+          stack ["--hpack-force","config","build-files"]
+        callProcess "cmp" ["ollama-api.cabal",stage </> "ollama-api.cabal"]
+        -- The regression concerns the pinned source checker. Run it in the
+        -- primary job for each checked revision.
+        when primary $ do
+          let backslash = work </> "source\\with-backslash"
+              manifest = "tools/verification/legacy-0.1.2.0.sha256"
+          copyTree stage backslash
+          createDirectoryIfMissing True (takeDirectory (backslash </> manifest))
+          copyFile manifest (backslash </> manifest)
+          withVar "PATH" policyPath (check ["source",backslash])
+        archiveFixtures checker
+        case supplied of
+          Just candidate -> pure candidate
+          Nothing -> do
+            withCurrentDirectory stage $
+              callProcess "cabal" ["sdist","--output-directory=" ++ cabalDist]
+            pure (cabalDist </> package <.> "tar.gz")
       let archives = work </> "candidate"
           external = archives </> "external"
           archive = archives </> package <.> "tar.gz"
           extracted = external </> package
       createDirectoryIfMissing True external
       copyFile input archive
-      stackTest ["--stack-yaml",project] ["ollama-api"]
-      check ["archive",root,archive,external]
-      callProcess "sha256sum" ["--",archive]
-      packageArchiveFixtures checker root work archive external
-      linkFixtures checker archives extracted
+      timed "Checkout build and API tests" $
+        stackTest ["--stack-yaml",project] ["ollama-api"]
+      timed "Source archive contents and reader links" $ do
+        check ["archive",root,archive,external]
+        callProcess "sha256sum" ["--",archive]
+        packageArchiveFixtures checker root work archive external
+        linkFixtures checker archives extracted
       withCurrentDirectory external $ do
         configure "." [package,"consumer"]
         consumerChecks checker root archives
@@ -366,21 +381,37 @@ linkFixtures checker work source = do
 
 consumerChecks :: FilePath -> FilePath -> FilePath -> IO ()
 consumerChecks checker root work = do
-  (code,out,err) <- withCurrentDirectory package (readProcessWithExitCode "cabal" ["check"] "")
-  require (code == ExitSuccess && lines (out ++ err) == ["No errors or warnings could be found in the package."]) (out ++ err)
+  timed "Cabal package check" $ do
+    (code,out,err) <- withCurrentDirectory package (readProcessWithExitCode "cabal" ["check"] "")
+    require (code == ExitSuccess && lines (out ++ err) == ["No errors or warnings could be found in the package."]) (out ++ err)
   mapM_ createDirectory ["consumer","probes","example-build"]
-  let consumer f = root </> "packaging/consumer" </> f
+  let consumer = root </> "packaging/consumer"
+  copyFile (consumer </> "Main.hs") "consumer/Main.hs"
+  copyFile (package </> "test/native/DiscoveryChecks.hs") "consumer/DiscoveryChecks.hs"
+  copyFile (consumer </> "consumer.cabal.in") "consumer/ollama-api-consumer.cabal"
+  -- Enabling Haddock in a second invocation makes Stack unregister and rebuild
+  -- the library. Generate its docs as part of the clean extracted build.
+  timed "Extracted build, API tests and Haddock generation" $
+    stackTest ["--haddock","--no-haddock-deps"] ["ollama-api","ollama-api-consumer"]
+  timed "Haddock content and reader links" $ haddockChecks checker
+  timed "Public API, registration and consumer checks" $ publicApiChecks checker consumer work
+
+publicApiChecks :: FilePath -> FilePath -> FilePath -> IO ()
+publicApiChecks checker consumerDir work = do
+  stack ["exec","ollama-api-consumer"]
+  -- All compiler probes use the same installed archive package. Resolve its
+  -- Stack environment once instead of starting Stack for every import.
+  ghc <- output "stack" (stackFlags ++ ["path","--compiler-exe"])
+  packagePath <- output "stack" (stackFlags ++ ["path","--ghc-package-path"])
+  let consumer f = consumerDir </> f
       example f = package </> "examples" </> f
-      ghcArgs = ["exec","ghc","--"]
       visibility = ["-hide-all-packages","-Wall","-Wcompat","-Werror"]
       packages = concatMap (\p -> ["-package",p])
-  copyFile (consumer "Main.hs") "consumer/Main.hs"
-  copyFile (package </> "test/native/DiscoveryChecks.hs") "consumer/DiscoveryChecks.hs"
-  copyFile (consumer "consumer.cabal.in") "consumer/ollama-api-consumer.cabal"
-  stackTest [] ["ollama-api","ollama-api-consumer"]
-  stack ["exec","ollama-api-consumer"]
+      compile = withVar "GHC_PACKAGE_PATH" packagePath . callProcess ghc
+      reject logFile messages args =
+        withVar "GHC_PACKAGE_PATH" packagePath (expectFailure logFile messages ghc args)
   let binary = "example-build/ollama-offline"
-  stack (ghcArgs ++ ["--make","-i","-i" ++ example ""] ++ visibility ++ packages ["base","aeson","bytestring","text",package]
+  compile (["--make","-i","-i" ++ example ""] ++ visibility ++ packages ["base","aeson","bytestring","text",package]
          ++ ["-outputdir","example-build","-o",binary,example "Offline.hs"])
   callProcess binary ["all"]
   display <- lines <$> output binary ["stream"]
@@ -389,34 +420,22 @@ consumerChecks checker root work = do
       quick = work </> "quickstart"
       wrong = work </> "wrong-quickstart"
       extract input dir = callProcess checker ["quickstart",input,dir </> "QuickstartCheck.hs"]
-      compile dir = ghcArgs ++ ["--make","-fno-code","-i","-i" ++ dir] ++ visibility ++ packages ["base","bytestring","text",package] ++ [consumer "ImportQuickstart.hs"]
+      quickstartArgs dir = ["--make","-fno-code","-i","-i" ++ dir] ++ visibility ++ packages ["base","bytestring","text",package] ++ [consumer "ImportQuickstart.hs"]
   mapM_ createDirectory [quick,wrong]
   extract guide quick
   callProcess "cmp" [example "QuickstartCheck.hs",quick </> "QuickstartCheck.hs"]
-  stack (compile quick)
+  compile (quickstartArgs quick)
   let rename line = case stripPrefix "module QuickstartCheck " line of
         Just suffix -> "-- module QuickstartCheck\nmodule WrongQuickstart " ++ suffix
         Nothing -> line
       wrongGuide = work </> "wrong-quickstart.md"
   readFile guide >>= writeFile wrongGuide . unlines . map rename . lines
   extract wrongGuide wrong
-  expectFailure (work </> "wrong-quickstart.log") ["File name does not match module name"] "stack" (stackFlags ++ compile wrong)
+  reject (work </> "wrong-quickstart.log") ["File name does not match module name"] (quickstartArgs wrong)
 
-  stack (["haddock","ollama-api:lib","--no-haddock-deps"] ++ strict)
-  dist <- output "stack" (stackFlags ++ ["path","--dist-dir"])
-  let docRoot = package </> dist </> "doc/html/ollama-api"
-      doc page = docRoot </> ("Ollama-Native-" ++ page ++ ".html")
-  forM_ [("Contracts",["id=\"v:parseKeepAlive\"","id=\"v:questionDefinitions\""]),
-         ("Operations",["href=\"Ollama-Native-Contracts.html","href=\"Ollama-Native-Contracts.html#v:finalMessage\"",
-                        "href=\"Ollama-Native-Framing.html","href=\"https://github.com/black-belt-badger/ollama-client\""]),
-         ("Framing",["href=\"Ollama-Native-Operations.html"])] $ \(page,needles) -> do
-    html <- readFile (doc page)
-    forM_ needles $ \needle -> require (isInfixOf needle html) ("Missing in Haddock " ++ page ++ ": " ++ needle)
-  putStrLn ("Checking Markdown link targets in Haddock output: " ++ docRoot)
-  callProcess checker ["haddock-links",docRoot]
   registrationChecks checker work
-  let reject f msgs args = expectFailure ("probes" </> f <.> "log") msgs "stack" (stackFlags ++ ghcArgs ++ args)
-      prompt f msgs = reject f msgs (["-fno-code","-i"] ++ visibility ++ ["-Werror=missing-fields"] ++ packages ["base",package] ++ [consumer (f <.> "hs")])
+  let rejectProbe f = reject ("probes" </> f <.> "log")
+      prompt f msgs = rejectProbe f msgs (["-fno-code","-i"] ++ visibility ++ ["-Werror=missing-fields"] ++ packages ["base",package] ++ [consumer (f <.> "hs")])
   prompt "PromptMissing" ["Werror=missing-fields","legacyEmbeddingsPrompt ::"]
   prompt "PromptNull" ["Couldn't match expected type","with actual type"]
   mismatch <- lines <$> readFile "probes/PromptNull.log"
@@ -428,13 +447,27 @@ consumerChecks checker root work = do
             src = "probes" </> stem <.> "hs"
             imports = modName ++ if null member then "" else " (" ++ member ++ ")"
         writeFile src ("module Probe where\nimport " ++ imports ++ "\n")
-        reject stem [modName,reason] (["-fno-code","-i","-hide-all-packages"] ++ packages ["base",package] ++ [src])
+        rejectProbe stem [modName,reason] (["-fno-code","-i","-hide-all-packages"] ++ packages ["base",package] ++ [src])
   forM_ (words "CheckedJSON ExactJSON JSONEndpoint NativeDecision NativeInference NativeModels Timestamp") $ \m ->
     rejectImport ("Ollama.Internal." ++ m) "" "hidden module"
   forM_ (words "decodeChecked scanNumbers validateDocument valueRemainder") $ \name ->
     rejectImport "Ollama.JSON" name "does not export"
   forM_ opaque $ \(m,t,c) -> rejectImport ("Ollama." ++ m) (t ++ "(" ++ c ++ ")") "does not export"
   putStrLn "Verified the consumer and negative import probes against the checked source distribution"
+
+haddockChecks :: FilePath -> IO ()
+haddockChecks checker = do
+  dist <- output "stack" (stackFlags ++ ["path","--dist-dir"])
+  let docRoot = package </> dist </> "doc/html/ollama-api"
+      doc page = docRoot </> ("Ollama-Native-" ++ page ++ ".html")
+  forM_ [("Contracts",["id=\"v:parseKeepAlive\"","id=\"v:questionDefinitions\""]),
+         ("Operations",["href=\"Ollama-Native-Contracts.html","href=\"Ollama-Native-Contracts.html#v:finalMessage\"",
+                        "href=\"Ollama-Native-Framing.html","href=\"https://github.com/black-belt-badger/ollama-client\""]),
+         ("Framing",["href=\"Ollama-Native-Operations.html"])] $ \(page,needles) -> do
+    html <- readFile (doc page)
+    forM_ needles $ \needle -> require (isInfixOf needle html) ("Missing in Haddock " ++ page ++ ": " ++ needle)
+  putStrLn ("Checking Markdown link targets in Haddock output: " ++ docRoot)
+  callProcess checker ["haddock-links",docRoot]
 
 registrationChecks :: FilePath -> FilePath -> IO ()
 registrationChecks checker work = withVar "LC_ALL" "C.UTF-8" $ do
