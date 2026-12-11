@@ -28,16 +28,34 @@ jobs:
         with:
           ref: ${{ matrix.revision == 'head' && github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
+      - name: Cache pinned Cabal compiler
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: /usr/local/.ghcup/ghc/9.2.8
+          key: ghcup-ghc-v1-ubuntu-24.04-${{ runner.arch }}-9.2.8
       - name: Install GHC and Cabal and update the Hackage index
+        id: setup
         uses: haskell-actions/setup@0f8e8c99d88aeb3fbfd523f1ef2c6f762d10d64d # v2.12.1
         with:
           ghc-version: '9.2.8'
           cabal-version: '3.16.1.0'
           cabal-update: true
       - name: Check the tests-enabled runtime plan
+        id: runtime-plan
+        shell: bash
         run: |
           cabal build all --project-file=cabal.project.ghc-9.2.8 --dry-run
           ./tools/check-cabal-runtime dist-newstyle/cache/plan.json
+          # Keep the resolved dependency records, including Hackage source hashes.
+          # Local paths and components belong to dist-newstyle, outside the store.
+          dependencies=$(jq -cS '."install-plan"
+            | map(select(.style != "local")) | sort_by(.id)' dist-newstyle/cache/plan.json | sha256sum)
+          echo "dependencies=${dependencies%% *}" >> "$GITHUB_OUTPUT"
+      - name: Cache compiled Cabal dependencies
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ${{ steps.setup.outputs.cabal-store }}
+          key: cabal-store-v1-ubuntu-24.04-${{ runner.arch }}-ghc-9.2.8-cabal-3.16.1.0-${{ steps.runtime-plan.outputs.dependencies }}
       - name: Run both Cabal test suites
         run: |
           cabal test all --project-file=cabal.project.ghc-9.2.8 \
@@ -96,7 +114,8 @@ jobs:
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/.stack/snapshots
-          key: stack-snapshots-v1-${{ runner.os }}-${{ runner.arch }}-ghc-${{ matrix.ghc }}-stack-3.11.1-${{ hashFiles('stack.yaml', 'stack.yaml.lock', 'tools/stack.yaml', 'tools/stack.yaml.lock', format('packaging/stack/{0}.yaml', matrix.ghc), format('packaging/stack/{0}.yaml.lock', matrix.ghc)) }}
+          # Include the manifests that determine which snapshot packages are built.
+          key: stack-snapshots-v2-ubuntu-24.04-${{ runner.arch }}-ghc-${{ matrix.ghc }}-stack-3.11.1-${{ hashFiles('stack.yaml', 'stack.yaml.lock', 'tools/stack.yaml', 'tools/stack.yaml.lock', 'package.yaml', 'ollama-api.cabal', 'tools/package.yaml', 'tools/ollama-api-tools.cabal', 'packaging/consumer/consumer.cabal.in', format('packaging/stack/{0}.yaml', matrix.ghc), format('packaging/stack/{0}.yaml.lock', matrix.ghc)) }}
       - name: Verify source, archive and consumer
         env:
           EXPECTED_SHA: ${{ matrix.revision == 'head' && github.event.pull_request.head.sha || github.sha }}
