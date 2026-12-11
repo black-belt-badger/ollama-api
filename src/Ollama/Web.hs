@@ -38,12 +38,16 @@ searchEndpoint, fetchEndpoint :: JSONEndpoint
 searchEndpoint = postJSON "/api/web_search"
 fetchEndpoint = postJSON "/api/web_fetch"
 
+-- | A validated search query with an optional result limit.
 data SearchRequest = SearchRequest Text (Maybe Int64)
   deriving (Eq, Show)
 
+-- | A validated absolute HTTP or HTTPS URL for web fetch.
 newtype FetchRequest = FetchRequest Text
   deriving (Eq, Show)
 
+-- | Require a nonblank query and accept an explicit limit from 1 through 10.
+-- Omitting the limit uses the provider default of five.
 mkSearchRequest :: Text -> Maybe Int64 -> Either String SearchRequest
 mkSearchRequest query count
   | Text.null (Text.strip query) = Left "--query requires a nonblank search query"
@@ -51,6 +55,7 @@ mkSearchRequest query count
   | maybe False (> 10) count = Left "--max-results allows at most 10 results"
   | otherwise = Right (SearchRequest query count)
 
+-- | Require an absolute HTTP or HTTPS URL with a host and no user information.
 mkFetchRequest :: Text -> Either String FetchRequest
 mkFetchRequest url
   | Just uri <- parseURI (Text.unpack url)
@@ -66,6 +71,7 @@ encodeSearch (SearchRequest query count) =
 encodeFetch :: FetchRequest -> LBS.ByteString
 encodeFetch (FetchRequest url) = encode (object ["url" .= url])
 
+-- | A search hit with optional title, URL and content, in that order.
 data SearchResult = SearchResult (Maybe Text) (Maybe Text) (Maybe Text)
   deriving (Eq, Show)
 
@@ -73,6 +79,7 @@ instance FromJSON SearchResult where
   parseJSON = withObject "web search result" $ \fields ->
     SearchResult <$> fields .:? "title" <*> fields .:? "url" <*> fields .:? "content"
 
+-- | A fetched page with optional title, content and links, in that order.
 data FetchResult = FetchResult (Maybe Text) (Maybe Text) (Maybe [Text])
   deriving (Eq, Show)
 

@@ -324,6 +324,7 @@ data InferenceControls = InferenceControls
   }
   deriving (Eq, Show)
 
+-- | Leave runner selection, truncation and context shifting to the server.
 defaultInferenceControls :: InferenceControls
 defaultInferenceControls = InferenceControls Nothing Nothing Nothing
 
@@ -442,6 +443,7 @@ data TextInputs = TextOne NonEmptyText | TextBatch (NonEmpty Text)
 -- preparation permits.
 data EmbedInput = TextInput TextInputs | MediaOne MediaItem | MediaBatch (NonEmpty EmbedItem) | EmptyBatch
 
+-- | One text or media entry in a local extension batch.
 data EmbedItem = EmbedText Text | EmbedMedia MediaItem
 
 -- | Portable text inputs work with either chosen destination. Local

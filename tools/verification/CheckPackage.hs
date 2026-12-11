@@ -1,3 +1,4 @@
+{-# LANGUAGE OverloadedStrings #-}
 {-# LANGUAGE ScopedTypeVariables #-}
 
 -- | Verification of the pure public package and its installed distribution.
@@ -6,7 +7,7 @@
 module Main (main) where
 
 import qualified CMarkGFM as Markdown
-import Control.Monad (forM, forM_, unless, when)
+import Control.Monad (foldM, forM, forM_, unless, when)
 import qualified Data.ByteString as BS
 import qualified Data.ByteString.Char8 as BS8
 import Data.Char (GeneralCategory (ConnectorPunctuation, DecimalNumber, LetterNumber),
@@ -28,16 +29,16 @@ import Distribution.Utils.ShortText (fromShortText)
 import DocLinks (decodePercent, isExternalLink, readUtf8, safeRelative)
 import GHC.IO.Encoding (setFileSystemEncoding, setLocaleEncoding, utf8)
 import ImportPolicy (checkImports)
-import SourceArchive (againstSource, stageArchive)
+import SourceArchive (againstSource, documentationTree, stageArchive)
 import SourceArchiveFixtures (archiveFixtures)
 import System.Directory
-  ( copyFile, createDirectoryIfMissing, doesDirectoryExist, doesFileExist
+  ( canonicalizePath, copyFile, createDirectoryIfMissing, doesDirectoryExist, doesFileExist
   , listDirectory, pathIsSymbolicLink
   )
 import System.Environment (getArgs)
 import System.Exit (die)
 import System.FilePath
-  ( (</>), makeRelative, takeDirectory
+  ( (</>), dropTrailingPathSeparator, makeRelative, normalise, takeDirectory
   , pathSeparator, takeExtension
   )
 import System.Process (readProcess)
@@ -404,6 +405,108 @@ checkHaddockLinks root = do
   putStrLn "Verified Haddock reader links and their shipped Markdown destinations"
   checkDocLinks root
 
+modulePage :: String -> FilePath
+modulePage name = map (\c -> if c == '.' then '-' else c) name ++ ".html"
+
+withStagedHaddock :: (FilePath -> IO ()) -> FilePath -> FilePath -> IO ()
+withStagedHaddock action archive staging = do
+  let top = packageName ++ "-docs"
+  verified <- documentationTree top archive
+  _ <- stageArchive staging verified
+  action (staging </> top)
+
+-- Haddock 2.31 renders instance provenance as a module link even when only
+-- the hyperlinked source page for the defining module is in the archive.
+-- Change just the generated instance attribution, keeping the HTML intact.
+repairHaddockArchive :: FilePath -> IO ()
+repairHaddockArchive root = forM_ (Set.toAscList publicModules) $ \name -> do
+  let page = root </> modulePage name
+  html <- BS.readFile page
+  let redirectLink content hidden =
+        let prefix = "Defined in <a href=\""
+            original = prefix <> BS8.pack (modulePage hidden) <> "\""
+            source = "src/" ++ hidden ++ ".html"
+        in if original `BS.isInfixOf` content
+          then do
+            exists <- doesFileExist (root </> source)
+            require exists ("Missing hyperlinked Haddock source: " ++ source)
+            putStrLn (modulePage name ++ ": " ++ modulePage hidden ++ " -> " ++ source ++
+                      " (" ++ show (length (splitBytes original content) - 1) ++ " links)")
+            pure (BS.intercalate (prefix <> BS8.pack source <> "\"") (splitBytes original content))
+          else pure content
+  redirected <- foldM redirectLink html (Set.toAscList hiddenModules)
+  let repaired = repairInstanceAnchors redirected
+  when (repaired /= html) (BS.writeFile page repaired)
+
+splitBytes :: BS.ByteString -> BS.ByteString -> [BS.ByteString]
+splitBytes delimiter input =
+  let (prefix, rest) = BS.breakSubstring delimiter input
+  in prefix : if BS.null rest then [] else splitBytes delimiter (BS.drop (BS.length delimiter) rest)
+
+-- Haddock's generated method signatures use bare #v:method links without
+-- defining those anchors. Give each signature a target scoped to its instance.
+repairInstanceAnchors :: BS.ByteString -> BS.ByteString
+repairInstanceAnchors html = case splitBytes details html of
+  first : instances -> BS.intercalate details (first : map repair instances)
+  [] -> html
+  where
+    details = "<details id=\"i:id:"
+    method = "<p class=\"src\"><a href=\"#v:"
+    repair instanceHTML =
+      let (instanceId, _) = BS8.break (== '"') instanceHTML
+          (body, rest) = BS.breakSubstring "</details>" instanceHTML
+      in case splitBytes method body of
+        first : methods -> first <> BS.concat (map (addAnchor instanceId) methods) <> rest
+        [] -> instanceHTML
+    addAnchor instanceId signature =
+      let (name, suffix) = BS8.break (== '"') signature
+          (declaration, rest) = BS.breakSubstring "</p>" suffix
+          original = "\"#v:" <> name <> "\""
+          anchor = "i:id:" <> instanceId <> ":v:" <> name
+      in "<p class=\"src\" id=\"" <> anchor <> "\"><a href=\"#" <> anchor <>
+         BS.intercalate ("\"#" <> anchor <> "\"") (splitBytes original declaration) <> rest
+
+checkHaddockArchive :: FilePath -> IO ()
+checkHaddockArchive directory = do
+  let docRoot = dropTrailingPathSeparator (normalise directory)
+  files <- walkFiles docRoot docRoot
+  root <- canonicalizePath docRoot
+  let pages = Set.filter ((== ".html") . takeExtension) files
+  forM_ publicModules $ \name ->
+    require (Set.member (modulePage name) pages) ("Missing Haddock module page: " ++ name)
+  forM_ hiddenModules $ \name ->
+    require (Set.notMember (modulePage name) pages) ("Unexpected internal Haddock module page: " ++ name)
+  anchors <- forM (Map.fromSet id pages) $ \page -> do
+    tags <- parseTags <$> readUtf8 (root </> page)
+    pure (Set.fromList [value | TagOpen name attributes <- tags, (key, value) <- attributes,
+      key == "id" || (name == "a" && key == "name")])
+  broken <- fmap concat $ forM (Set.toAscList pages) $ \page -> do
+    links <- htmlTargets <$> readUtf8 (root </> page)
+    fmap concat $ forM (Set.toAscList (Set.fromList links)) $ \link -> do
+      let (beforeFragment, fragmentRaw) = break (== '#') link
+          (rawPath, _) = break (== '?') beforeFragment
+          problem = "Broken Haddock archive link in " ++ page ++ ": " ++ link
+      external <- isExternalLink rawPath
+      if "file:" `isPrefixOf` map toLower rawPath
+        then pure [problem]
+        else if external || "/package/" `isPrefixOf` rawPath
+          then pure []
+          else do
+            path <- decodePercent rawPath
+            fragment <- decodePercent (drop 1 fragmentRaw)
+            let target = root </> if null path then page else takeDirectory page </> path
+            exists <- doesFileExist target
+            safe <- safeRelative root target
+            if not (exists && safe)
+              then pure [problem]
+              else do
+                resolved <- makeRelative root <$> canonicalizePath target
+                pure [problem | not (null fragment),
+                  Just ids <- [Map.lookup resolved anchors], Set.notMember fragment ids]
+  require (null broken) (unlines broken)
+  putStrLn ("Verified file and fragment links in " ++ show (Set.size pages) ++ " Haddock archive pages")
+  checkHaddockLinks root
+
 -- ghc-pkg separates registrations with exact '---' lines. Cabal parses the
 -- fields, including Haskell string escapes in quoted paths and module reexports.
 parseRegistrations :: BS.ByteString -> IO [Cabal.InstalledPackageInfo]
@@ -510,6 +613,9 @@ main = do
     ["extracted", root, staging] -> checkExtracted root staging
     ["doc-links", root] -> checkDocLinks root
     ["haddock-links", root] -> checkHaddockLinks root
+    ["repair-hackage-docs", archive, staging] -> withStagedHaddock repairHaddockArchive archive staging
+    ["check-hackage-docs-archive", archive, staging] -> withStagedHaddock checkHaddockArchive archive staging
+    ["check-hackage-docs", root] -> checkHaddockArchive root
     ["registration", dump, installRoot] -> checkRegistration dump installRoot
     ["quickstart", source, output] -> checkQuickstart source output
-    _ -> die "Usage: check-package source ROOT | stage-source ROOT CABAL-LIST STAGING | imports FILE... | archive ROOT TAR.GZ STAGING | archive-fixtures | extracted ROOT STAGING | doc-links ROOT | haddock-links DOC_ROOT | registration GHC-PKG-DUMP INSTALL-ROOT | quickstart MARKDOWN OUTFILE"
+    _ -> die "Usage: check-package source ROOT | stage-source ROOT CABAL-LIST STAGING | imports FILE... | archive ROOT TAR.GZ STAGING | archive-fixtures | extracted ROOT STAGING | doc-links ROOT | haddock-links DOC_ROOT | repair-hackage-docs TAR.GZ STAGING | check-hackage-docs-archive TAR.GZ STAGING | check-hackage-docs DOC_ROOT | registration GHC-PKG-DUMP INSTALL-ROOT | quickstart MARKDOWN OUTFILE"

@@ -7,7 +7,7 @@ module Ollama.Internal.CheckedJSON
   ) where
 
 import Prelude
-  ( Bool (False), Char, Either (Left, Right), Int, Maybe (Nothing, Just), String
+  ( Bool (True), Char, Either (Left, Right), Int, Maybe (Nothing, Just), String
   , fmap, maxBound, not, otherwise, pure, quot, reverse, show, snd
   , (&&), (.), ($), (||), (==), (/=), (>), (>=), (<=), (+), (-), (*), (++)
   )
@@ -25,28 +25,34 @@ import qualified Data.Aeson.KeyMap as KeyMap (KeyMap, empty, insert, member)
 -- Check the original document before the caller applies its root shape rule.
 validateDocument :: ByteString -> Either String (Tokens ByteString String)
 validateDocument input = do
-  _ <- scanNumbers False input
-  let tokens = bsToTokens input
+  projection <- scanNumbersWith "1" True input
+  let tokens = bsToTokens (projectedInput input projection)
   rest <- checkStructure tokens
   if Char8.all jsonSpace rest
     then Right tokens
     else Left "trailing data after JSON document"
 
--- Decode the original record for the response schema. Only optional metadata
--- uses a separate projection when Aeson's Int exponent cannot hold a number.
+-- Preserve numeric types for schema validation. Optional numeric metadata
+-- instead sees an unrepresentable nonzero number as null.
 decodeChecked :: Bool -> ByteString -> Either String (Value, Maybe Object)
 decodeChecked useNumbers input = do
-  projection <- scanNumbers useNumbers input
-  _ <- checkStructure (bsToTokens input)
-  value <- eitherDecodeStrict' input
-  metadata <- case projection of
-    Nothing -> Right Nothing
-    Just bytes -> do
-      projected <- eitherDecodeStrict' bytes
+  schema <- scanNumbersWith "1" True input
+  let bytes = projectedInput input schema
+  _ <- checkStructure (bsToTokens bytes)
+  value <- eitherDecodeStrict' bytes
+  metadata <- case schema of
+    Just _ | useNumbers -> do
+      projection <- scanNumbers True input
+      projected <- eitherDecodeStrict' (projectedInput input projection)
       case projected of
         Object fields -> Right (Just fields)
         _ -> Right Nothing
+    _ -> Right Nothing
   pure (value, metadata)
+
+projectedInput :: ByteString -> Maybe ByteString -> ByteString
+projectedInput input Nothing = input
+projectedInput _ (Just bytes) = bytes
 
 -- The four whitespace characters admitted by the JSON grammar.
 jsonSpace :: Char -> Bool
@@ -67,11 +73,13 @@ maxExponentDigits = 64
 maxNumericWork = 4 * 1024 * 1024
 
 -- This lexical pass runs before even the strict Number field in Aeson's
--- tokens can be forced. Aeson still checks grammar on the original bytes.
--- Collect replacements only for the optional metadata view, and only when
--- a bounded exponent is too wide for Scientific. Exact zero stays zero.
+-- tokens can be forced. Replace only complete JSON number lexemes when a
+-- bounded exponent is too wide for Scientific. Exact zero stays zero.
 scanNumbers :: Bool -> ByteString -> Either String (Maybe ByteString)
-scanNumbers useNumbers input = scan maxNumericWork [] input input
+scanNumbers = scanNumbersWith "null"
+
+scanNumbersWith :: ByteString -> Bool -> ByteString -> Either String (Maybe ByteString)
+scanNumbersWith nonzero useNumbers input = scan maxNumericWork [] input input
   where
     maxExponent = Char8.pack (show (maxBound - BS.length input - 1))
     work digits = digits * ((digits + 15) `quot` 16)
@@ -98,11 +106,29 @@ scanNumbers useNumbers input = scan maxNumericWork [] input input
               if cost > remaining
                 then exceeded "numeric work" maxNumericWork
                 else if useNumbers && tooWide exponentBytes
-                  then let prefix = BS.take (BS.length pending - BS.length rest) pending
-                           replacement = if Char8.all (== '0') whole && Char8.all (== '0') fraction
-                             then "0" else "null"
-                        in scan (remaining - cost) (replacement : prefix : chunks) after after
+                  then do
+                    checkNumberLexeme rest whole fraction afterWhole after
+                    let prefix = BS.take (BS.length pending - BS.length rest) pending
+                        replacement = if Char8.all (== '0') whole && Char8.all (== '0') fraction
+                             then "0" else nonzero
+                    scan (remaining - cost) (replacement : prefix : chunks) after after
                   else scan (remaining - cost) chunks pending after
+
+    -- A replacement must not hide a missing integer or fraction, leading
+    -- integer zeros, or a token that continues past the exponent digits.
+    checkNumberLexeme rest whole fraction afterWhole after
+      | start > 0
+      , Just (c, _) <- Char8.uncons (BS.drop (start - 1) input)
+      , not (jsonSpace c || c == '[' || c == ',' || c == ':') = invalid
+      | BS.length whole == 0 = invalid
+      | BS.length whole > 1, Just ('0', _) <- Char8.uncons whole = invalid
+      | Just ('.', _) <- Char8.uncons afterWhole, BS.length fraction == 0 = invalid
+      | Just (c, _) <- Char8.uncons after
+      , not (jsonSpace c || c == ',' || c == ']' || c == '}') = invalid
+      | otherwise = Right ()
+      where
+        start = BS.length input - BS.length rest
+        invalid = Left "invalid JSON number"
 
     -- Only look one digit past the remaining allowance, even for a run
     -- of several million digits. Advance by the accepted run length.

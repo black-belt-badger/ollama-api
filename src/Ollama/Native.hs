@@ -51,15 +51,18 @@ versionEndpoint = getJSON "/api/version"
 copyEndpoint = postJSON "/api/copy"
 createEndpoint = postJSON "/api/create"
 
+-- | Version text reported by the configured server.
 newtype ServerVersion = ServerVersion Text
   deriving (Eq, Show)
 
 decodeVersion :: ReplyDecoder ServerVersion
 decodeVersion = decodeReply (FixedFields ["version"] []) (fmap ServerVersion . (.: "version"))
 
+-- | Copy a model from the first identifier to the second.
 data CopyRequest = CopyRequest Model Model
   deriving (Eq, Show)
 
+-- | Status text returned when a successful copy includes a JSON body.
 newtype CopyStatus = CopyStatus Text
   deriving (Eq, Show)
 
@@ -77,11 +80,17 @@ decodeCopy bytes
 data Transfer = Pull | Push
   deriving (Eq, Show)
 
+-- | One lifecycle record for creation, pull or push. Byte counters may be
+-- absent and the status @success@ marks completion.
 data Progress = Progress
   { progressStatus :: Text
+    -- ^ Provider progress label, such as @success@.
   , progressDigest :: Maybe Text
+    -- ^ Provider digest text, when reported for this record.
   , progressTotal :: Maybe Int64
+    -- ^ Total bytes for the reported transfer, when supplied.
   , progressCompleted :: Maybe Int64
+    -- ^ Bytes transferred so far, when supplied.
   }
   deriving (Eq, Show)
 
@@ -109,11 +118,14 @@ encodeTransfer model streaming insecure =
   encode $ object $ ["model" .= modelText model]
     ++ optionalField "stream" streaming ++ ["insecure" .= True | insecure]
 
--- Only the blob-reference maps are re-encoded. Other options retain their
--- original JSON representation, including nested number spellings.
+-- | Validated options for model creation. The request builder supplies the
+-- model and stream flag separately.
 newtype CreateConfig = CreateConfig ByteString
   deriving (Eq, Show)
 
+-- | Validate a JSON object of creation options. File paths and digest maps
+-- are checked and digests are canonicalized. Other accepted values preserve
+-- their original JSON representation, including nested number spellings.
 parseCreateConfig :: ByteString -> Either String CreateConfig
 parseCreateConfig bytes = do
   checked <- rewriteExactObject validate bytes

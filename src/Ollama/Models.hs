@@ -31,6 +31,8 @@ modelsEndpoint = getJSON "/api/tags"
 runningEndpoint = getJSON "/api/ps"
 showEndpoint = postJSON "/api/show"
 
+-- | Optional provider metadata describing a model's format, families,
+-- parameter count label and quantization.
 data ModelDetails = ModelDetails
   { parentModel :: Maybe Text
   , modelFormat :: Maybe Text
@@ -47,6 +49,8 @@ instance FromJSON ModelDetails where
     <*> optional fields "family" <*> fields .:? "families"
     <*> optional fields "parameter_size" <*> optional fields "quantization_level"
 
+-- | A model returned by Tags. Size is in bytes and modification time retains
+-- the provider's text. Remote identifiers and other metadata can be absent.
 data AvailableModel = AvailableModel
   { availableName :: Maybe Text
   , availableModel :: Maybe Text
@@ -66,6 +70,8 @@ instance FromJSON AvailableModel where
     <*> optional fields "digest" <*> optional fields "modified_at"
     <*> optional fields "details" <*> optional fields "remote_model" <*> optional fields "remote_host"
 
+-- | A loaded model returned by PS. Model and VRAM sizes are in bytes and
+-- the context length is in tokens.
 data RunningModel = RunningModel
   { runningName :: Maybe Text
   , runningModel :: Maybe Text

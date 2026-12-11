@@ -16,8 +16,11 @@ import qualified Data.ByteString.Builder as Builder (byteString)
 import qualified Data.ByteString.Char8 as Char8 (dropWhile, dropWhileEnd)
 import Ollama.Internal.CheckedJSON (jsonSpace, validateDocument)
 
+-- | A validated JSON object retaining the original member order and number spellings.
 newtype CheckedObject = CheckedObject ByteString
 
+-- | Validate a complete JSON object and retain its bytes after trimming outer
+-- JSON whitespace. Duplicate keys and invalid JSON are rejected.
 validateObject :: ByteString -> Either String CheckedObject
 validateObject input = do
   tokens <- validateDocument input

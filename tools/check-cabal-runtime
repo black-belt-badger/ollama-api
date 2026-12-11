@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+set -euo pipefail
+IFS=$'\n\t'
+
+if [[ $# != 1 ]]; then
+  echo "Usage: tools/check-cabal-runtime PLAN_JSON" >&2
+  exit 2
+fi
+
+# Follow library edges only. Test and build-tool units are outside this closure.
+# Keep the forbidden package names in sync with CheckPackage.bannedDependency.
+jq -er '
+  def closure($units; $pending; $seen):
+    if ($pending | length) == 0 then $seen
+    else
+      $pending[0] as $id | $pending[1:] as $rest
+      | if $seen | has($id) then closure($units; $rest; $seen)
+        else
+          ($units[$id] // error("Unresolved library dependency: \($id)")) as $unit
+          | closure($units; $rest + $unit.depends; $seen + {($id): $unit})
+        end
+    end;
+
+  def banned:
+    ascii_downcase
+    | . != "network-uri"
+      and test("^(aws|http|tls|network)|amazonka|credential|^(process|directory)$");
+
+  if ."compiler-id" != "ghc-9.2.8" then error("Expected GHC 9.2.8 plan") else . end
+  | ."install-plan" as $plan
+  | ($plan | map(select(."pkg-name" == "ollama-api" and .style == "local"))) as $api
+  | if ($api | map(."component-name") | sort) !=
+       ["lib", "test:ollama-api-native-test", "test:ollama-api-test"]
+    then error("Expected the local library and both test suites in the plan")
+    else . end
+  | ($api[] | select(."component-name" == "lib")) as $library
+  | ($plan | INDEX(.id)) as $units
+  | (closure($units; $library.depends; {}) | values
+     | map([."pkg-name", ."pkg-version"]) | sort) as $runtime
+  | ($runtime | map(select(.[0] | banned) | join("-"))) as $forbidden
+  | if ($forbidden | length) != 0
+    then error("Unexpected runtime dependencies: \($forbidden | join(", "))")
+    elif ($runtime | map(select(.[0] == "th-compat"))) != [["th-compat", "0.1.3"]]
+    then error("Expected th-compat 0.1.3 in the runtime closure")
+    else "ollama-api runtime closure (\($runtime | length) units):",
+         ($runtime[] | join("-"))
+    end
+' "$1"

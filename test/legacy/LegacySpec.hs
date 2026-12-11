@@ -150,6 +150,15 @@ generateSpec = describe "Ollama.Generate" $ do
         <> LBS.fromStrict rawObject <> ",\"keep_alive\":0,\"options\":"
         <> LBS.fromStrict rawObject <> ",\"logprobs\":true,\"top_logprobs\":18446744073709551617}")
 
+  it "rejects malformed numbers before projecting wide exponents" $
+    mapM_ (\number -> isLeft (validateObject ("{\"n\":" <> number <> "}")) `shouldBe` True)
+      [ "01e18446744073709551617"
+      , "-e18446744073709551617"
+      , "1.e18446744073709551617"
+      , "1-1e18446744073709551617"
+      , "1e18446744073709551617-1"
+      ]
+
   it "checks numeric work before duplicate keys and schema, even for ignored fields" $ do
     let record = "{\"done\":true,\"done\":false,\"unknown\":1e" <> Char8.replicate 65 '0' <> "}"
     decodeGenerateResponse record `shouldBe` Left "JSON exponent digit limit exceeded (64)"

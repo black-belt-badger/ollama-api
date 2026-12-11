@@ -60,11 +60,13 @@ older compilers use newer `bytestring` and `text` where their bundled
 versions fall below the existing bounds. The profile locks track affected
 boot-package dependencies as well as these libraries.
 
-GHC 9.2.8 also uses `time` 1.12.2 and `th-compat` 0.1.3. The latter provides
-the Template Haskell helpers `network-uri` uses. Newer `th-compat` releases
-pull `directory` into the runtime dependency tree on GHC 9.2.8, which the
-package audit rejects. For a Cabal project on GHC 9.2.8, use
-`constraints: th-compat == 0.1.3` to reproduce that dependency choice.
+The GHC 9.2.8 Stack profile uses `time` 1.12.2 and `th-compat` 0.1.3.
+For Cabal on GHC 9.2.8, the supported runtime profile also requires
+`constraints: th-compat == 0.1.3` in the consuming project. The default
+Hackage solve can select a newer `th-compat` through `network-uri` and bring
+in `directory`, which the runtime audit rejects. The
+[independent Cabal job](CONTRIBUTING.md#reproduce-a-ci-job) checks the constrained
+library closure and runs both tests against that resolution.
 
 The separate GHC 9.14.2 profile is for local experiments. Its lock selects
 newer `tagged` and `unordered-containers` versions to accommodate the

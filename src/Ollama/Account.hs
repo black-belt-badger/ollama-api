@@ -45,12 +45,15 @@ usageEndpoint, balanceEndpoint :: JSONEndpoint
 usageEndpoint = getJSON "/api/usage"
 balanceEndpoint = getJSON "/api/balance"
 
+-- | The trailing usage window of 24 hours, seven days or 30 days.
 data UsageRange = Hours24 | Days7 | Days30
   deriving (Eq, Show)
 
+-- | Request usage for the caller or their team.
 data UsageScope = Self | Team
   deriving (Eq, Show)
 
+-- | Select a usage window and scope. The Boolean requests grouping by model.
 data UsageQuery = UsageQuery UsageRange UsageScope Bool
   deriving (Eq, Show)
 
@@ -68,6 +71,7 @@ encodeUsageQuery (UsageQuery range scope grouped) =
   "?range=" <> encodeUtf8 (rangeLabel range) <> "&scope=" <> encodeUtf8 (scopeLabel scope)
     <> (if grouped then "&group_by=model" else "")
 
+-- | Usage for the requested range and scope, with totals and UTC time buckets.
 data Usage = Usage
   { usageRange :: UsageRange
   , usageScope :: UsageScope
@@ -80,6 +84,7 @@ data Usage = Usage
   }
   deriving (Eq, Show)
 
+-- | Request count and optional usage in US dollars and token counts.
 data UsageMetrics = UsageMetrics
   { requestCount :: Int64
   , usageValue :: Maybe Scientific
@@ -98,6 +103,7 @@ metrics fields = UsageMetrics
     <*> optional fields "usage_usd" <*> optional fields "input_tokens"
     <*> optional fields "cached_input_tokens" <*> optional fields "output_tokens"
 
+-- | Aggregate metrics with optional per-model groups and remainder.
 data UsageSummary = UsageSummary
   { summaryMetrics :: UsageMetrics
   , summaryGroups :: Maybe [(Text, UsageMetrics)]
@@ -117,6 +123,8 @@ parseUsageSummary grouped fields = do
     group = withObject "usage group" $ \entry ->
       (,) <$> entry .: "model" <*> metrics entry
 
+-- | Bucket start, end, optional partial marker and usage summary.
+-- A decoded usage window ends with a partial bucket.
 data UsageBucket = UsageBucket WireTime WireTime (Maybe Bool) UsageSummary
   deriving (Eq, Show)
 
@@ -184,15 +192,19 @@ checkCoverage width from untilTime = cover (utcTime from)
 checkInterval :: WireTime -> WireTime -> Parser ()
 checkInterval from untilTime = unless (utcTime from < utcTime untilTime) (fail "invalid time interval")
 
+-- | Included usage allowance and an optional purchased balance in US dollars.
 data Balance = Balance Included (Maybe Scientific)
   deriving (Eq, Show)
 
+-- | Included credits (balance, allowance and period), legacy limits
+-- (session and weekly), or an unavailable allowance.
 data Included
   = IncludedCredits (Maybe Scientific) (Maybe Scientific) (Maybe Period)
   | IncludedLegacy (Maybe LegacyLimit) (Maybe LegacyLimit)
   | IncludedUnavailable
   deriving (Eq, Show)
 
+-- | Optional start and end timestamps of the included credit period.
 data Period = Period (Maybe WireTime) (Maybe WireTime)
   deriving (Eq, Show)
 
@@ -205,6 +217,7 @@ instance FromJSON Period where
       _ -> pure ()
     pure (Period from untilTime)
 
+-- | Optional remaining percentage on a 0–100 scale and reset timestamp.
 data LegacyLimit = LegacyLimit (Maybe Scientific) (Maybe WireTime)
   deriving (Eq, Show)
 

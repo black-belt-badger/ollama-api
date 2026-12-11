@@ -1,6 +1,8 @@
 {-# LANGUAGE NoImplicitPrelude #-}
 {-# LANGUAGE OverloadedStrings #-}
 
+-- | Legacy Chat wire codec for callers that supply their own HTTP and record framing.
+-- Use "Ollama.Native.Operations" for prepared Chat operations with tool support.
 module Ollama.Chat
   ( ChatMessage (..)
   , ChatRequest (..)
@@ -41,23 +43,30 @@ import Ollama.Internal.JSONEndpoint
 import Ollama.JSON (CheckedObject)
 import Ollama.Model (Model, modelText)
 
+-- | Endpoint metadata for the legacy @POST /api/chat@ codec.
 chatEndpoint :: JSONEndpoint
 chatEndpoint = postJSON "/api/chat"
 
+-- | HTTP method, origin-relative path and request content type for Chat.
 chatMethod, chatPath, chatContentType :: ByteString
 chatMethod = endpointMethod chatEndpoint
 chatPath = endpointPath chatEndpoint
 chatContentType = endpointContentType chatEndpoint
 
+-- | Expected HTTP status for a successful Chat response.
 chatSuccessStatus :: Int
 chatSuccessStatus = endpointSuccessStatus chatEndpoint
 
+-- | A system, user or assistant message. A user message carries its text
+-- and a list of already base64-encoded images.
 data ChatMessage
   = SystemMessage Text
   | UserMessage Text [Text]
   | AssistantMessage Text
   deriving (Eq, Show)
 
+-- | A request with an ordered conversation and optional model controls.
+-- Set the stream flag to match the response mode the caller will read.
 data ChatRequest = ChatRequest
   { chatModel :: Model
   , chatMessages :: [ChatMessage]
@@ -69,10 +78,14 @@ data ChatRequest = ChatRequest
   , chatLogprobs :: Maybe Logprobs
   }
 
+-- | Build a request from a model, ordered messages and a stream flag.
+-- All optional controls start unset.
 mkChatRequest :: Model -> [ChatMessage] -> Bool -> ChatRequest
 mkChatRequest model messages streaming = ChatRequest model messages streaming
   Nothing Nothing Nothing Nothing Nothing
 
+-- | Encode the request body as JSON. Unset controls and empty image lists
+-- are omitted.
 encodeChatRequest :: ChatRequest -> LBS.ByteString
 encodeChatRequest request = Encoding.encodingToLazyByteString $ Encoding.pairs $
   field "model" (modelText (chatModel request))
@@ -92,10 +105,12 @@ encodeChatRequest request = Encoding.encodingToLazyByteString $ Encoding.pairs $
     role :: Text -> Text -> Encoding.Series
     role name = (field "role" name <>) . field "content"
 
+-- | A decoded assistant record or the message from a provider error envelope.
 data ChatResponse = ChatReply ChatChunk | ChatProviderError Text
   deriving (Eq, Show)
 
--- A valid reply has the assistant role. Tool calls cannot enter a reply.
+-- | One assistant record. The legacy decoder rejects nonempty tool calls.
+-- The done flag marks the final record and that record can carry content.
 data ChatChunk = ChatChunk
   { chatContent :: Text
   , chatThinking :: Maybe Text
@@ -106,8 +121,9 @@ data ChatChunk = ChatChunk
   }
   deriving (Eq, Show)
 
--- Decode one complete record. Keep the Value parser private so duplicate
--- keys and numeric limits are always checked against the original bytes.
+-- | Decode one complete JSON object, either a buffered reply or a framed
+-- stream record. The flags select log probabilities and terminal metrics
+-- in that order. The outer 'Either' reports structural or schema errors.
 decodeChatResponse :: Bool -> Bool -> ByteString -> Either String ChatResponse
 decodeChatResponse includeLogprobs includeMetrics input = do
   (value, projection) <- decodeChecked (includeLogprobs || includeMetrics) input
@@ -137,10 +153,12 @@ parseMessage = withObject "Ollama chat message" $ \fields -> do
       then (,) <$> fields .: "content" <*> fields .:! "thinking"
       else fail "Expected Ollama assistant message"
 
+-- | The input ended before a successfully decoded terminal Chat record.
 data ChatIncomplete = ChatIncomplete
   deriving (Eq, Show)
 
--- A terminal record completes a stream immediately, including at EOF.
+-- | Require the last successfully decoded record to have @done: true@.
+-- An absent record or a progress record is incomplete.
 validateChatCompletion :: Maybe ChatChunk -> Either ChatIncomplete ()
 validateChatCompletion (Just chunk) | chatDone chunk = Right ()
 validateChatCompletion _ = Left ChatIncomplete

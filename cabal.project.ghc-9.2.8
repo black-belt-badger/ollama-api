@@ -1,0 +1,9 @@
+packages: .
+with-compiler: ghc-9.2.8
+tests: True
+
+-- network-uri can otherwise select a th-compat release that adds directory.
+constraints: th-compat == 0.1.3
+
+package ollama-api
+  ghc-options: -Werror

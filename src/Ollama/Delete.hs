@@ -24,11 +24,12 @@ import Data.Text (Text)
 import Ollama.Model (Model, mkModel, modelText)
 import Prelude (Either (Left, Right), Eq, Int, Maybe, Show, fmap, not, otherwise, (.))
 
+-- | A request to delete a validated model identifier.
 newtype DeleteRequest = DeleteRequest Model
   deriving (Eq, Show)
 
--- The actual native model validator rejects only blank/whitespace names;
--- it preserves the spelling rather than trimming or normalizing the input.
+-- | Construct a deletion request from a model name. Empty and whitespace-only
+-- names are rejected and accepted names keep their original spelling.
 mkDeleteRequest :: Text -> Maybe DeleteRequest
 mkDeleteRequest = fmap DeleteRequest . mkModel
 

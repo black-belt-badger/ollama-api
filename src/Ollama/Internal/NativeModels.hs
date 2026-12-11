@@ -35,6 +35,8 @@ import Prelude
   , ($), (&&), (.), (<>), (<$>), (<*>), (=<<), (==), (||)
   )
 
+-- | A Show request with manifest selection, verbosity and optional system or
+-- checked model options overrides.
 data ShowInput = ShowInput
   { showModel :: Model
   , showVerbose :: Bool
@@ -43,18 +45,24 @@ data ShowInput = ShowInput
   , showOptions :: Maybe CheckedObject
   }
 
--- The configured server rejects combining runner selection and all manifests.
+-- | Choose the default manifest, one runner, or all manifests. The last two
+-- choices are mutually exclusive on the configured server.
 data ShowSelection = DefaultManifest | SelectRunner Text | AllManifests
   deriving (Eq, Show)
 
+-- | Build a Show input with the given verbosity, the default manifest and
+-- no system or options override.
 defaultShowInput :: Model -> Bool -> ShowInput
 defaultShowInput model verbose = ShowInput model verbose DefaultManifest Nothing Nothing
 
+-- | A single model description or the configured server's list of manifests.
 data ShowResult
   = ShowModel ShowDescription
   | ShowAllManifests ShowManifestsResult
   deriving (Eq, Show)
 
+-- | The selected model's descriptive metadata. Optional text and JSON
+-- fields retain the provider's values.
 data ShowDescription = ShowDescription
   { showLicense :: Maybe Text
   , showModelfile :: Maybe Text
@@ -80,6 +88,8 @@ data ShowDescription = ShowDescription
   }
   deriving (Eq, Show)
 
+-- | Model details and optional runner metadata. Context length is in tokens
+-- and embedding length is the number of vector dimensions.
 data ShowDetails = ShowDetails
   { showModelDetails :: ModelDetails
   , showContextLength :: Maybe Int64
@@ -88,6 +98,8 @@ data ShowDetails = ShowDetails
   }
   deriving (Eq, Show)
 
+-- | Metadata for a manifest within one model description, including the
+-- optional provider selection marker.
 data ShowManifest = ShowManifest
   { showManifestDigest :: Maybe Text
   , showManifestRunner :: Maybe Text
@@ -96,12 +108,14 @@ data ShowManifest = ShowManifest
   }
   deriving (Eq, Show)
 
+-- | An optional shared licence and the manifest descriptions in provider order.
 data ShowManifestsResult = ShowManifestsResult
   { showManifestsLicense :: Maybe Text
   , showManifestDescriptions :: [ShowManifestDescription]
   }
   deriving (Eq, Show)
 
+-- | One description from an all-manifests result, with its optional runner.
 data ShowManifestDescription = ShowManifestDescription
   { showChildRunner :: Maybe Text
   , showChildDescription :: ShowDescription
