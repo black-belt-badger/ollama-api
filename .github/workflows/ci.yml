@@ -40,6 +40,13 @@ jobs:
           ghc-version: '9.2.8'
           cabal-version: '3.16.1.0'
           cabal-update: true
+      - name: Expose the pinned versioned compiler to Cabal
+        shell: bash
+        run: |
+          # A directory cache hit can leave GHCup's versioned links absent.
+          compiler_bin=/usr/local/.ghcup/ghc/9.2.8/bin
+          test "$("$compiler_bin/ghc-9.2.8" --numeric-version)" = '9.2.8'
+          echo "$compiler_bin" >> "$GITHUB_PATH"
       - name: Check the tests-enabled runtime plan
         id: runtime-plan
         shell: bash
