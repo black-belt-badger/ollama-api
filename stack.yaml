@@ -1,5 +1,7 @@
 snapshot: lts-24.67
 compiler: ghc-9.10.3
 require-stack-version: "== 3.11.1"
+extra-deps:
+  - unordered-containers-0.2.21.1
 packages:
   - .

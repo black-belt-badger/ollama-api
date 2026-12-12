@@ -3,7 +3,14 @@
 # For more information, please see the documentation at:
 #   https://docs.haskellstack.org/en/stable/topics/lock_files
 
-packages: []
+packages:
+- completed:
+    hackage: unordered-containers-0.2.21.1@sha256:56ff0565dfa28c7ea51db427d1aa5bf7d171f5a596ae8d357b93891a9b1cdc0c,3860
+    pantry-tree:
+      sha256: 350aa2624cf6e12cb88e9cc7aef046c5c708334dd80b4f3f5c31289737a94178
+      size: 1848
+  original:
+    hackage: unordered-containers-0.2.21.1
 snapshots:
 - completed:
     sha256: 41f9239dc333bda1509499cc8449dd196a10b2c78cb0a0ceed63a0eedb2bea2c
