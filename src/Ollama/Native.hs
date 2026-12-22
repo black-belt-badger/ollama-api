@@ -1,6 +1,8 @@
 {-# LANGUAGE NoImplicitPrelude #-}
 {-# LANGUAGE OverloadedStrings #-}
 
+-- | Direct version, copy, create and transfer codecs for the configured server.
+-- For transfers, use 'completeProgress' to check for terminal success.
 module Ollama.Native
   ( versionEndpoint, copyEndpoint, createEndpoint
   , ServerVersion (..)

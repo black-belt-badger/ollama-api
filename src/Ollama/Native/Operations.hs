@@ -8,6 +8,14 @@
 -- credentials and blob bytes or use the separate
 -- <https://github.com/black-belt-badger/ollama-client ollama-client> executor.
 --
+-- For a buffered reply, use 'singleRequest' to send the request and
+-- 'singleResponse' to select a body rule from the actual status. A status
+-- rejection occurs before decoding. Apply 'interpretBody' to the selected
+-- rule and response bytes to obtain the typed value or a 'ProtocolError'.
+-- Use 'streamResponse' for one record at a time and require 'Terminal'
+-- before reporting completion. For the direct codecs, see "Ollama.Chat"
+-- and "Ollama.Generate".
+--
 -- Start with 'prepareChat' and the
 -- <https://github.com/black-belt-badger/ollama-api/blob/e0bb0d099b2f511764c1ed2db1586d1ee4fdd22c/docs/user/public-api-guide.md#run-the-chat-example offline Chat quickstart>.
 -- The <https://github.com/black-belt-badger/ollama-api/blob/e0bb0d099b2f511764c1ed2db1586d1ee4fdd22c/docs/user/cookbook.md cookbook>

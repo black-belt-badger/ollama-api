@@ -1,6 +1,8 @@
 {-# LANGUAGE NoImplicitPrelude #-}
 {-# LANGUAGE OverloadedStrings #-}
 
+-- | HTTP metadata for direct codecs, including the direct cloud origin.
+-- The executor selects the origin, supplies credentials and checks statuses.
 module Ollama.Endpoint
   ( JSONEndpoint, endpointMethod, endpointPath, endpointContentType, endpointSuccessStatus
   , CloudOrigin, cloudOrigin, cloudScheme, cloudHost, cloudPort, CloudAuthorization (..), cloudAuthorization

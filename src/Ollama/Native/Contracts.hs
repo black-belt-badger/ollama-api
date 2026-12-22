@@ -5,6 +5,10 @@
 -- constructors such as 'mkModel', 'mediaItem' and 'embedInput', then prepare
 -- the request with "Ollama.Native.Operations". The application owns transport
 -- and model capability selection.
+--
+-- Input validation precedes request preparation. The executor supplies the
+-- actual HTTP status, which can fail with 'UnexpectedStatus'. After status
+-- selection, a body or record can fail with 'ProtocolError'.
 module Ollama.Native.Contracts
   ( Model, mkModel, modelText
   , BlobDigest, parseBlobDigest, blobDigestText, BlobPresence (..), BlobUpload (..)
@@ -194,13 +198,21 @@ data EncodedKeyError = InvalidEncodedKey
 -- | Body-rule, provider and decoding failures after status selection.
 data ProtocolError
   = MalformedResponse String
+    -- ^ The JSON envelope, fields or request-specific reply constraints failed validation.
   | ProviderError Text
+    -- ^ The selected decoder interpreted a provider error. Some operations redact its text.
   | MissingBody
+    -- ^ The selected rule required a body but received zero bytes.
   | UnexpectedBody
+    -- ^ The selected rule required zero bytes but received a nonempty body.
   | IncompleteSingle
-  | EmbeddingCardinality Int Int -- Expected and actual count
-  | EmptyEmbeddingVector Int -- Zero-based vector index
-  | InconsistentEmbeddingWidth Int Int Int -- Zero-based index, expected and actual width
+    -- ^ A single-response operation received progress without completion.
+  | EmbeddingCardinality Int Int
+    -- ^ Expected and actual vector counts.
+  | EmptyEmbeddingVector Int
+    -- ^ Zero-based index of an empty vector.
+  | InconsistentEmbeddingWidth Int Int Int
+    -- ^ Zero-based vector index, expected width and actual width.
   deriving (Eq, Show)
 
 -- | The actual status code when a prepared operation has no rule for it.

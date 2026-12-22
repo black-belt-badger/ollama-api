@@ -1,6 +1,8 @@
 {-# LANGUAGE NoImplicitPrelude #-}
 {-# LANGUAGE OverloadedStrings #-}
 
+-- | Checked JSON objects preserve their interior bytes for request encoding.
+-- Use 'validateObject' before passing a schema or options to a request builder.
 module Ollama.JSON
   ( CheckedObject, validateObject, objectEncoding, jsonSpace, optionalValue, optionalField
   ) where

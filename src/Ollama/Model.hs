@@ -1,5 +1,7 @@
 {-# LANGUAGE NoImplicitPrelude #-}
 
+-- | Validated model names shared by prepared operations and direct codecs.
+-- Use 'mkModel' for the wire identifier, then choose a suitable server and model.
 module Ollama.Model (Model, mkModel, modelText) where
 
 import Data.Char (isSpace)

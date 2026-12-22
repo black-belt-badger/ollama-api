@@ -1,6 +1,8 @@
 {-# LANGUAGE NoImplicitPrelude #-}
 {-# LANGUAGE OverloadedStrings #-}
 
+-- | Direct codec for legacy decision requests and answers. Decode with the original
+-- request to check the returned question names, kinds and choices.
 module Ollama.SystemOne
   ( systemOneEndpoint
   , Questions, Question (..), parseQuestions, questionDefinitions

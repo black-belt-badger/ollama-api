@@ -177,27 +177,33 @@ definitions. Import a module directly when you need an additional
 capability, such as `Ollama.BlobDigest.blobPath` for building a blob path
 or `Ollama.GenerationFields.keepAliveField` for serializing a field.
 
-| Import | Worked example |
-| --- | --- |
-| `Ollama.Native.Contracts` | Validate a model with `mkModel`, then build Chat input with `chatInput` and `userMessage`. [Chat input walkthrough](public-api-guide.md#from-input-to-answer) |
-| `Ollama.Native.Operations` | Prepare the request with `prepareChat`, select its status rule and interpret the assistant reply. [Chat reply walkthrough](public-api-guide.md#from-input-to-answer) |
-| `Ollama.Native.Framing` | [Keep a split record and inspect its remainder](#native-framing) |
-| `Ollama.Account` | [Encode usage parameters and decode the matching account reply](#account) |
-| `Ollama.BlobDigest` | [Canonicalize a blob digest path](#blobdigest) |
-| `Ollama.Chat` | [Encode Chat and read a legacy chunk](#chat) |
-| `Ollama.Delete` | [Encode deletion and decode its empty response](#delete) |
-| `Ollama.Embed` | [Encode embedding input and decode its vector](#embed) |
-| `Ollama.Endpoint` | [Inspect the Chat and Generate endpoint descriptors](#endpoint) |
-| `Ollama.Generate` | [Read text from a legacy Generate response](#generate) |
-| `Ollama.GenerationFields` | [Serialize a keep-alive field](#generationfields) |
-| `Ollama.Image` | [Collect frames from a compatible image fixture](#image) |
-| `Ollama.JSON` | [Validate a JSON options object](#json) |
-| `Ollama.Model` | [Validate the same model through both imports](#model) |
-| `Ollama.Models` | [Decode the lower-level catalog projection](#models) |
-| `Ollama.Native` | [Decode a legacy transfer progress record](#native) |
-| `Ollama.Reply` | [Recover a value and its original bytes](#reply) |
-| `Ollama.SystemOne` | [Validate a decision reply with its request](#systemone) |
-| `Ollama.Web` | [Use the web search encoder and decoder directly](#web) |
+Direct codecs use their own failure types. For a `ReplyDecoder a`,
+`Left String` means the payload failed decoding or validation,
+`Right (Left Text)` contains a provider error, and `Right (Right (Reply a))`
+carries the typed value and original bytes. The executor supplies the
+status and any required record boundaries.
+
+| Import | Worked example | Contract to check |
+| --- | --- | --- |
+| `Ollama.Native.Contracts` | [Validate a model and build Chat input](public-api-guide.md#from-input-to-answer) | Constructors validate local input. Native metric durations are in nanoseconds and evaluation counts are in tokens. |
+| `Ollama.Native.Operations` | [Prepare Chat and interpret its reply](public-api-guide.md#from-input-to-answer) | The actual HTTP code selects the paired decoder or yields `UnexpectedStatus`. Body and record failures use `ProtocolError`. |
+| `Ollama.Native.Framing` | [Keep a split record and inspect its remainder](#native-framing) | A positive byte limit excludes LF and includes any preceding CR. `RecordTooLarge` reports the limit. |
+| `Ollama.Account` | [Encode usage parameters and decode the matching account reply](#account) | Usage decoding checks the original query and bucket window. Monetary fields are in USD. |
+| `Ollama.BlobDigest` | [Canonicalize a blob digest path](#blobdigest) | Bad digest syntax gives `Left String`. A success body containing any bytes gives `UnexpectedBlobBody`. |
+| `Ollama.Chat` | [Encode Chat and read a legacy chunk](#chat) | Decode failure is distinct from `ChatProviderError`. The completion check requires a final `done:true` chunk. |
+| `Ollama.Delete` | [Encode deletion and decode its empty response](#delete) | Blank model names give `Nothing`. A nonempty success body gives `UnexpectedDeleteBody`. |
+| `Ollama.Embed` | [Encode embedding input and decode its vector](#embed) | Optional dimensions must be positive. The decoder takes the original input and requires the expected vector count and uniform positive width. |
+| `Ollama.Endpoint` | [Inspect the Chat and Generate endpoint descriptors](#endpoint) | These accessors describe wire metadata. The executor applies the status and authorization policy. |
+| `Ollama.Generate` | [Read text from a legacy Generate response](#generate) | Decode failure is distinct from the provider error result. The completion check requires a final `done:true` chunk. |
+| `Ollama.GenerationFields` | [Serialize a keep-alive field](#generationfields) | Legacy metadata and token log probability projections can omit malformed optional data. Keep-alive strings use provider syntax. |
+| `Ollama.Image` | [Collect frames from a compatible image fixture](#image) | Supply positive dimensions in pixels and a positive step count when set. Complete exactly one valid image (at most 16 MiB) with a done frame. Assembly reports `MissingImage` or `MultipleImages`. |
+| `Ollama.JSON` | [Validate a JSON options object](#json) | `Left String` indicates a failed object check. The checked encoding drops surrounding whitespace and preserves the interior spellings. |
+| `Ollama.Model` | [Validate the same model through both imports](#model) | Empty or all-whitespace names give `Nothing`. Accepted text retains its spelling. |
+| `Ollama.Models` | [Decode the lower-level catalog projection](#models) | Use the decoder for Tags, PS or Show. Sizes are bytes. Tags rejects mixed error and models envelopes. |
+| `Ollama.Native` | [Decode a legacy transfer progress record](#native) | Progress counters are nonnegative bytes and completed cannot exceed total when both are present. Only status `success` signals completion. |
+| `Ollama.Reply` | [Recover a value and its original bytes](#reply) | `decodeExclusiveReply` rejects provider errors mixed with known success fields. The wire time projection retains the spelling and UTC instant. |
+| `Ollama.SystemOne` | [Validate a decision reply with its request](#systemone) | The decoder uses the original question names, kinds and choices. Malformed answers and provider errors are separate outcomes. |
+| `Ollama.Web` | [Use the web search encoder and decoder directly](#web) | Search requires a query and a limit of 1–10 when specified. `decodeSearchFor` checks the requested ceiling. Fetch URL validation checks syntax. |
 
 ### Native Framing
 

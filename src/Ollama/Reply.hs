@@ -1,6 +1,8 @@
 {-# LANGUAGE NoImplicitPrelude #-}
 {-# LANGUAGE OverloadedStrings #-}
 
+-- | Shared reply decoders and byte-preserving success projections for direct codecs.
+-- The outer error describes decoding or validation and the inner error is provider text.
 module Ollama.Reply
   ( Reply, replyBytes, replyValue, replyDocument, replyFields
   , FixedFields (..), fixedMember
@@ -46,6 +48,9 @@ replyDocument (Reply _ _ document _) = document
 replyFields :: Reply a -> FixedFields
 replyFields (Reply _ _ _ fields) = fields
 
+-- | Decode one complete body or record. @Left@ reports a decoding failure,
+-- @Right (Left message)@ reports a provider error, and @Right (Right reply)@
+-- carries the typed projection and original bytes.
 type ReplyDecoder a = ByteString -> Either String (Either Text (Reply a))
 
 -- Fixed members at each object position. Arrays use the schema of their items.
@@ -57,6 +62,8 @@ fixedMember (FixedFields keys nested) key
   | key `elem` keys = Just (FixedFields [] [])
   | otherwise = lookup key nested
 
+-- | Decode an object, giving a present @error@ member precedence over the
+-- success parser. The error member must be a string.
 decodeReply :: FixedFields -> (Object -> Parser a) -> ReplyDecoder a
 decodeReply = decodeEnvelope False
 
