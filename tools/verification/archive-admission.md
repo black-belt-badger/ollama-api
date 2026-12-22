@@ -181,3 +181,35 @@ under `/var/tmp/9rove-marek/ollama-archive-18-20/repair/`.
 | [#18](https://github.com/black-belt-badger/Arkalos/issues/18) | `arkalos-18.md` | File and header limits, member and expanded-byte boundaries, and measured release archives |
 | [#19](https://github.com/black-belt-badger/Arkalos/issues/19) | `arkalos-19.md` | Mode-only mutations, staging permissions, and installed commands |
 | [#20](https://github.com/black-belt-badger/Arkalos/issues/20) | `arkalos-20.md` | Parser and full-driver compressed limits, cleanup, and retained release artifacts |
+
+### API snapshot replay receipt
+
+The snapshot implementation is
+`9ef7347a75a445304c1692debfa6481db5bd43b4`. Using the compiler and Stack
+root above, the supplied-input boundary replay runs:
+
+```sh
+./tools/verify-release --archive-fixtures
+OLLAMA_VERIFY_ARTIFACTS="$repair/api-over-artifacts" \
+  OLLAMA_VERIFY_SDIST="$repair/api-inputs/compressed-over.tar.gz" ./tools/verify-release
+OLLAMA_VERIFY_ARTIFACTS="$repair/api-exact-artifacts" \
+  OLLAMA_VERIFY_SDIST="$repair/api-inputs/compressed-exact.tar.gz" ./tools/verify-release
+```
+
+The implementation revision passed the fixture suite. The 8,388,609-byte
+candidate returned exit status 1 and the compressed resource diagnostic
+before source preparation. The retained work directory contained no copy,
+partial snapshot, or staged tree. The 8,388,608-byte candidate has SHA-256
+`2b5b7e8d39ae75e654e18a460e43c135c665454ee2ed118abd1359ed4d0f8254`.
+
+The direct Stack and raw Haddock checks also passed at the exact
+compressed and expanded limits, rejected excess bytes, and rejected the
+mode-only changes before staging. See `api-source-direct.log` and
+`api-docs-direct.log`. Use the `final-head/` logs in the repair evidence
+directory for the complete full-driver replay, byte comparison, and
+Hackage-format docs audit. The original replay wrapper was edited while
+running, so its exact-limit log was replaced by a shell error. The
+verification drivers were unchanged for the fresh replay.
+
+Run `bash "$repair/replay-candidate-snapshot.sh" api` to repeat the checks.
+`REPLAY_RECEIPTS` can select a fresh output directory for another run.
