@@ -29,7 +29,7 @@ import Distribution.Utils.ShortText (fromShortText)
 import DocLinks (decodePercent, isExternalLink, readUtf8, safeRelative)
 import GHC.IO.Encoding (setFileSystemEncoding, setLocaleEncoding, utf8)
 import ImportPolicy (checkImports)
-import SourceArchive (againstSource, documentationTree, stageArchive)
+import SourceArchive (againstSource, documentationTree, snapshotArchive, stageArchive)
 import SourceArchiveFixtures (archiveFixtures)
 import System.Directory
   ( canonicalizePath, copyFile, createDirectoryIfMissing, doesDirectoryExist, doesFileExist
@@ -624,6 +624,7 @@ main = do
     "imports" : paths@(_ : _) -> checkImports paths
     ["archive", root, archive, staging] -> checkArchive root archive staging
     ["archive-fixtures"] -> archiveFixtures
+    ["snapshot-archive", input, destination] -> snapshotArchive input destination
     ["extracted", root, staging] -> checkExtracted root staging
     ["doc-links", root] -> checkDocLinks root
     ["haddock-links", root] -> checkHaddockLinks root
@@ -632,4 +633,4 @@ main = do
     ["check-hackage-docs", root] -> checkHaddockArchive root
     ["registration", dump, installRoot] -> checkRegistration dump installRoot
     ["quickstart", source, output] -> checkQuickstart source output
-    _ -> die "Usage: check-package source ROOT | stage-source ROOT CABAL-LIST STAGING | imports FILE... | archive ROOT TAR.GZ STAGING | archive-fixtures | extracted ROOT STAGING | doc-links ROOT | haddock-links DOC_ROOT | repair-hackage-docs TAR.GZ STAGING | check-hackage-docs-archive TAR.GZ STAGING | check-hackage-docs DOC_ROOT | registration GHC-PKG-DUMP INSTALL-ROOT | quickstart MARKDOWN OUTFILE"
+    _ -> die "Usage: check-package source ROOT | stage-source ROOT CABAL-LIST STAGING | imports FILE... | snapshot-archive INPUT DESTINATION | archive ROOT TAR.GZ STAGING | archive-fixtures | extracted ROOT STAGING | doc-links ROOT | haddock-links DOC_ROOT | repair-hackage-docs TAR.GZ STAGING | check-hackage-docs-archive TAR.GZ STAGING | check-hackage-docs DOC_ROOT | registration GHC-PKG-DUMP INSTALL-ROOT | quickstart MARKDOWN OUTFILE"
