@@ -229,3 +229,34 @@ each of the snapshot and parser calls. Both must leave 4,095 bytes in the
 stream and the rejected input must leave no snapshot or staged files. This
 covers actual input consumption in addition to the one-byte-over
 diagnostic.
+
+### Descriptor read verification receipt
+
+The descriptor implementation was checked at `277212cef632826892a333394adb9397dbbd470a`
+with GHC 9.10.3 and `STACK_ROOT=/home/marek/.stack`. The fixture suite
+passed. For the input with 4,096 excess bytes, the traced parser and
+snapshot reads consumed exactly 8,388,609 bytes in 257 reads. The
+last request and its return were both one byte. A FIFO comparison left
+4,095 unread bytes with the descriptor reader and zero with the prior
+buffered reader. The refusals retained neither a snapshot nor a staged
+tree.
+
+The local evidence root is
+`/var/tmp/9rove-marek/ollama-archive-18-20/repair`. See
+`descriptor-head/api-reads.log` and
+`descriptor-head/fifo-comparison.log`. The first build caught a
+shadowed fixture binding under `-Werror`. The corrected run and final
+revision receipts are retained separately from `descriptor-first-build/`.
+
+From the evidence root, the checked commands are:
+
+```sh
+bash trace-descriptor-reads.sh api
+REPLAY_RECEIPTS="$PWD/descriptor-head" bash replay-candidate-snapshot.sh api
+REPLAY_RECEIPTS="$PWD/descriptor-final-head" bash replay-candidate-snapshot.sh api
+```
+
+The replay runs the shared fixtures, the 8,388,609-byte refusal, the
+8,388,608-byte full supplied-candidate verifier with byte comparison, and
+the Hackage-format documentation audit. Each replay log records the
+revision, compiler, Stack root and artifact paths.
