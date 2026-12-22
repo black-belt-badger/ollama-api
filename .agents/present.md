@@ -17,11 +17,11 @@ builders retain their request bytes. [Merged PR](https://github.com/black-belt-b
 
 Main at `f4e81a7` requires a message in prepared buffered Chat replies to
 a nonempty message list. Empty-input probes and stream terminators still
-accept omission. The follow-up documents empty Chat content and adds a
-pending requirement for string response text in buffered Generate replies
-to a nonempty prompt from the configured server's local and manifest-backed
-branches. Direct and explicitly proxied Cloud replies retain their
-omitted-text fallback pending stronger upstream evidence.
+accept omission. PR #130 integrated at `b9cd41a` and requires string response
+text in buffered Generate replies to a nonempty prompt from the configured
+server's local and manifest-backed branches. Explicit empty text is valid.
+Direct and explicitly proxied Cloud replies retain their omitted-text
+fallback.
 [#128](https://github.com/black-belt-badger/ollama-api/issues/128) ·
 [#129](https://github.com/black-belt-badger/ollama-api/issues/129)
 
