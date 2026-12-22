@@ -62,8 +62,10 @@ that remainder and ends the run. `Terminal` ends consumption immediately
 and returns a `ChatFinal` that can include the last message delta.
 At EOF the Client tries to decode any buffered nonblank record from
 `finishFraming`. If it still needs another record, it reports
-`IncompleteStream`. The Client handles cancellation and releases the HTTP
-response before returning to the caller.
+`IncompleteStream`. The Client releases the acquired HTTP response and
+connection before returning `Completed` or `Stopped`. A classified release
+failure yields `ClientError`. External asynchronous cancellation propagates
+as an exception after cleanup.
 
 The [offline Chat walkthrough](../../user/public-api-guide.md#display-the-same-answer-a-piece-at-a-time)
 exercises the same API boundary with supplied chunks.

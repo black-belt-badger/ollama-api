@@ -22,6 +22,9 @@ behavior will establish the compatibility baseline.
   contributor guide records the affected public functions and behavior.
 - Stage release candidates from Cabal's source list and run both Hspec
   builds independently of inherited Hspec filters.
+- Shipped a downstream offline Chat app with examples of rejected status,
+  malformed response and EOF before the terminal stream record. The public
+  module index and release-matched Haddock lead readers to the examples.
 - Documented the Contracts, legacy Chat and legacy Generate declarations.
   The Hackage documentation check repairs generated instance links and
   verifies the extracted archive.

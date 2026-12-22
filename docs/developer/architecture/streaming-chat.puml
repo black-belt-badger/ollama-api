@@ -57,6 +57,12 @@ opt Accepted status and response encoding
     Client -> Client : Report IncompleteStream
   end
 end
-Client -> Client : Release HTTP response
-Client --> Caller : Right (Completed final), Right Stopped,\nor Left ClientError
+Client -> Client : Release acquired HTTP response and connection
+alt Terminal or Stop and release succeeds
+  Client --> Caller : Right (Completed final) or Right Stopped
+else Classified execution or release failure
+  Client --> Caller : Left ClientError
+else External asynchronous cancellation
+  Client --> Caller : Propagate exception
+end
 @enduml
