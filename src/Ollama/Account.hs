@@ -2,7 +2,7 @@
 {-# LANGUAGE OverloadedStrings #-}
 
 -- | Account usage and balance codecs for the configured server. Pass the original
--- 'UsageQuery' to 'decodeUsage' so it can validate the scope and bucket window.
+-- t'UsageQuery' to 'decodeUsage' so it can validate the scope and bucket window.
 module Ollama.Account
   ( usageEndpoint, balanceEndpoint
   , UsageRange (..)

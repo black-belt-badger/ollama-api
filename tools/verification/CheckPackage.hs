@@ -394,20 +394,28 @@ checkHaddockLinks root = do
       cookbook = "cookbook.md"
       stream = guide ++ "#display-the-same-answer-a-piece-at-a-time"
       quickstart = guide ++ "#run-the-chat-example"
-  forM_ [ ("index.html", [quickstart])
-        , (modulePage "Ollama.Native.Operations", [quickstart, cookbook, cookbook ++ "#chat-and-generate", stream])
+      operations = modulePage "Ollama.Native.Operations"
+      links name = Set.fromList . htmlTargets <$> readUtf8 (root </> name)
+      check name hrefs targets = forM_ targets $ \target -> do
+        let destination = "docs/user" </> target
+            href = base ++ destination
+            (path, fragment) = break (== '#') destination
+        require (Set.member href hrefs) ("Missing Haddock reader link in " ++ name ++ ": " ++ href)
+        checkLocalLink root name href path fragment
+  forM_ [ (operations, [quickstart, cookbook, cookbook ++ "#chat-and-generate", stream])
         , (modulePage "Ollama.Native.Framing", [stream])
-        ] $ \(name, targets) -> do
-    hrefs <- Set.fromList . htmlTargets <$> readUtf8 (root </> name)
-    forM_ targets $ \target -> do
-      let destination = "docs/user" </> target
-          href = base ++ destination
-          (path, fragment) = break (== '#') destination
-      require (Set.member href hrefs) ("Missing Haddock reader link in " ++ name ++ ": " ++ href)
-      checkLocalLink root name href path fragment
-  indexLinks <- Set.fromList . htmlTargets <$> readUtf8 (root </> "index.html")
-  forM_ publicModules $ \name ->
-    require (Set.member (modulePage name) indexLinks) ("Missing Haddock index entry: " ++ name)
+        ] $ \(name, targets) -> links name >>= \hrefs -> check name hrefs targets
+  -- Hackage supplies its own package contents page. Cabal's Hackage-format
+  -- archive contains the symbol index instead of a local index.html.
+  hasContents <- doesFileExist (root </> "index.html")
+  when hasContents $ do
+    contentsLinks <- links "index.html"
+    check "index.html" contentsLinks [quickstart]
+    forM_ publicModules $ \name ->
+      require (Set.member (modulePage name) contentsLinks) ("Missing Haddock index entry: " ++ name)
+  symbolLinks <- links "doc-index-All.html"
+  require (Set.member (operations ++ "#v:prepareChat") symbolLinks)
+    "Missing Haddock symbol index link to prepareChat"
   putStrLn "Verified Haddock reader links and their shipped Markdown destinations"
   checkDocLinks root
 

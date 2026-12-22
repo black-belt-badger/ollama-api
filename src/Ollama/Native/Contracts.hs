@@ -7,7 +7,7 @@
 -- and model capability selection.
 --
 -- Input validation precedes request preparation. The executor supplies the
--- actual HTTP status, which can fail with 'UnexpectedStatus'. After status
+-- actual HTTP status, which can fail with t'UnexpectedStatus'. After status
 -- selection, a body or record can fail with 'ProtocolError'.
 module Ollama.Native.Contracts
   ( Model, mkModel, modelText
