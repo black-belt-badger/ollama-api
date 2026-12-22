@@ -1,6 +1,9 @@
 {-# LANGUAGE NoImplicitPrelude #-}
 {-# LANGUAGE OverloadedStrings #-}
 
+-- | Direct text embedding codec. Keep the original 'EmbedInput' to check vector
+-- shape with 'decodeEmbed'. For a request-bound dimension check, use
+-- "Ollama.Native.Operations".
 module Ollama.Embed
   ( embedEndpoint
   , legacyEmbeddingsEndpoint

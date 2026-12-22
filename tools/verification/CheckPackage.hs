@@ -84,7 +84,8 @@ testFiles = Set.fromList
   ]
 exampleFiles = Set.fromList
   [ "examples/Offline.hs", "examples/EndpointRecipes.hs", "examples/ModuleExamples.hs"
-  , "examples/QuickstartCheck.hs", "examples/Recipe.hs", "examples/StreamExample.hs"
+  , "examples/QuickstartCheck.hs", "examples/Reader.hs", "examples/Recipe.hs"
+  , "examples/StreamExample.hs", "examples/ollama-api-reader.cabal"
   ]
 docs = Set.fromList
   [ "README.md", "CHANGELOG.md", "CONTRIBUTING.md", "SECURITY.md", "AGENTS.md"
@@ -352,7 +353,8 @@ checkDocLinks root = do
       readerLinks = Map.fromList
         [ ("README.md", [manual "README.md", manual "public-api-guide.md"])
         , (manual "README.md", ["public-api-guide.md#run-the-chat-example"])
-        , (manual "public-api-guide.md", ["README.md", "cookbook.md#chat-and-generate"])
+        , (manual "public-api-guide.md", ["README.md", "cookbook.md#chat-and-generate",
+                                        "../../examples/Reader.hs", "../../examples/ollama-api-reader.cabal"])
         , (manual "cookbook.md", ["../../examples/EndpointRecipes.hs"])
         ]
   forM_ (Set.toAscList docs) $ \name -> do
@@ -385,24 +387,35 @@ checkLocalLink root name link rawPath fragmentRaw = do
 
 checkHaddockLinks :: FilePath -> IO ()
 checkHaddockLinks root = do
-  -- The public reader baseline contains these guides for the development
-  -- version. The v0.1.2.0 tag predates their introduction.
-  let pin = "e0bb0d099b2f511764c1ed2db1586d1ee4fdd22c"
+  -- Pin the commit containing the guide, cookbook and downstream example.
+  let pin = "db7bf0a00f1b2786b93713418ea642089a40551e"
       base = "https://github.com/black-belt-badger/ollama-api/blob/" ++ pin ++ "/"
       guide = "public-api-guide.md"
       cookbook = "cookbook.md"
       stream = guide ++ "#display-the-same-answer-a-piece-at-a-time"
-  forM_ [ ("Operations", [guide ++ "#run-the-chat-example", cookbook, cookbook ++ "#chat-and-generate", stream])
-        , ("Framing", [stream])
-        ] $ \(modName, targets) -> do
-    let name = "Ollama-Native-" ++ modName ++ ".html"
-    hrefs <- Set.fromList . htmlTargets <$> readUtf8 (root </> name)
-    forM_ targets $ \target -> do
-      let destination = "docs/user" </> target
-          href = base ++ destination
-          (path, fragment) = break (== '#') destination
-      require (Set.member href hrefs) ("Missing Haddock reader link in " ++ name ++ ": " ++ href)
-      checkLocalLink root name href path fragment
+      quickstart = guide ++ "#run-the-chat-example"
+      operations = modulePage "Ollama.Native.Operations"
+      links name = Set.fromList . htmlTargets <$> readUtf8 (root </> name)
+      check name hrefs targets = forM_ targets $ \target -> do
+        let destination = "docs/user" </> target
+            href = base ++ destination
+            (path, fragment) = break (== '#') destination
+        require (Set.member href hrefs) ("Missing Haddock reader link in " ++ name ++ ": " ++ href)
+        checkLocalLink root name href path fragment
+  forM_ [ (operations, [quickstart, cookbook, cookbook ++ "#chat-and-generate", stream])
+        , (modulePage "Ollama.Native.Framing", [stream])
+        ] $ \(name, targets) -> links name >>= \hrefs -> check name hrefs targets
+  -- Hackage supplies its own package contents page. Cabal's Hackage-format
+  -- archive contains the symbol index instead of a local index.html.
+  hasContents <- doesFileExist (root </> "index.html")
+  when hasContents $ do
+    contentsLinks <- links "index.html"
+    check "index.html" contentsLinks [quickstart]
+    forM_ publicModules $ \name ->
+      require (Set.member (modulePage name) contentsLinks) ("Missing Haddock index entry: " ++ name)
+  symbolLinks <- links "doc-index-All.html"
+  require (Set.member (operations ++ "#v:prepareChat") symbolLinks)
+    "Missing Haddock symbol index link to prepareChat"
   putStrLn "Verified Haddock reader links and their shipped Markdown destinations"
   checkDocLinks root
 

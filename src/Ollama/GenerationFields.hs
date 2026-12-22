@@ -1,6 +1,8 @@
 {-# LANGUAGE NoImplicitPrelude #-}
 {-# LANGUAGE OverloadedStrings #-}
 
+-- | Shared inference request fields and permissive legacy result projections.
+-- Optional legacy metrics and token probabilities can be omitted during decoding.
 module Ollama.GenerationFields
   ( RequestFormat (JSONFormat, SchemaFormat)
   , KeepAlive (UnloadImmediately, KeepIndefinitely, KeepAliveString)
@@ -87,6 +89,7 @@ data Logprob = Logprob
   }
   deriving (Eq, Show)
 
+-- | Project usable token probabilities, skipping malformed entries.
 parseLogprobs :: Object -> [Logprob]
 parseLogprobs fields = mapMaybe (parseMaybe parseLogprob) (arrayField "logprobs" fields)
   where
@@ -102,6 +105,7 @@ parseLogprobs fields = mapMaybe (parseMaybe parseLogprob) (arrayField "logprobs"
         else fail "unusable log probability"
     arrayField name = fromMaybe [] . optionalValue name
 
+-- | Legacy optional metadata. Durations are in nanoseconds.
 data ResponseMetadata = ResponseMetadata
   { responseModel :: Maybe Text
   , responseCreatedAt :: Maybe Text
@@ -115,6 +119,7 @@ data ResponseMetadata = ResponseMetadata
   }
   deriving (Eq, Show)
 
+-- | Project metadata, omitting missing or invalid fields.
 parseMetadata :: Object -> ResponseMetadata
 parseMetadata fields = ResponseMetadata
   (text "model")

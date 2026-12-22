@@ -1,6 +1,8 @@
 {-# LANGUAGE NoImplicitPrelude #-}
 {-# LANGUAGE OverloadedStrings #-}
 
+-- | Direct image-generation codecs for compatible server profiles. Decode one
+-- object at a time and use 'completeImage' once the decoder reports completion.
 module Ollama.Image
   ( ImageRequest
   , ImageOptions (..)

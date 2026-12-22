@@ -1,7 +1,8 @@
 {-# LANGUAGE NoImplicitPrelude #-}
 {-# LANGUAGE OverloadedStrings #-}
 
--- Pure SHA-256 digest wire syntax. File hashing and upload IO belong to the executor.
+-- | Blob digest syntax and status metadata for the configured server.
+-- Use "Ollama.Native.Operations" to prepare the request and its response rule.
 module Ollama.BlobDigest
   ( BlobDigest
   , parseBlobDigest

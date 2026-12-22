@@ -1,8 +1,8 @@
 {-# LANGUAGE NoImplicitPrelude #-}
 {-# LANGUAGE OverloadedStrings #-}
 
--- A deliberately small vertical slice proving the package boundary.
--- No IO, HTTP client, credentials, streaming or filesystem is owned here.
+-- | Direct codec for deleting a model. After accepting the HTTP status,
+-- use 'decodeDeleteSuccessBody' to check that the reply contains zero bytes.
 module Ollama.Delete
   ( DeleteRequest
   , mkDeleteRequest

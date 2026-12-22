@@ -4,8 +4,11 @@
 -- | Incremental, byte-limited LF framing for NDJSON. This module handles
 -- record boundaries only. Apply the decoder from "Ollama.Native.Operations"
 -- to each nonblank record to interpret provider responses and completion.
+-- Process any remainder only when the decoder calls for another record.
+-- At EOF, 'finishFraming' can yield one final record. The application
+-- reports an interrupted stream if the decoder has yielded no terminal result.
 -- The
--- <https://github.com/black-belt-badger/ollama-api/blob/e0bb0d099b2f511764c1ed2db1586d1ee4fdd22c/docs/user/public-api-guide.md#display-the-same-answer-a-piece-at-a-time Chat walkthrough>
+-- <https://github.com/black-belt-badger/ollama-api/blob/db7bf0a00f1b2786b93713418ea642089a40551e/docs/user/public-api-guide.md#display-the-same-answer-a-piece-at-a-time Chat walkthrough>
 -- demonstrates this with synthetic reads that split a record across chunks.
 module Ollama.Native.Framing
   ( PositiveByteCount, positiveByteCount

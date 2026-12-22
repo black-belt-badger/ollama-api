@@ -1,15 +1,14 @@
 # ollama-api
 
-`ollama-api` is a Haskell library for native Ollama request encoding and
-response interpretation. Prepare a request to inspect its method, path,
-destination, identity and exact body bytes, then apply the status and
-response view paired with that request. Applications supply HTTP transport,
-credentials, streaming reads, file access and resource management.
+`ollama-api` prepares native Ollama requests and interprets replies in pure
+Haskell. Inspect the prepared method, path, query, destination, identity and
+exact body bytes. Then use the actual HTTP status to select the reply rule
+paired with that request. Use [ollama-client](https://github.com/black-belt-badger/ollama-client)
+for managed HTTP, credentials, streaming reads and upload sources.
 
 Development version 0.1.3.0 by Marek Dudek, licensed under the [MIT licence](LICENSE).
-Use [ollama-client](https://github.com/black-belt-badger/ollama-client) for
-managed HTTP execution. Both packages are preparing for a
-[coordinated first Hackage release](.agents/present.md).
+The [source archive](CONTRIBUTING.md#review-a-source-archive) ships the
+manual and examples.
 
 - `Ollama.Native.Contracts` provides typed inputs, smart constructors, result
   types and protocol errors.
@@ -18,11 +17,12 @@ managed HTTP execution. Both packages are preparing for a
 - `Ollama.Native.Framing` splits response chunks into size-bounded NDJSON
   records for the selected streaming decoder.
 
-Start with the [offline Chat quickstart](docs/user/public-api-guide.md).
-It takes you from a prepared request to a tested cookbook recipe in a
-Git checkout or an unpacked source archive.
-Find the complete prepared surface and the direct codecs in the
-[architecture coverage map](docs/developer/architecture/coverage.md).
+Start with the [offline Chat quickstart](docs/user/public-api-guide.md)
+to get `Hello!` from synthetic bytes and see how to handle rejected status,
+malformed replies and interrupted streams. The
+[cookbook](docs/user/cookbook.md) has worked recipes and a
+[public module index](docs/user/cookbook.md#public-module-index) for
+prepared operations and direct codecs.
 Report bugs through the [public issue tracker](https://github.com/black-belt-badger/ollama-api/issues).
 Use the private reporting path in the [security policy](SECURITY.md).
 

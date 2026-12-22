@@ -2,6 +2,8 @@
 {-# LANGUAGE NoImplicitPrelude #-}
 {-# LANGUAGE OverloadedStrings #-}
 
+-- | Direct codecs for web search and fetch. Use 'decodeSearchFor' to check the
+-- result count against the original request's ceiling.
 module Ollama.Web
   ( searchEndpoint, fetchEndpoint
   , SearchRequest

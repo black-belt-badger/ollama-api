@@ -1,6 +1,8 @@
 {-# LANGUAGE NoImplicitPrelude #-}
 {-# LANGUAGE OverloadedStrings #-}
 
+-- | Direct codecs for Tags, PS and Show. Model sizes are in bytes.
+-- Use "Ollama.Native.Operations" for request-bound discovery and extra projections.
 module Ollama.Models
   ( modelsEndpoint, runningEndpoint, showEndpoint
   , ModelDetails (..)

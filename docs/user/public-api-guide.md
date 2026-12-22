@@ -57,6 +57,9 @@ Fixture 200 {"message":{"role":"assistant","content":"Hello!"},"done":true}
 Result "Hello!"
 ```
 
+Continue with [success and failure in a downstream app](#run-the-downstream-example)
+to build a small Cabal executable against the same library.
+
 ## From input to answer
 
 ```text
@@ -71,11 +74,17 @@ Result "Hello!"
                      Hello!
 ```
 
-Validate the model name, add a user message and call `prepareChat`.
-Use `singleRequest` to inspect the method, path and exact JSON bytes.
-With the reply bytes already buffered, pass the prepared value, HTTP
-status and bytes to `interpretSingle`, then read the assistant message
-from the resulting `ChatFinal`.
+1. Validate the model name with `mkModel`, add a `userMessage`, then
+   pass that input and `ConfiguredServer` to `prepareChat`.
+2. Read `singleRequest` to obtain the `RequestHead` and `BodyBytes`.
+   An executor resolves the origin from the destination and sends the
+   prepared method, origin-relative path and query, media type and exact
+   bytes. `NoBody` represents an absent body. Send `JSONBytes` as supplied
+   to preserve any checked JSON fragments and number spellings.
+3. Pass the actual status to `singleResponse` on the same prepared value.
+   An accepted status gives a `SingleBody ChatFinal`. Feed the supplied
+   bytes to `interpretBody`, then project the assistant text with
+   `chatContent . finalMessage`.
 
 The helper and its failure type live in the shipped
 [Chat quickstart source](../../examples/QuickstartCheck.hs). Follow
@@ -141,16 +150,10 @@ Cloud proxy replies, buffered `OllamaCloud` replies, empty-prompt load and
 unload probes, and stream terminators can omit `response`. A null `response`
 yields `MalformedResponse`.
 
-An HTTP executor can call `singleResponse prepared status` as soon as the
-response headers arrive. On success it can collect the bytes under its own
-limit and pass them to `interpretBody rule bytes`. See the [body
+An HTTP executor can select the rule as soon as headers arrive and
+collect a body within its own limit. See the [body
 rules](cookbook.md#status-and-body-rules) for required, optional and
 zero-byte replies.
-
-For any buffered operation, use the same prepared value to obtain the
-request and select the response rule. The rule determines whether a
-body is required, optional or empty. Preserve the difference between
-status rejection and a body or provider error.
 
 ## Display the same answer a piece at a time
 
@@ -205,6 +208,46 @@ next event on demand, and the [display loop](../../examples/Offline.hs) flushes
 each progress delta before asking for the next event. In a transport adapter,
 the same order lets the consumer stop or slow subsequent reads.
 
+## Run the downstream example
+
+From the unpacked source archive, use GHC 9.10.3 and cabal-install
+3.16.1.0 to build a fresh Cabal application. Copy the
+[application](../../examples/Reader.hs), its two fixture modules and its
+[Cabal file](../../examples/ollama-api-reader.cabal) into a separate directory.
+Cabal builds the application against the library package from your archive.
+The first build may fetch dependencies.
+
+```sh
+api_source=$PWD
+app=$(mktemp -d)
+cp examples/Reader.hs examples/QuickstartCheck.hs examples/StreamExample.hs \
+  examples/ollama-api-reader.cabal "$app/"
+printf 'packages: . "%s"\n' "$api_source" > "$app/cabal.project"
+(cd "$app" && cabal run exe:ollama-api-reader)
+```
+
+The program prints these lines after any Cabal build output.
+
+```text
+200 valid body: Hello!
+UnexpectedStatus: 418
+200 invalid body: MalformedResponse
+Stream progress: Hel
+Stream ended: PrematureEOF
+```
+
+Both failure cases supply the same invalid body. The 418 is rejected before
+decoding. The 200 selects a decoder, which reports malformed JSON. The
+stream shows the received delta before the app reports EOF without a terminal
+record. `SingleFailure` and `StreamFailure` belong to the example. The
+library supplies `UnexpectedStatus`, `ProtocolError` and `FrameError`.
+
+Use the same commands from a checkout if you want to build the app against
+that tree with Cabal. Once the specified version is available from your
+package index, use `packages: .` for the separate app to resolve it there.
+For live execution, supply the name of a model available on your
+configured server and follow the [Client path](#execute-a-prepared-operation-with-ollama-client).
+
 ## What to try next
 
 Run `"$runner" all` for the whole example set, or pick a recipe from
@@ -221,9 +264,14 @@ the [endpoint cookbook](cookbook.md). The cookbook also has a
 | `Ollama.Native.Framing` | Bounded incremental NDJSON record splitting | Stream completion policy and deciding whether to read more |
 | `Ollama.Chat`, `Ollama.Generate` and other legacy `Ollama.*` modules | Compatibility with the original exact-byte protocol encoders and decoders | Using their older lower-level interfaces correctly |
 
-The prepared-operation rules are paired with the specific request and
-response profile. The lower-level modules preserve their historical codec
-behavior for callers using those interfaces.
+For a new integration, keep the prepared value from encoding through
+decoding. Rules can depend on the input, destination and single or stream
+mode. For an existing caller using `encodeChatRequest` and
+`decodeChatResponse`, keep the legacy module if its wire behavior is what
+the application needs. With direct codecs the caller chooses the HTTP
+status and supplies any decoder flags, matching request data and completion
+policy. For example, the legacy Chat decoder rejects nonempty tool calls.
+Prepared Chat exposes tool calls in its typed reply.
 
 The public `Ollama.Native.Contracts` facade re-exports relevant types from
 legacy and internal modules. See the module Haddock for the types and
@@ -234,8 +282,11 @@ capabilities remain conditional.
 
 ## Read request metadata
 
-`requestDestination` yields `ConfiguredServer` or `OllamaCloud`.
-`requestIdentity` returns one of four **requirements**, not a credential:
+`requestDestination` yields `ConfiguredServer` for the executor's origin
+or `OllamaCloud` for the direct cloud profile. `requestQuery` contains
+encoded bytes without the leading question mark. Append the question mark
+only when there is a query. `requestIdentity` describes which identity
+the executor uses.
 
 | Identity | Meaning for the executor |
 | --- | --- |
@@ -271,22 +322,20 @@ in `ollama-api`.
 
 ## Errors and guarantees
 
-- Input smart constructors report `Maybe` or `Either InputError` before any
-  request can be sent. A validated input is not proof of server capability.
-- The prepared interpreter preserves protocol errors, error precedence and
-  exact numeric/JSON spellings where its contract requires them. It does not
-  automatically sanitize every provider error; applications must apply
-  context-appropriate redaction.
-- Inference completion and terminal metrics have stricter checked semantics
-  than some of the older codec modules. Use the same prepared value for both
-  request bytes and decoder; do not match an unrelated decoder to a request.
-- Client-side timeouts, unsupported HTTP statuses, midstream disconnects
-  and partial effects need distinct error handling. Successful parsing does
-  not imply authorization, provider truth or a correct model-generated answer.
-- The verified GHC matrix is documented in the
-  [repository README](../../README.md); it is evidence for particular locked
-  dependency plans, **not a promise that every lower-bound combination was
-  tested**, nor a claim of Windows/macOS CI coverage.
+| Stage | Outcome | What to inspect |
+| --- | --- | --- |
+| Construct input | `Nothing`, `Left String`, `InputError`, `EncodedKeyError` or `InferenceInputError`, depending on the constructor | Correct the local input. Capability also depends on the selected server and model. |
+| Select a response rule | `UnexpectedStatus` carries the actual HTTP code | Check the route and destination. This selection runs before decoding any body. |
+| Apply the body rule | `MissingBody` or `UnexpectedBody` | Check the zero-byte policy for the selected status. |
+| Decode the selected body or record | `MalformedResponse` or `ProviderError` | Inspect payload shape or provider failure. Provider error text can be sensitive. |
+| Validate the result against the request | `IncompleteSingle`, `EmbeddingCardinality`, `EmptyEmbeddingVector`, `InconsistentEmbeddingWidth` or `MalformedResponse` | Check completion, returned counts and widths, and the original request parameters. |
+| Split records and finish a stream | `RecordTooLarge` from the framer, or premature EOF detected by the caller | Discard the unfinished result or surface it as partial output. Success requires terminal evidence. |
+
+Use the status and error constructor for program decisions. Diagnostic
+text helps investigation and some routes redact provider details.
+Transport timeouts, cancellation and uncertain server-side effects belong
+to the executor. The [compatibility table](../../README.md#verified-compiler-compatibility)
+records the tested Linux compiler and dependency plans.
 
 ## Execute a prepared operation with ollama-client
 
