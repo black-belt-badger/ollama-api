@@ -41,7 +41,7 @@ branch includes the previous commit.
 | --- | --- | --- |
 | `issue-18-archive-budgets` | `70263c5bea3df221318b6b196eeb30038b43fd5e` | `0c65bede3f1258e7f80927f9220492c6a9240d78` |
 | `issue-19-archive-permissions` | `40717f13f6be9963d98f6a2dca23bb34d3f64173` | `76110b78f56d97a404584bc350911481d6ba744e` |
-| `issue-20-archive-input` | Combined replay | Combined replay |
+| `issue-20-archive-input` | `87f5eed696dbe46e3c55a80aee5b6277e58cfe64` | `f79858fc28d960e5b33b21e455dc5818d7c34d74` |
 
 Both repositories passed `./tools/verify-release --archive-fixtures` with
 the #18 and #19 changes. The first #19 replay caught a fixture checksum
@@ -65,3 +65,89 @@ real verifier entry points before synchronizing.
 Rebuild the coordinated release artifacts under
 [Arkalos #17](https://github.com/black-belt-badger/Arkalos/issues/17).
 The local verification archives are rehearsal inputs for this tooling change.
+
+## API replay at the combined implementation revision
+
+From a clean snapshot of `87f5eed696dbe46e3c55a80aee5b6277e58cfe64`:
+
+```sh
+export PATH="/home/marek/.ghcup/ghc/9.10.3/bin:/home/marek/.ghcup/bin:/home/marek/.local/bin:$PATH"
+export STACK_ROOT=/home/marek/.stack
+export TMPDIR=/var/tmp/9rove-marek/ollama-archive-18-20
+export EXPECTED_SHA=87f5eed696dbe46e3c55a80aee5b6277e58cfe64
+out="$TMPDIR/api-final"
+./tools/verify-release --archive-fixtures
+cabal sdist --output-directory="$out/cabal"
+stack --system-ghc --no-install-ghc --lock-file error-on-write sdist --tar-dir "$out/stack"
+OLLAMA_VERIFY_ARTIFACTS="$out/artifacts" \
+  OLLAMA_VERIFY_SDIST="$out/cabal/ollama-api-0.1.3.0.tar.gz" ./tools/verify-release
+OLLAMA_VERIFY_ARTIFACTS="$out/stack-artifacts" \
+  OLLAMA_VERIFY_SDIST="$out/stack/ollama-api-0.1.3.0.tar.gz" ./tools/verify-release
+```
+
+The compiler resolved to `/home/marek/.ghcup/ghc/9.10.3/bin/ghc-9.10.3`.
+Both full runs passed. Each ran the checkout and extracted native
+(185 examples) and legacy (29 examples) suites with zero failures,
+checked all 81 packaged regular files, ran the independent installed
+consumer and reader example, and verified module visibility and
+dependency registration. The archive fixture launcher passed separately.
+
+From the fresh Cabal extraction in `$out/docs-source/ollama-api-0.1.3.0`,
+generate Hackage-format docs with:
+
+```sh
+cabal haddock lib:ollama-api --offline --haddock-for-hackage \
+  --disable-documentation --builddir="$out/haddock"
+```
+
+From the verification checkout, the docs preparation and link audit
+passed, including file and fragment checks over 70 HTML pages:
+
+```sh
+./tools/verify-release --hackage-docs "$out/haddock/ollama-api-0.1.3.0-docs.tar.gz" "$out/docs"
+tar -xzf "$out/docs/ollama-api-0.1.3.0-docs.tar.gz" -C "$out/docs-extracted"
+./tools/verify-release --check-hackage-docs "$out/docs-extracted/ollama-api-0.1.3.0-docs"
+```
+
+On both source formats and the raw Haddock input, an ordinary concatenated
+gzip archive at 8,388,608 bytes passed, and the same release inputs with an
+8,388,609-byte gzip stream returned the compressed resource diagnostic.
+Source README and Haddock public module page mutations to mode `0000`
+returned the permissions diagnostic after recomputing the TAR header and
+gzip checksums. All refusals left the staging destinations empty or absent.
+The first docs probe assumed an `index.html` entry. It passed the gzip
+checks, then stopped at fixture selection. The replay used the actual
+`Ollama-Account.html` page. The source and raw docs also passed at 33,554,432
+expanded TAR bytes and refused the next complete 512-byte block. The same
+expanded-boundary probes passed against the Client source and docs entry
+points. API staged source directories and README were `0775` and `0644`
+under umask `0002`. The repaired docs archive used those modes.
+
+The preliminary combined replay was superseded after the inflater buffer
+review identified that short output slices could retain large backing
+allocations. The final implementation copies the produced bytes before
+retaining each chunk. Both final fixture suites also accept thousands of
+one-byte gzip members in one valid TAR stream.
+
+| Replay archive | Regular files | Explicit dirs | TAR headers | Compressed bytes | Expanded bytes | Largest member (bytes) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Cabal | 81 | 13 | 94 | 202364 | 919552 | 64787 |
+| Stack | 81 | 15 | 96 | 203308 | 920576 | 64787 |
+| Raw Haddock | 125 | 13 | 138 | 613666 | 6471168 | 837765 |
+| Checked Haddock | 125 | 13 | 138 | 623960 | 6543360 | 837765 |
+
+| Replay archive | SHA-256 |
+| --- | --- |
+| Cabal | `f4689d6765060b6a02540935d7347342ee83269fc480f23255cb2f30cc02c744` |
+| Stack | `dcfa40c37aac87c3df875d6e2572c61fc40d0b065437b86a7de5f62e0659527c` |
+| Raw Haddock | `e2e2be2186e86c93f59bde7abeb58bd5205b58b7454d5410c9778d6e39c2371e` |
+| Checked Haddock | `b3829ec0ef159858cd1f75ed355756f42b9ee441936267134292501bdd59ca0e` |
+
+Local receipts are under `/var/tmp/9rove-marek/ollama-archive-18-20`.
+See `api-final.log`, `api-source-{cabal,stack}-probes.log`,
+`api-docs-probes.log`, and `api-{source,docs}-expanded-probes.log`.
+The docs probes used the separately generated raw archive under
+`api-docs-early/haddock/`. The full runs retained the source archives,
+installed consumer and reader builds under
+`api-final/artifacts/ollama-api.verify.agNW03/` (Cabal) and
+`api-final/stack-artifacts/ollama-api.verify.rLuTI5/` (Stack).
