@@ -17,8 +17,8 @@
 -- and "Ollama.Generate".
 --
 -- Start with 'prepareChat' and the
--- <https://github.com/black-belt-badger/ollama-api/blob/e0bb0d099b2f511764c1ed2db1586d1ee4fdd22c/docs/user/public-api-guide.md#run-the-chat-example offline Chat quickstart>.
--- The <https://github.com/black-belt-badger/ollama-api/blob/e0bb0d099b2f511764c1ed2db1586d1ee4fdd22c/docs/user/cookbook.md cookbook>
+-- <https://github.com/black-belt-badger/ollama-api/blob/db7bf0a00f1b2786b93713418ea642089a40551e/docs/user/public-api-guide.md#run-the-chat-example offline Chat quickstart>.
+-- The <https://github.com/black-belt-badger/ollama-api/blob/db7bf0a00f1b2786b93713418ea642089a40551e/docs/user/cookbook.md cookbook>
 -- lists the tested recipes.
 module Ollama.Native.Operations
   ( -- * Prepared requests and response handling
@@ -295,7 +295,7 @@ decodeNativeError bytes =
 -- when the request contains messages. An empty message list permits a
 -- message-less terminal reply for load and unload probes. Within a message,
 -- empty or omitted @content@ projects to empty text. The
--- <https://github.com/black-belt-badger/ollama-api/blob/e0bb0d099b2f511764c1ed2db1586d1ee4fdd22c/docs/user/cookbook.md#chat-and-generate Chat and Generate recipes>
+-- <https://github.com/black-belt-badger/ollama-api/blob/db7bf0a00f1b2786b93713418ea642089a40551e/docs/user/cookbook.md#chat-and-generate Chat and Generate recipes>
 -- compare the configured-server and direct-cloud requests.
 prepareChat :: Destination -> ChatInput -> PreparedSingle ChatFinal
 prepareChat destination input =
@@ -303,7 +303,7 @@ prepareChat destination input =
 
 -- | Prepare streamed Chat. 'streamResponse' selects the record decoder
 -- for the actual status. The
--- <https://github.com/black-belt-badger/ollama-api/blob/e0bb0d099b2f511764c1ed2db1586d1ee4fdd22c/docs/user/public-api-guide.md#display-the-same-answer-a-piece-at-a-time Chat walkthrough>
+-- <https://github.com/black-belt-badger/ollama-api/blob/db7bf0a00f1b2786b93713418ea642089a40551e/docs/user/public-api-guide.md#display-the-same-answer-a-piece-at-a-time Chat walkthrough>
 -- shows how to frame the response and display each delta.
 prepareChatStream :: Destination -> ChatInput -> PreparedStream ChatPart ChatFinal
 prepareChatStream destination = prepareInferenceStream destination . chatOperation True

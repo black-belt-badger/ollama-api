@@ -387,17 +387,17 @@ checkLocalLink root name link rawPath fragmentRaw = do
 
 checkHaddockLinks :: FilePath -> IO ()
 checkHaddockLinks root = do
-  -- The public reader baseline contains these guides for the development
-  -- version. The v0.1.2.0 tag predates their introduction.
-  let pin = "e0bb0d099b2f511764c1ed2db1586d1ee4fdd22c"
+  -- Pin the commit containing the guide, cookbook and downstream example.
+  let pin = "db7bf0a00f1b2786b93713418ea642089a40551e"
       base = "https://github.com/black-belt-badger/ollama-api/blob/" ++ pin ++ "/"
       guide = "public-api-guide.md"
       cookbook = "cookbook.md"
       stream = guide ++ "#display-the-same-answer-a-piece-at-a-time"
-  forM_ [ ("Operations", [guide ++ "#run-the-chat-example", cookbook, cookbook ++ "#chat-and-generate", stream])
-        , ("Framing", [stream])
-        ] $ \(modName, targets) -> do
-    let name = "Ollama-Native-" ++ modName ++ ".html"
+      quickstart = guide ++ "#run-the-chat-example"
+  forM_ [ ("index.html", [quickstart])
+        , (modulePage "Ollama.Native.Operations", [quickstart, cookbook, cookbook ++ "#chat-and-generate", stream])
+        , (modulePage "Ollama.Native.Framing", [stream])
+        ] $ \(name, targets) -> do
     hrefs <- Set.fromList . htmlTargets <$> readUtf8 (root </> name)
     forM_ targets $ \target -> do
       let destination = "docs/user" </> target
@@ -405,6 +405,9 @@ checkHaddockLinks root = do
           (path, fragment) = break (== '#') destination
       require (Set.member href hrefs) ("Missing Haddock reader link in " ++ name ++ ": " ++ href)
       checkLocalLink root name href path fragment
+  indexLinks <- Set.fromList . htmlTargets <$> readUtf8 (root </> "index.html")
+  forM_ publicModules $ \name ->
+    require (Set.member (modulePage name) indexLinks) ("Missing Haddock index entry: " ++ name)
   putStrLn "Verified Haddock reader links and their shipped Markdown destinations"
   checkDocLinks root
 

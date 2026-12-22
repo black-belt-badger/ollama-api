@@ -16,8 +16,10 @@ description:    Prepare native Ollama requests and interpret replies in pure Has
                 "Ollama.Native.Operations" to prepare a request and read its reply.
                 Use "Ollama.Native.Framing" to split streaming replies into bounded
                 NDJSON records. The direct codecs remain available to existing callers.
-                The source archive includes an offline Chat quickstart, a cookbook and
-                runnable examples. Pair with ollama-client for managed HTTP execution.
+                Follow the
+                <https://github.com/black-belt-badger/ollama-api/blob/db7bf0a00f1b2786b93713418ea642089a40551e/docs/user/public-api-guide.md#run-the-chat-example offline Chat quickstart>
+                for runnable examples of success, rejected status, invalid bodies and
+                interrupted streams. Pair with ollama-client for managed HTTP execution.
 category:       Web, AI, Network
 homepage:       https://github.com/black-belt-badger/ollama-api#readme
 bug-reports:    https://github.com/black-belt-badger/ollama-api/issues
