@@ -201,6 +201,13 @@ verifyRelease root checker compiler = do
     withVar "TMPDIR" work $ do
       putStrLn ("Verification files in " ++ work)
       let check = callProcess checker
+          archives = work </> "candidate"
+          external = archives </> "external"
+          archive = archives </> package <.> "tar.gz"
+          extracted = external </> package
+          snapshot input = check ["snapshot-archive",input,archive]
+      createDirectory archives
+      forM_ supplied snapshot
       timed "Source policy and reader links" $ withVar "PATH" policyPath $ do
         output "ghc" ["--numeric-version"] >>= \v -> require (v == "9.10.3") "Wrong policy compiler"
         check ["source",root]
@@ -212,7 +219,7 @@ verifyRelease root checker compiler = do
           configure dir pkgs = do
             writeFile (dir </> "stack.yaml") (unlines (settings ++ ["packages:"] ++ map ("  - " ++) pkgs))
             copyFile (project ++ ".lock") (dir </> "stack.yaml.lock")
-      input <- timed "Source archive preparation and archive fixtures" $ do
+      timed "Source archive preparation and archive fixtures" $ do
         createDirectory stage
         callProcess "cabal" ["sdist", "--list-only", "--output-directory=" ++ cabalDist]
         check ["stage-source",root,inventory,stage]
@@ -232,17 +239,12 @@ verifyRelease root checker compiler = do
           withVar "PATH" policyPath (check ["source",backslash])
         archiveFixtures checker
         case supplied of
-          Just candidate -> pure candidate
+          Just _ -> pure ()
           Nothing -> do
             withCurrentDirectory stage $
               callProcess "cabal" ["sdist","--output-directory=" ++ cabalDist]
-            pure (cabalDist </> package <.> "tar.gz")
-      let archives = work </> "candidate"
-          external = archives </> "external"
-          archive = archives </> package <.> "tar.gz"
-          extracted = external </> package
-      createDirectoryIfMissing True external
-      copyFile input archive
+            snapshot (cabalDist </> package <.> "tar.gz")
+      createDirectory external
       timed "Checkout build and API tests" $
         stackTest ["--stack-yaml",project] ["ollama-api"]
       timed "Source archive contents and reader links" $ do
