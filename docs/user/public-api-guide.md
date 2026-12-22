@@ -57,6 +57,9 @@ Fixture 200 {"message":{"role":"assistant","content":"Hello!"},"done":true}
 Result "Hello!"
 ```
 
+Continue with [success and failure in a downstream app](#run-the-downstream-example)
+to build a small Cabal executable against the same library.
+
 ## From input to answer
 
 ```text
@@ -204,6 +207,46 @@ The shipped [streaming source](../../examples/StreamExample.hs) yields the
 next event on demand, and the [display loop](../../examples/Offline.hs) flushes
 each progress delta before asking for the next event. In a transport adapter,
 the same order lets the consumer stop or slow subsequent reads.
+
+## Run the downstream example
+
+From the unpacked source archive, use GHC 9.10.3 and cabal-install
+3.16.1.0 to build a fresh Cabal application. Copy the
+[application](../../examples/Reader.hs), its two fixture modules and its
+[Cabal file](../../examples/ollama-api-reader.cabal) into a separate directory.
+Cabal builds the application against the library package from your archive.
+The first build may fetch dependencies.
+
+```sh
+api_source=$PWD
+app=$(mktemp -d)
+cp examples/Reader.hs examples/QuickstartCheck.hs examples/StreamExample.hs \
+  examples/ollama-api-reader.cabal "$app/"
+printf 'packages: . "%s"\n' "$api_source" > "$app/cabal.project"
+(cd "$app" && cabal run exe:ollama-api-reader)
+```
+
+The program prints these lines after any Cabal build output.
+
+```text
+200 valid body: Hello!
+UnexpectedStatus: 418
+200 invalid body: MalformedResponse
+Stream progress: Hel
+Stream ended: PrematureEOF
+```
+
+Both failure cases supply the same invalid body. The 418 is rejected before
+decoding. The 200 selects a decoder, which reports malformed JSON. The
+stream shows the received delta before the app reports EOF without a terminal
+record. `SingleFailure` and `StreamFailure` belong to the example. The
+library supplies `UnexpectedStatus`, `ProtocolError` and `FrameError`.
+
+Use the same commands from a checkout if you want to build the app against
+that tree with Cabal. Once the specified version is available from your
+package index, use `packages: .` for the separate app to resolve it there.
+For live execution, supply the name of a model available on your
+configured server and follow the [Client path](#execute-a-prepared-operation-with-ollama-client).
 
 ## What to try next
 

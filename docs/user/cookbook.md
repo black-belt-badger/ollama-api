@@ -318,6 +318,10 @@ and result types.
 
 ## Troubleshooting
 
+The [downstream Chat example](public-api-guide.md#run-the-downstream-example)
+executes status rejection, invalid response bytes and EOF after a progress
+record against the packaged library.
+
 ### Status and body rules
 
 Pass the actual status to `singleResponse` before calling `interpretBody`.

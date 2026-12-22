@@ -58,6 +58,7 @@ extra-doc-files:
   # Targets of relative links in the shipped Markdown.
   - LICENSE
   - examples/*.hs
+  - examples/ollama-api-reader.cabal
   - src/Ollama/Chat.hs
   - src/Ollama/Generate.hs
   - src/Ollama/GenerationFields.hs

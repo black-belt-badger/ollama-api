@@ -84,7 +84,8 @@ testFiles = Set.fromList
   ]
 exampleFiles = Set.fromList
   [ "examples/Offline.hs", "examples/EndpointRecipes.hs", "examples/ModuleExamples.hs"
-  , "examples/QuickstartCheck.hs", "examples/Recipe.hs", "examples/StreamExample.hs"
+  , "examples/QuickstartCheck.hs", "examples/Reader.hs", "examples/Recipe.hs"
+  , "examples/StreamExample.hs", "examples/ollama-api-reader.cabal"
   ]
 docs = Set.fromList
   [ "README.md", "CHANGELOG.md", "CONTRIBUTING.md", "SECURITY.md", "AGENTS.md"
@@ -352,7 +353,8 @@ checkDocLinks root = do
       readerLinks = Map.fromList
         [ ("README.md", [manual "README.md", manual "public-api-guide.md"])
         , (manual "README.md", ["public-api-guide.md#run-the-chat-example"])
-        , (manual "public-api-guide.md", ["README.md", "cookbook.md#chat-and-generate"])
+        , (manual "public-api-guide.md", ["README.md", "cookbook.md#chat-and-generate",
+                                        "../../examples/Reader.hs", "../../examples/ollama-api-reader.cabal"])
         , (manual "cookbook.md", ["../../examples/EndpointRecipes.hs"])
         ]
   forM_ (Set.toAscList docs) $ \name -> do

@@ -251,7 +251,7 @@ verifyRelease root checker compiler = do
         packageArchiveFixtures checker root work archive external
         linkFixtures checker archives extracted
       withCurrentDirectory external $ do
-        configure "." [package,"consumer"]
+        configure "." [package,"consumer","reader"]
         consumerChecks checker root archives
       putStrLn ("Verified the release archive and consumer at Git revision " ++ revision)
 
@@ -384,21 +384,32 @@ consumerChecks checker root work = do
   timed "Cabal package check" $ do
     (code,out,err) <- withCurrentDirectory package (readProcessWithExitCode "cabal" ["check"] "")
     require (code == ExitSuccess && lines (out ++ err) == ["No errors or warnings could be found in the package."]) (out ++ err)
-  mapM_ createDirectory ["consumer","probes","example-build"]
+  mapM_ createDirectory ["consumer","reader","probes","example-build"]
   let consumer = root </> "packaging/consumer"
   copyFile (consumer </> "Main.hs") "consumer/Main.hs"
   copyFile (package </> "test/native/DiscoveryChecks.hs") "consumer/DiscoveryChecks.hs"
   copyFile (consumer </> "consumer.cabal.in") "consumer/ollama-api-consumer.cabal"
+  forM_ ["Reader.hs","QuickstartCheck.hs","StreamExample.hs","ollama-api-reader.cabal"] $ \name ->
+    copyFile (package </> "examples" </> name) ("reader" </> name)
   -- Enabling Haddock in a second invocation makes Stack unregister and rebuild
   -- the library. Generate its docs as part of the clean extracted build.
   timed "Extracted build, API tests and Haddock generation" $
-    stackTest ["--haddock","--no-haddock-deps"] ["ollama-api","ollama-api-consumer"]
+    stackTest ["--haddock","--no-haddock-deps"] ["ollama-api","ollama-api-consumer","ollama-api-reader"]
   timed "Haddock content and reader links" $ haddockChecks checker
   timed "Public API, registration and consumer checks" $ publicApiChecks checker consumer work
 
 publicApiChecks :: FilePath -> FilePath -> FilePath -> IO ()
 publicApiChecks checker consumerDir work = do
   stack ["exec","ollama-api-consumer"]
+  reader <- lines <$> output "stack" (stackFlags ++ ["exec","ollama-api-reader"])
+  require (reader ==
+    [ "200 valid body: Hello!"
+    , "UnexpectedStatus: 418"
+    , "200 invalid body: MalformedResponse"
+    , "Stream progress: Hel"
+    , "Stream ended: PrematureEOF"
+    ]) ("Unexpected installed reader output: " ++ unlines reader)
+  putStrLn (unlines reader)
   -- All compiler probes use the same installed archive package. Resolve its
   -- Stack environment once instead of starting Stack for every import.
   ghc <- output "stack" (stackFlags ++ ["path","--compiler-exe"])

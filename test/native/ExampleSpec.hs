@@ -33,6 +33,12 @@ spec = describe "shipped offline examples" $ do
         `shouldBe` Left (StatusRejected (UnexpectedStatus 404))
       (() <$ interpretSingle request 200 "") `shouldBe` Left (BodyRejected MissingBody)
 
+    it "reports a nonempty invalid body after accepting the status" $ do
+      request <- either fail pure (require "model name" helloRequest)
+      helloReply request 200 "not JSON" `shouldSatisfy` \outcome -> case outcome of
+        Left (BodyRejected (MalformedResponse _)) -> True
+        _ -> False
+
     it "interprets an accepted account error status with the redacted body decoder" $
       interpretSingle prepareMe 401
         "{\"error\":\"synthetic-secret\",\"signin_url\":\"https://example.test/connect?key=synthetic-secret\"}"

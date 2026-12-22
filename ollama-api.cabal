@@ -65,8 +65,10 @@ extra-doc-files:
     examples/ModuleExamples.hs
     examples/Offline.hs
     examples/QuickstartCheck.hs
+    examples/Reader.hs
     examples/Recipe.hs
     examples/StreamExample.hs
+    examples/ollama-api-reader.cabal
     src/Ollama/Chat.hs
     src/Ollama/Generate.hs
     src/Ollama/GenerationFields.hs
