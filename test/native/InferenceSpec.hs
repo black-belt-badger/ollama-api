@@ -5,6 +5,7 @@ module InferenceSpec (spec) where
 import Control.Monad (forM_)
 import Data.Aeson (eitherDecodeStrict')
 import qualified Data.ByteString.Lazy as LBS
+import qualified Data.Text.Encoding as Text (encodeUtf8)
 import NativeTestSupport (checkJSON, checkOnly200, fixtureModel, just, malformed, right)
 import qualified Ollama.Chat as LegacyChat
 import Ollama.Native.Contracts
@@ -14,6 +15,23 @@ import Test.Hspec
 spec :: Spec
 spec = do
   describe "native inference field conformance" $ do
+    it "preserves valid wire offsets in single and terminal Chat metrics" $ do
+      model <- fixtureModel
+      let chat = chatInput model [userMessage "prompt"] defaultChatOptions
+          wire stamp = "{\"message\":{\"role\":\"assistant\",\"content\":\"ok\"},\"done\":true,\"created_at\":\""
+            <> Text.encodeUtf8 stamp <> "\"}"
+      body <- right (singleResponse (prepareChat ConfiguredServer chat) 200)
+      stream <- right (streamResponse (prepareChatStream ConfiguredServer chat) 200)
+      forM_ ["2024-01-01T01:01:01-07", "2024-01-01T01:01:01+05", "2016-12-31T16:59:60-07",
+             "2024-01-01T01:01:01-07:00", "2024-01-01T01:01:01Z"] $ \stamp -> do
+        (inferenceCreatedAt . chatMetrics <$> interpretBody body (wire stamp)) `shouldBe` Right (Just stamp)
+        case stream (wire stamp) of
+          Right (Terminal reply) -> inferenceCreatedAt (chatMetrics reply) `shouldBe` Just stamp
+          _ -> expectationFailure "expected terminal Chat metrics"
+      forM_ ["2024-01-01T01:01:01+24", "2024-01-01T01:01:01-0x"] $ \stamp -> do
+        interpretBody body (wire stamp) `shouldSatisfy` malformed
+        stream (wire stamp) `shouldSatisfy` malformed
+
     it "keeps previous inference bytes and binds runner, truncate, shift and template to both modes" $ do
       model <- fixtureModel
       runner <- just (nonEmptyText "llama.cpp")
