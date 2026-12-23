@@ -344,17 +344,17 @@ linkFixtures checker work source = do
   forM_ [("https://[a:b]/guide","Invalid bracketed host"),("http://","Missing HTTP host"),
          ("https://","Missing HTTP host"),("HTTPS:///guide","Missing HTTP host"),("https://:443/path","Missing HTTP host"),
          ("https://example／other/guide","Unicode normalization introduces a delimiter"),("//example℀other/guide","Unicode normalization introduces a delimiter"),
-         ("missing.md","Broken archive link"),("README.md#missing-heading","Broken archive heading link")] $ \(url,msg) -> do
+         ("LICENSE","Relative file link on Hackage"),("missing.md","Broken archive link"),("README.md#missing-heading","Broken archive heading link")] $ \(url,msg) -> do
     copyFile (source </> "README.md") readme
     appendFile readme ("\n[Invalid link](" ++ url ++ ")\n")
     expectFailure (work </> "invalid-link.log") [msg] checker (check tree)
-  mutate "README.md" $ \line -> case stripPrefix "- [User manual](docs/user/README.md)" line of
-    Just suffix -> "- User manual" ++ suffix
+  mutate "README.md" $ \line -> case stripPrefix "- [User manual](" line of
+    Just _ -> "- User manual"
     Nothing -> line
   expectFailure (work </> "missing-reader-link.log")
-    ["Missing Markdown reader link in README.md: docs/user/README.md"] checker (check tree)
+    ["Missing Markdown reader link in README.md:"] checker (check tree)
   copyFile (source </> "README.md") readme
-  appendFile readme "\n[![Diagram](missing.svg)](docs/developer/architecture/api-components.svg)\n"
+  appendFile readme "\n![Diagram](missing.svg)\n"
   expectFailure (work </> "missing-diagram-image.log")
     ["Broken archive link in README.md: missing.svg"] checker (check tree)
   copyFile (source </> "README.md") readme

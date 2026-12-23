@@ -340,6 +340,9 @@ headingAnchors source = Map.keysSet (foldl' reserve Map.empty headings)
     anchorCharacter c = c == ' ' || c == '-' || isLetter c || isMark c ||
       generalCategory c `elem` [ConnectorPunctuation, DecimalNumber, LetterNumber]
 
+readmeBase :: String
+readmeBase = "https://github.com/black-belt-badger/ollama-api/blob/444d0eaa0ebc7ccc7e1ac2a856636743a1817797/"
+
 checkDocLinks :: FilePath -> IO ()
 checkDocLinks root = do
   forM_ ["CLAUDE.md", "GEMINI.md"] $ \name -> do
@@ -351,7 +354,7 @@ checkDocLinks root = do
     "Expected shared instruction link in .github/copilot-instructions.md: ../AGENTS.md"
   let manual path = "docs/user" </> path
       readerLinks = Map.fromList
-        [ ("README.md", [manual "README.md", manual "public-api-guide.md"])
+        [ ("README.md", map (readmeBase ++) [manual "README.md", manual "public-api-guide.md"])
         , (manual "README.md", ["public-api-guide.md#run-the-chat-example"])
         , (manual "public-api-guide.md", ["README.md", "cookbook.md#chat-and-generate",
                                         "../../examples/Reader.hs", "../../examples/ollama-api-reader.cabal"])
@@ -367,7 +370,12 @@ checkDocLinks root = do
       let (linkPath, fragmentRaw) = break (== '#') link
           (rawPath, _) = break (== '?') linkPath
       external <- isExternalLink rawPath
-      unless external (checkLocalLink root name link rawPath fragmentRaw)
+      case stripPrefix readmeBase rawPath of
+        Just path | name == "README.md" -> checkLocalLink root name link path fragmentRaw
+        _ -> unless external $ do
+          checkLocalLink root name link rawPath fragmentRaw
+          when (name == "README.md" && not (null rawPath)) $
+            die ("Relative file link on Hackage: " ++ link)
   putStrLn "Verified relative links and instruction imports in shipped Markdown"
 
 checkLocalLink :: FilePath -> FilePath -> String -> String -> String -> IO ()
