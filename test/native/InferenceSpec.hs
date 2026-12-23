@@ -29,8 +29,8 @@ spec = do
           Right (Terminal reply) -> inferenceCreatedAt (chatMetrics reply) `shouldBe` Just stamp
           _ -> expectationFailure "expected terminal Chat metrics"
       forM_ ["2024-01-01T01:01:01+24", "2024-01-01T01:01:01-0x"] $ \stamp -> do
-        interpretBody body (wire stamp) `shouldSatisfy` malformed
-        stream (wire stamp) `shouldSatisfy` malformed
+        (() <$ interpretBody body (wire stamp)) `shouldSatisfy` malformed
+        (() <$ stream (wire stamp)) `shouldSatisfy` malformed
 
     it "keeps previous inference bytes and binds runner, truncate, shift and template to both modes" $ do
       model <- fixtureModel
