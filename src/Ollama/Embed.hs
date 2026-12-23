@@ -82,6 +82,8 @@ encodeEmbed request = Encoding.encodingToLazyByteString . Encoding.pairs $
     inputField (SingleInput input) = field "input" input
     inputField (BatchInput inputs) = field "input" (NonEmpty.toList inputs)
 
+-- | A string @error@ takes precedence even alongside @embeddings@.
+-- The prepared HTTP 200 decoder rejects this mixed envelope as malformed.
 decodeEmbed :: EmbedInput -> ReplyDecoder EmbedResponse
 decodeEmbed input = decodeReply embedFields $ \fields -> do
   embeddings <- fields .: "embeddings"

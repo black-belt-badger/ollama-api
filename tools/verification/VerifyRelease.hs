@@ -114,7 +114,11 @@ prepareHackageDocs checker raw destination = do
     let repacked = work </> filename
         verification = work </> "verify"
     callProcess checker ["repair-hackage-docs",input,work]
-    callProcess "tar" ["--format=ustar","-czf",repacked,"-C",work,docRoot]
+    callProcess "tar"
+      [ "--format=ustar", "--sort=name", "--mtime=@0"
+      , "--owner=0", "--group=0", "--numeric-owner", "--mode=u=rwX,go=rX"
+      , "-czf", repacked, "-C", work, docRoot
+      ]
     createDirectory verification
     callProcess checker ["check-hackage-docs-archive",repacked,verification]
     createLink repacked final

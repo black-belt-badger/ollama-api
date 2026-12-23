@@ -5,6 +5,7 @@ module EmbeddingsSpec (spec) where
 import Control.Monad (forM_)
 import Data.List.NonEmpty (NonEmpty ((:|)))
 import NativeTestSupport (checkJSON, fixtureModel, just, malformed, right)
+import qualified Ollama.Embed as Embed
 import Ollama.Native.Contracts
 import Ollama.Native.Operations
 import Test.Hspec
@@ -44,6 +45,9 @@ spec = do
       checkJSON (singleRequest batch) ConfiguredServer ConfiguredByExecutor "/api/embed"
         (JSONBytes "{\"model\":\"fixture\",\"input\":[\"hello\",\"\"],\"truncate\":false,\"dimensions\":1}")
       scalarBody <- right (singleResponse scalar 200)
+      let mixedReply = "{\"error\":\"busy\",\"embeddings\":[[1]]}"
+      right (Embed.decodeEmbed (Embed.SingleInput "hello") mixedReply) `shouldReturn` Left "busy"
+      interpretBody scalarBody mixedReply `shouldSatisfy` malformed
       batchBody <- right (singleResponse batch 200)
       let raw = " { \"embeddings\": [[0.25],[-0.5]], \"total_duration\":17, \"future\":true }\r\n"
           one = "{\"embeddings\":[[0.25,-0.5]]}"

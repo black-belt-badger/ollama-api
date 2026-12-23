@@ -23,10 +23,10 @@ import Data.ByteString (ByteString)
 import Data.Int (Int64)
 import Data.Text (Text)
 import qualified Data.Text as Text (isInfixOf, stripSuffix, unpack)
-import Data.Time (UTCTime, ZonedTime, zonedTimeToUTC)
+import Data.Time (UTCTime, zonedTimeToUTC)
 import Data.Time.Format.ISO8601 (iso8601ParseM)
 import Ollama.Internal.ExactJSON (decodeExact)
-import Ollama.Internal.Timestamp (checkLeapSecond, checkUTCOffset, parseUTCLocal)
+import Ollama.Internal.Timestamp (checkLeapSecond, parseUTCLocal, parseZonedTimestamp)
 
 -- | A successful decoded reply with its original bytes, parsed document and field schema.
 data Reply a = Reply ByteString a Value FixedFields
@@ -112,14 +112,9 @@ instance FromJSON WireTime where
 
 -- The local server may report its expiry in its local time zone.
 parseWireTime :: Text -> Parser WireTime
-parseWireTime text =
-  case iso8601ParseM (Text.unpack text) of
-    Just instant -> pure (WireTime text instant)
-    Nothing -> do
-      let input = Text.unpack text
-      zoned <- iso8601ParseM input :: Parser ZonedTime
-      checkUTCOffset input
-      pure (WireTime text (zonedTimeToUTC zoned))
+parseWireTime text = do
+  zoned <- parseZonedTimestamp text
+  pure (WireTime text (zonedTimeToUTC zoned))
 
 utcTime :: WireTime -> UTCTime
 utcTime (WireTime _ instant) = instant

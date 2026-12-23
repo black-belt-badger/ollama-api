@@ -342,6 +342,11 @@ The examples, completion property and QuickCheck settings are the same.
 
 ### Pre-Hackage behavior changes
 
+The candidate review updates the Reply checksum for PS expiry validation
+and the Embed checksum for a Haddock clarification. PS accepts hour-only
+offsets consistently and checks leap seconds at UTC month-end. Direct
+embedding error precedence is unchanged.
+
 The reviewed API revision `b9cd41a` passes all 20 current compatibility
 checksums. Its manifest differs from the original frozen baseline on eight
 entries. Chat, Embed, System One and the moved legacy test account for four

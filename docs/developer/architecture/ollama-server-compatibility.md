@@ -481,11 +481,13 @@ The offline cases are in `test/native/InferenceSpec.hs`.
   guarantee for web requests that may have no model. Buckets add
   `from`, `until`, `partial`. Account timestamps use UTC, with leap
   seconds confined to month-end. PS expiry also accepts numeric offsets
-  with hours 00–23 and minutes 00–59. The local experimental web proxy
+  with hours 00–23 and optional minutes 00–59. Leap seconds must fall
+  at the end of a UTC month after applying the offset. The local experimental web proxy
   forwards the request to the hosted search or fetch route. Both search
   preparations check the published ceiling, with a default of five and
-  maximum of ten. Tags, search and embeddings treat a reply containing
-  both `error` and a known success field as malformed. Unknown extension
+  maximum of ten. Prepared Tags, search and embedding operations treat a reply containing
+  both `error` and a known success field as malformed. Direct
+  `Ollama.Embed.decodeEmbed` gives a string `error` precedence. Unknown extension
   members remain available in successful reply documents. `signin_url` belongs to the
   provider error envelope and is deliberately absent from redacted local
   errors. The recommendations cache ingests a Go response envelope and
