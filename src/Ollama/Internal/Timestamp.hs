@@ -8,7 +8,7 @@ module Ollama.Internal.Timestamp
 import Control.Monad (unless, when)
 import Data.Aeson.Types (Parser)
 import Data.Text (Text)
-import qualified Data.Text as Text (all, breakOn, drop, isPrefixOf, isSuffixOf, length, null, span, take, unpack)
+import qualified Data.Text as Text (all, breakOn, drop, isInfixOf, isPrefixOf, isSuffixOf, length, null, span, take, unpack)
 import Data.Time
   ( LocalTime (localTimeOfDay), TimeOfDay (todSec), ZonedTime (ZonedTime)
   , addDays, localTimeToUTC, toGregorian, utc, utctDay, utctDayTime
@@ -37,11 +37,22 @@ parseInferenceTimestamp timestamp = do
   checkUTCOffset calendarInput
   zonedTime <- if Text.isSuffixOf "Z" bounded
     then parseUTCLocal calendarInput
-    else parseFormatExtension zoned calendarInput
+    else parseFormatExtension zoned (Text.unpack (expandHourOffset bounded))
   checkLeapSecond zonedTime
   pure timestamp
   where
     zoned format = zonedTimeFormat (calendarFormat format) (timeOfDayFormat format) format
+
+-- time-1.12 requires offset minutes. Match the clock's basic or extended
+-- spelling for validation, while keeping the original text in the reply.
+expandHourOffset :: Text -> Text
+expandHourOffset stamp =
+  let clockAndZone = snd (Text.breakOn "T" stamp)
+      (clock, zone) = Text.span (\c -> c /= '+' && c /= '-') clockAndZone
+      hours = Text.drop 1 zone
+  in if Text.length hours == 2 && Text.all (\c -> '0' <= c && c <= '9') hours
+       then stamp <> (if Text.isInfixOf ":" clock then ":00" else "00")
+       else stamp
 
 parseUTCLocal :: String -> Parser ZonedTime
 parseUTCLocal input =
