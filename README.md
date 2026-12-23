@@ -6,9 +6,9 @@ exact body bytes. Then use the actual HTTP status to select the reply rule
 paired with that request. Use [ollama-client](https://github.com/black-belt-badger/ollama-client)
 for managed HTTP, credentials, streaming reads and upload sources.
 
-Development version 0.1.3.0 by Marek Dudek, licensed under the [MIT licence](LICENSE).
-The [source archive](CONTRIBUTING.md#review-a-source-archive) ships the
-manual and examples.
+Development version 0.1.3.0 by Marek Dudek, licensed under the [MIT licence](https://github.com/black-belt-badger/ollama-api/blob/444d0eaa0ebc7ccc7e1ac2a856636743a1817797/LICENSE).
+The [source archive](https://github.com/black-belt-badger/ollama-api/blob/444d0eaa0ebc7ccc7e1ac2a856636743a1817797/CONTRIBUTING.md#review-a-source-archive) ships the
+manual and examples. To read them offline, open `docs/user/README.md` in the unpacked archive.
 
 - `Ollama.Native.Contracts` provides typed inputs, smart constructors, result
   types and protocol errors.
@@ -17,19 +17,19 @@ manual and examples.
 - `Ollama.Native.Framing` splits response chunks into size-bounded NDJSON
   records for the selected streaming decoder.
 
-Start with the [offline Chat quickstart](docs/user/public-api-guide.md)
+Start with the [offline Chat quickstart](https://github.com/black-belt-badger/ollama-api/blob/444d0eaa0ebc7ccc7e1ac2a856636743a1817797/docs/user/public-api-guide.md)
 to get `Hello!` from synthetic bytes and see how to handle rejected status,
 malformed replies and interrupted streams. The
-[cookbook](docs/user/cookbook.md) has worked recipes and a
-[public module index](docs/user/cookbook.md#public-module-index) for
+[cookbook](https://github.com/black-belt-badger/ollama-api/blob/444d0eaa0ebc7ccc7e1ac2a856636743a1817797/docs/user/cookbook.md) has worked recipes and a
+[public module index](https://github.com/black-belt-badger/ollama-api/blob/444d0eaa0ebc7ccc7e1ac2a856636743a1817797/docs/user/cookbook.md#public-module-index) for
 prepared operations and direct codecs.
 Report bugs through the [public issue tracker](https://github.com/black-belt-badger/ollama-api/issues).
-Use the private reporting path in the [security policy](SECURITY.md).
+Use the private reporting path in the [security policy](https://github.com/black-belt-badger/ollama-api/blob/444d0eaa0ebc7ccc7e1ac2a856636743a1817797/SECURITY.md).
 
 We use AI-assisted software engineering (AI4SE) to refine issues,
 implement changes, and review patches and release evidence. With or
-without an assistant, use the [contributor workflow](CONTRIBUTING.md) and
-its [local verification steps](CONTRIBUTING.md#local-verification).
+without an assistant, use the [contributor workflow](https://github.com/black-belt-badger/ollama-api/blob/444d0eaa0ebc7ccc7e1ac2a856636743a1817797/CONTRIBUTING.md) and
+its [local verification steps](https://github.com/black-belt-badger/ollama-api/blob/444d0eaa0ebc7ccc7e1ac2a856636743a1817797/CONTRIBUTING.md#local-verification).
 
 ## Verified compiler compatibility
 
@@ -66,7 +66,7 @@ For Cabal on GHC 9.2.8, the supported runtime profile also requires
 `constraints: th-compat == 0.1.3` in the consuming project. The default
 Hackage solve can select a newer `th-compat` through `network-uri` and bring
 in `directory`, which the runtime audit rejects. The
-[independent Cabal job](CONTRIBUTING.md#reproduce-a-ci-job) checks the constrained
+[independent Cabal job](https://github.com/black-belt-badger/ollama-api/blob/444d0eaa0ebc7ccc7e1ac2a856636743a1817797/CONTRIBUTING.md#reproduce-a-ci-job) checks the constrained
 library closure and runs both tests against that resolution.
 
 The separate GHC 9.14.2 profile is for local experiments. In addition to
@@ -75,8 +75,8 @@ accommodate the compiler's bundled `template-haskell`.
 
 ## Documentation
 
-- [User manual](docs/user/README.md)
-- [Present requirements](.agents/present.md) and [architecture](docs/developer/architecture/README.md)
-- [Documentation index](docs/README.md)
+- [User manual](https://github.com/black-belt-badger/ollama-api/blob/444d0eaa0ebc7ccc7e1ac2a856636743a1817797/docs/user/README.md)
+- [Present requirements](https://github.com/black-belt-badger/ollama-api/blob/444d0eaa0ebc7ccc7e1ac2a856636743a1817797/.agents/present.md) and [architecture](https://github.com/black-belt-badger/ollama-api/blob/444d0eaa0ebc7ccc7e1ac2a856636743a1817797/docs/developer/architecture/README.md)
+- [Documentation index](https://github.com/black-belt-badger/ollama-api/blob/444d0eaa0ebc7ccc7e1ac2a856636743a1817797/docs/README.md)
 
 For maintenance enquiries, contact [Marek Dudek](mailto:marek.dudek@gmail.com).
