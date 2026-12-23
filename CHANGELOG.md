@@ -7,6 +7,8 @@ These versions record development history before the first Hackage upload.
 Confirmed version for the first Hackage release. The published API and
 behavior will establish the compatibility baseline.
 
+- Reject misplaced leap seconds in process expiry times and accept hour-only
+  offsets consistently across supported time versions.
 - Added configured-server preflight checks for Chat and Generate options.
   Prepared inference replies check explicit alternative counts and preserve
   tool argument bytes without re-decoding each tool call.

@@ -2,7 +2,7 @@
 {-# LANGUAGE OverloadedStrings #-}
 
 module Ollama.Internal.Timestamp
-  ( parseInferenceTimestamp, parseUTCLocal, checkLeapSecond, checkUTCOffset
+  ( parseInferenceTimestamp, parseZonedTimestamp, parseUTCLocal, checkLeapSecond, checkUTCOffset
   ) where
 
 import Control.Monad (unless, when)
@@ -20,16 +20,21 @@ import Prelude
 
 parseInferenceTimestamp :: Text -> Parser Text
 parseInferenceTimestamp timestamp = do
+  _ <- parseZonedTimestamp timestamp
+  pure timestamp
+
+parseZonedTimestamp :: Text -> Parser ZonedTime
+parseZonedTimestamp timestamp = do
   let (whole, decimalAndOffset) = Text.span (\c -> c /= '.' && c /= ',') timestamp
   -- A signed extended date and clock with a numeric offset fits in 26 characters.
-  unless (Text.length whole <= 26) (fail "invalid created_at timestamp")
+  unless (Text.length whole <= 26) (fail "invalid wire timestamp")
   bounded <- if Text.null decimalAndOffset
     then pure whole
     else do
       let (digits, offset) = Text.span (\c -> '0' <= c && c <= '9') (Text.drop 1 decimalAndOffset)
-      unless (not (Text.null digits) && Text.length offset <= 6) (fail "invalid created_at timestamp")
+      unless (not (Text.null digits) && Text.length offset <= 6) (fail "invalid wire timestamp")
       when (Text.isPrefixOf "T24" (snd (Text.breakOn "T" whole))) $
-        unless (Text.all (== '0') digits) (fail "invalid created_at end-of-day fraction")
+        unless (Text.all (== '0') digits) (fail "invalid wire end-of-day fraction")
       -- The calendar parser uses picosecond precision and backtracks over digits.
       pure (whole <> "." <> Text.take 12 digits <> offset)
   let calendarInput = Text.unpack bounded
@@ -39,7 +44,7 @@ parseInferenceTimestamp timestamp = do
     then parseUTCLocal calendarInput
     else parseFormatExtension zoned (Text.unpack (expandHourOffset bounded))
   checkLeapSecond zonedTime
-  pure timestamp
+  pure zonedTime
   where
     zoned format = zonedTimeFormat (calendarFormat format) (timeOfDayFormat format) format
 

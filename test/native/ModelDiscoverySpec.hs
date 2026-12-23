@@ -7,6 +7,7 @@ import qualified Data.ByteString.Lazy as LBS
 import qualified Data.Text.Encoding as Text (encodeUtf8)
 import DiscoveryChecks (discoveryChecks)
 import NativeTestSupport (checkGet, checkJSON, checkOnly200, fixtureModel, just, malformed, right)
+import qualified Ollama.Models as Models
 import Ollama.Native.Contracts
 import Ollama.Native.Operations
 import Ollama.Reply (WireTime (..), fixedMember, utcTime)
@@ -91,12 +92,24 @@ spec = do
             [row] -> just (runningExpiry row)
             other -> fail ("expected process row, got " <> show other)
       base <- right (interpretBody body (replyAt normal)) >>= getExpiry
-      forM_ [("2026-01-02T04:34:05.125+01:30", "2026-01-02T04:34:05.125+01:30"),
+      forM_ [("2026-01-02T05:04:05.125+02", "2026-01-02T05:04:05.125+02"),
+             ("2026-01-02T04:34:05.125+01:30", "2026-01-02T04:34:05.125+01:30"),
              ("2026-01-01T22:04:05.125-05:00", "2026-01-01T22:04:05.125-05:00")] $ \(wire, spelling) -> do
         let expected = WireTime spelling (utcTime base)
         right (interpretBody body (replyAt wire)) >>= (\reply -> getExpiry reply `shouldReturn` expected)
         fmap (map (runningExpiry . nativeRunningModel) . replyValue) (interpretBody native (replyAt wire))
           `shouldBe` Right [Just expected]
+        direct <- right (Models.decodeRunning (replyAt wire)) >>= right
+        getExpiry direct `shouldReturn` expected
+      let valid = replyAt "2017-01-01T00:59:60+01"
+      _ <- right (Models.decodeRunning valid) >>= right
+      _ <- right (interpretBody body valid)
+      _ <- right (interpretBody native valid)
+      forM_ ["2024-01-30T12:34:60Z", "2017-01-01T00:59:60+02"] $ \stamp -> do
+        let raw = replyAt stamp
+        Models.decodeRunning raw `shouldSatisfy` either (const True) (const False)
+        interpretBody body raw `shouldSatisfy` malformed
+        interpretBody native raw `shouldSatisfy` malformed
       forM_ ["+01:99", "+24:00"] $ \zone -> do
         let raw = replyAt ("2026-01-02T03:04:05" <> zone)
         interpretBody body raw `shouldSatisfy` malformed

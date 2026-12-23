@@ -429,6 +429,39 @@ withStagedHaddock action archive staging = do
   _ <- stageArchive staging verified
   action (staging </> top)
 
+-- Haddock assigns a type and its same-named constructor the same source
+-- fragment. Keep existing inbound links on the declaration and retarget
+-- the constructor's own link. Preserve all unrelated markup byte for byte.
+repairSourceAnchors :: FilePath -> IO ()
+repairSourceAnchors directory = do
+  pages <- listDirectory directory
+  forM_ pages $ \file -> when (takeExtension file == ".html") $ do
+    let path = directory </> file
+    original <- BS8.readFile path
+    let repaired = BS8.concat (rewrite file Set.empty original)
+    when (original /= repaired) (BS8.writeFile path repaired)
+  where
+    marker = "<span id=\""
+    rewrite file seen input =
+      case BS8.breakSubstring marker input of
+        (before, rest) | BS8.null rest -> [before]
+        (before, rest) ->
+          let (key, suffix) = BS8.break (== '"') (BS8.drop (BS8.length marker) rest)
+              link = "\"><span class=\"annot\"><a href=\"" <> BS8.pack file <> "#"
+              (target, after)
+                | Set.member key seen = (key <> "-constructor", redirect link key suffix)
+                | otherwise = (key, suffix)
+          in before : marker : target : rewrite file (Set.insert key seen) after
+    redirect link key suffix =
+      case BS8.stripPrefix (link <> key <> "\"") suffix of
+        Just trailing -> link <> key <> "-constructor\"" <> trailing
+        Nothing -> suffix
+
+repairDocs :: FilePath -> IO ()
+repairDocs root = do
+  repairHaddockArchive root
+  repairSourceAnchors (root </> "src")
+
 -- Haddock 2.31 renders instance provenance as a module link even when only
 -- the hyperlinked source page for the defining module is in the archive.
 -- Change just the generated instance attribution, keeping the HTML intact.
@@ -628,7 +661,7 @@ main = do
     ["extracted", root, staging] -> checkExtracted root staging
     ["doc-links", root] -> checkDocLinks root
     ["haddock-links", root] -> checkHaddockLinks root
-    ["repair-hackage-docs", archive, staging] -> withStagedHaddock repairHaddockArchive archive staging
+    ["repair-hackage-docs", archive, staging] -> withStagedHaddock repairDocs archive staging
     ["check-hackage-docs-archive", archive, staging] -> withStagedHaddock checkHaddockArchive archive staging
     ["check-hackage-docs", root] -> checkHaddockArchive root
     ["registration", dump, installRoot] -> checkRegistration dump installRoot

@@ -239,6 +239,10 @@ Run `"$runner" Delete`. Build the deletion with `mkDeleteRequest`
 
 ### Embed
 
+When a response includes both a string `error` and `embeddings`,
+`Ollama.Embed.decodeEmbed` returns the provider error. The HTTP 200 decoder
+from `prepareEmbed` reports `MalformedResponse` for the same mixed reply.
+
 Run `"$runner" Embed`. `encodeEmbed` writes input `red` with
 `truncate:true`. Pass the same `SingleInput "red"` to `decodeEmbed`
 and read one vector, `[1,0]`.
