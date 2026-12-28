@@ -94,7 +94,9 @@ docs = Set.fromList
   , "docs/developer/architecture/ollama-server-compatibility.md", "docs/developer/architecture/README.md"
   , "docs/developer/architecture/coverage.md"
   , "docs/user/public-api-guide.md", "docs/user/cookbook.md"
-  , ".agents/HARNESS.md", "docs/developer/requirements/scrapbook.md"
+  , ".agents/HARNESS.md", ".agents/workflow-v1.md", ".agents/agents/haskell-reviewer.md"
+  , ".agents/skills/codex-haskell-api-review/SKILL.md", ".agents/skills/sync-project-state/SKILL.md"
+  , "docs/developer/requirements/scrapbook.md"
   , "docs/developer/requirements/future.md"
   , ".agents/present.md", ".agents/past.md"
   ]
