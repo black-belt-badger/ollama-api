@@ -209,6 +209,11 @@ verifier's seed and ignore `.hspec`. The verifier also clears inherited
 `HSPEC_*` environment settings for both test runs.
 List new native test modules in `package.yaml` so Cabal ships them.
 
+For the bounded NDJSON framing check, run `python3 tools/check-framing.py`
+from a Git checkout. See `tools/framing/README.md` for the pinned Quint and
+TLC tools, finite bounds, expected counterexample and corresponding Haskell
+tests. This CI job runs separately from the package build.
+
 Change `package.yaml` before editing the generated descriptor. Stack 3.11.1
 bundles Hpack 0.39.6. Regenerate the descriptor with
 `stack --lock-file error-on-write --hpack-force config build-files` and review

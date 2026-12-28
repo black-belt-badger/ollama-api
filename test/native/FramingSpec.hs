@@ -2,6 +2,7 @@
 
 module FramingSpec (spec) where
 
+import Control.Monad (forM_)
 import qualified Data.ByteString as BS
 import qualified Data.ByteString.Char8 as Char8
 import NativeTestSupport (fixtureModel, just, right)
@@ -29,6 +30,27 @@ spec = do
       frameNext exact "\n" `shouldBe` Right (Frame "abcd" "")
       frameNext exact "e\n" `shouldBe` Left (RecordTooLarge 4)
       frameNext start "abcde\n" `shouldBe` Left (RecordTooLarge 4)
+
+    it "drains the Quint exact-limit witness one frame at a time" $ do
+      policy <- just (positiveByteCount 1)
+      let fresh = startFraming policy
+      exact <- needInput (frameNext fresh "x")
+      frameNext exact "" `shouldBe` Right (NeedInput exact)
+      frameNext exact "\n\n\r" `shouldBe` Right (Frame "x" "\n\r")
+      frameNext fresh "\n\r" `shouldBe` Right (Frame "" "\r")
+      final <- needInput (frameNext fresh "\r")
+      finishFraming final `shouldBe` Just "\r"
+      frameNext exact "\r\n" `shouldBe` Left (RecordTooLarge 1)
+
+    it "matches an LF split for every bounded input, limit and chunk partition" $ do
+      let inputs = [word | size <- [0 .. 4], word <- sequence (replicate size "x\r\n")]
+          cases = [(word, pieces) | word <- inputs, pieces <- partitions word]
+      length cases `shouldBe` 3422
+      forM_ [1 .. 3] $ \cap -> do
+        policy <- just (positiveByteCount cap)
+        forM_ cases $ \(word, pieces) ->
+          (cap, pieces, replay policy (map Char8.pack pieces))
+            `shouldBe` (cap, pieces, splitAtLF cap word)
 
     it "applies protocol completion, EOF and caller stop before buffering trailing records" $ do
       model <- fixtureModel
@@ -59,3 +81,35 @@ spec = do
 needInput :: Either FrameError FrameStep -> IO Framer
 needInput (Right (NeedInput framer)) = pure framer
 needInput result = fail ("expected a partial frame, got " <> show result)
+
+-- Take each possible nonempty first chunk, then optionally insert one empty read.
+partitions :: String -> [[String]]
+partitions word = do
+  chunks <- cuts word
+  chunks : [take i chunks ++ "" : drop i chunks | i <- [0 .. length chunks]]
+  where
+    cuts [] = [[]]
+    cuts bytes = [take n bytes : rest | n <- [1 .. length bytes], rest <- cuts (drop n bytes)]
+
+type Outcome = ([BS.ByteString], Either FrameError (Maybe BS.ByteString))
+
+-- The alphabet is ASCII, so every character represents one byte.
+splitAtLF :: Int -> String -> Outcome
+splitAtLF cap = go []
+  where
+    go seen bytes = case break (== '\n') bytes of
+      (record, _) | length record > cap -> (seen, Left (RecordTooLarge cap))
+      ("", "") -> (seen, Right Nothing)
+      (record, "") -> (seen, Right (Just (Char8.pack record)))
+      (record, _ : rest) -> go (seen ++ [Char8.pack record]) rest
+
+replay :: PositiveByteCount -> [BS.ByteString] -> Outcome
+replay policy = go [] fresh
+  where
+    fresh = startFraming policy
+    go seen framer [] = (seen, Right (finishFraming framer))
+    go seen framer (chunk : chunks) = case frameNext framer chunk of
+      Left problem -> (seen, Left problem)
+      Right (NeedInput partial) -> go seen partial chunks
+      Right (Frame record suffix) ->
+        go (seen ++ [record]) fresh (if BS.null suffix then chunks else suffix : chunks)
