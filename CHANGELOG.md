@@ -1,11 +1,11 @@
-# Development changelog
+# Changelog
 
-These versions record development history before the first Hackage upload.
+Versions before 0.1.3.0 record pre-Hackage development history.
 
 ## 0.1.3.0
 
-Confirmed version for the first Hackage release. The published API and
-behavior will establish the compatibility baseline.
+Published on 23 December 2026. This first Hackage release established the
+[public API and behavior baseline](https://hackage.haskell.org/package/ollama-api-0.1.3.0).
 
 - Reject misplaced leap seconds in process expiry times and accept hour-only
   offsets consistently across supported time versions.

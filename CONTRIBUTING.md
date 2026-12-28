@@ -1,9 +1,11 @@
 # Contributing to ollama-api
 
-Use a focused branch, discuss substantial API changes in an issue, and state the
-observable change and how you tested it in the pull request. For protocol
-changes, cite the upstream source or version and include accepted and
-rejected offline fixtures.
+Follow the [workflow from issue to main](.agents/workflow-v1.md). Discuss
+substantial API changes in an issue. Identify the caller, expected result,
+counterexample and agreed stopping point.
+Check for existing work and verify the numbered branch in the issue's
+Development section before editing. For protocol changes, cite the upstream
+source or version and include accepted and rejected offline fixtures.
 
 ## Find the relevant material
 
@@ -15,14 +17,15 @@ rejected offline fixtures.
 - Use the [public API guide](docs/user/public-api-guide.md) and
   [tested cookbook](docs/user/cookbook.md) for downstream usage. Keep runnable
   examples in `examples/` and use public imports and synthetic responses.
+  [#61](https://github.com/black-belt-badger/ollama-api/issues/61) records
+  the manual, cookbook and Haddock requirements.
 - Use [local verification](#local-verification) to build the package and
   test the patch. In the PR, link the issue and report the tested revision,
   commands, results, and remaining gaps. Cite the tested archive's digest
   when describing distribution results.
-- Use the [release state](.agents/present.md) to find integration and
-  verification evidence. [#25](https://github.com/black-belt-badger/ollama-api/issues/25)
-  owns release decisions. [#61](https://github.com/black-belt-badger/ollama-api/issues/61)
-  owns the public manual, cookbook, and Haddock reader journey.
+- Use the [release status](.agents/present.md#release-status) for the published
+  baseline. The [Haskell reviewer brief](.agents/agents/haskell-reviewer.md)
+  covers public API compatibility and missing regression cases.
 
 ## Assistant setup
 
@@ -43,7 +46,8 @@ commands below work directly in a shell.
 
 ## Reconcile project state
 
-Preview before proposing any tracker or documentation update:
+Start with a read-only [sync-project-state](.agents/skills/sync-project-state/SKILL.md)
+preview.
 
 1. Select the issue or revision range, pin the integration revision, and
    read the owning decisions, merged PRs and verification records.
@@ -51,12 +55,33 @@ Preview before proposing any tracker or documentation update:
    `main`, and published behavior from the artifact available on its
    stated channel. Record the date of any live observation. Keep missing
    approvals or evidence explicit.
-3. Report each discrepancy with both sources, the destination and the
-   proposed correction. Keep decisions with the maintainer and provide
-   the preview for review before making tracker changes.
+3. Show both sources, the proposed correction and its destination.
+   Submit the preview for review before making tracker changes.
+4. Before an authorized edit, recheck both records. Read back the result
+   and repeat the comparison. Skip equivalent evidence and leave unresolved
+   decisions with the maintainer.
 
-The [release-state audit](.agents/present.md) applies this workflow
-to the paired Hackage release.
+For an example, see the [release check for #153](.agents/past.md#december-28--checking-the-published-api).
+
+## Check the Chat example
+
+Follow the [downstream Cabal example](docs/user/public-api-guide.md#run-the-downstream-example)
+in the unpacked source to run `cabal run exe:ollama-api-reader` in a separate
+application. The [reader](examples/Reader.hs) and [fixture](examples/QuickstartCheck.hs)
+use public imports from `Ollama.Native.Contracts` and `Ollama.Native.Operations`.
+With the same `prepareChat` request, compare these results.
+
+| HTTP status | Supplied bytes | What the caller observes |
+| --- | --- | --- |
+| 200 | `helloFixture` | The assistant text is `Hello!`. |
+| 200 | `"not JSON"` | `singleResponse` accepts the status. `interpretBody` fails with `MalformedResponse`. |
+| 418 | `"not JSON"` | `singleResponse` returns `Left (UnexpectedStatus 418)` before any decoding. |
+
+The example defines `BodyRejected` for the 200 failure and `StatusRejected`
+for the 418 failure. The pure library interprets a supplied status and bytes.
+The caller or Client executes HTTP. The [local verifier](#local-verification)
+runs the packaged reader and checks its output. See the [passing GHC 9.10.3 run](https://github.com/black-belt-badger/ollama-api/actions/runs/51340978065/job/158611863325)
+at the release revision.
 
 ## Local verification
 
@@ -98,9 +123,8 @@ one with `cabal sdist`. The checks cover four kinds of failure.
 - Frozen source, import policy and package registration checks guard
   legacy compatibility, module visibility and the pure library's dependencies.
 - The independent consumer builds and runs against the extracted library.
-  Compiler probes exercise public imports and hidden modules. The paired
-  release workflow will replace duplicated consumer behavior coverage once
-  the actual Client passes against the exact API candidate. [Issue #78](https://github.com/black-belt-badger/ollama-api/issues/78)
+  Compiler probes exercise public imports and hidden modules. [Issue #78](https://github.com/black-belt-badger/ollama-api/issues/78)
+  describes the coverage needed before retiring duplicate consumer tests.
 
 To exercise archive fixtures without a full build, run:
 
@@ -314,11 +338,10 @@ imports. Keep provider credentials and user data out of fixtures.
 
 ### Compatibility policy
 
-The first Hackage release is `0.1.3.0`. Its published public API and
-observable behavior establish the compatibility baseline for subsequent
-Hackage releases. Review later changes against the relevant published
-versions and apply the Haskell Package Versioning Policy. Record the
-release commit and exact source archive SHA-256 with the first publication.
+The [first Hackage release](.agents/present.md#release-status), `0.1.3.0`,
+established the compatibility baseline for the public API and observable
+behavior. Compare later changes with the relevant published versions and
+apply the Haskell Package Versioning Policy. [Baseline decision](https://github.com/black-belt-badger/ollama-api/issues/131)
 
 ### Development history
 
@@ -372,8 +395,24 @@ System One, Web and the moved test.
 The historical `v0.1.2.0` tag identifies
 `7ae3f6960228edb0bfdff87c26614ed2937964bf`.
 
-Contributors can build and inspect the candidate and report the tested
-SHA, checks and failures in the PR. Maintainers check each required job
-on that SHA before integration. See [#25](https://github.com/black-belt-badger/ollama-api/issues/25)
-for maintainer approval of candidate upload and the separate approval
-for final publication and tagging.
+### Handoff
+
+Report [CI results](#reproduce-a-ci-job) for the PR head and proposed merge
+separately. Before an authorized merge, record the tree from
+`git merge-tree --write-tree "$base" "$head"` only on exit 0. Review it
+against the base. If either SHA moves, repeat the review and affected checks.
+
+After integration, set `result` to the landed SHA reported by the merged PR.
+Check the tree and parents against the [agreement](.agents/workflow-v1.md)
+and confirm reachability from the refreshed target.
+
+```sh
+git fetch origin main
+git show -s --format='%H %T %P' "$result"
+git merge-base --is-ancestor "$result" origin/main
+```
+
+Check for later reversals. Link the push run and attempt on that exact
+commit, list missing acceptance evidence and name the next owner.
+Candidate upload and permanent publication with tagging require separate
+owner approvals.

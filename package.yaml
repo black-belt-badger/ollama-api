@@ -42,6 +42,10 @@ extra-doc-files:
   - docs/user/cookbook.md
   - docs/user/public-api-guide.md
   - .agents/HARNESS.md
+  - .agents/workflow-v1.md
+  - .agents/agents/haskell-reviewer.md
+  - .agents/skills/codex-haskell-api-review/SKILL.md
+  - .agents/skills/sync-project-state/SKILL.md
   - docs/developer/architecture/ollama-server-compatibility.md
   - docs/developer/architecture/README.md
   - docs/developer/architecture/coverage.md

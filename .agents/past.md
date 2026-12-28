@@ -79,3 +79,53 @@ string when the server serializes a prompted single Generate reply and
 keeps the existing terminal fallbacks for explicit Cloud proxying, direct
 Cloud, residency probes and streaming.
 [Contract evidence](../docs/developer/architecture/README.md#3-missing-and-empty-terminal-response)
+
+## December 23 — First Hackage release
+
+On [10 December 2026](https://github.com/black-belt-badger/ollama-api/issues/25#issuecomment-7570720825)
+the public Hackage pages for the API and Client returned HTTP 404.
+The three local archives built together, but a consumer still needed local
+packages. On 23 December the [candidate check](https://github.com/black-belt-badger/ollama-api/issues/91#issuecomment-7995374738)
+also found an older download at the plain candidate URL. Those observations
+predate permanent publication.
+
+The [baseline decision](https://github.com/black-belt-badger/ollama-api/issues/131)
+kept GitHub-only `v0.1.2.0` as development history. On 23 December 2026
+[#91](https://github.com/black-belt-badger/ollama-api/issues/91#issuecomment-7999290543)
+recorded the permanent 0.1.3.0 archive and a consumer built from the public
+index with an empty store. Documentation was still pending at that check.
+The [later Haddock and Contents check](https://github.com/black-belt-badger/ollama-api/issues/91#issuecomment-7999709384)
+completed #91. The [release record in #25](https://github.com/black-belt-badger/ollama-api/issues/25)
+confirmed publication of all three packages, superseding the earlier hold.
+
+## December 28 — Checking the published API
+
+On 28 December 2026 [#153](https://github.com/black-belt-badger/ollama-api/issues/153)
+asked whether a contributor could find the baseline from `AGENTS.md`.
+The [archived guidance](https://github.com/black-belt-badger/ollama-api/blob/fb718dbacd25f9a1ae3507c7bc15da5aafd61962/.agents/present.md#L41-L56)
+still said delivery was pending. A fresh Hackage download matched the
+[release SHA-256](present.md#release-status) from #91. The tag and `main`
+both resolved to `fb718dbacd25f9a1ae3507c7bc15da5aafd61962`.
+
+At that revision the [GHC 9.10.3 push job](https://github.com/black-belt-badger/ollama-api/actions/runs/51340978065/job/158611863325)
+ran [`./tools/verify-release`](../CONTRIBUTING.md#local-verification).
+The [local replay](../CONTRIBUTING.md#review-a-source-archive) supplied the
+downloaded tarball via `OLLAMA_VERIFY_SDIST`. Both runs passed all 186 native
+and 29 legacy examples in the checkout and extraction, along with Haddock,
+the independent consumer and import probes.
+
+Running the [Chat reader](../CONTRIBUTING.md#check-the-chat-example) with
+Cabal against the downloaded source reproduced `Hello!` and both failures.
+With the same invalid bytes, 200 gave `MalformedResponse` and 418 gave
+`UnexpectedStatus 418` before decoding.
+
+The [API review](agents/haskell-reviewer.md#public-api-review) for #153
+found only documentation additions in the package manifest. The 19 exposed
+modules, exports, instances, dependency bounds and error precedence stayed
+the same. In particular, `ProtocolError` and `UnexpectedStatus` still derive
+`Eq` and `Show`. A second comparison of [current guidance](present.md#release-status)
+with #91, #25 and the same archive found no further release correction.
+
+The agreed stopping point was a checked draft PR. See the review linked
+from #153 for the proposed SHA and results. The maintainer decides whether
+to merge. Any resulting `main` revision needs its own push checks.

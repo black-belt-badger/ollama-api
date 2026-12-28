@@ -6,7 +6,8 @@ exact body bytes. Then use the actual HTTP status to select the reply rule
 paired with that request. Use [ollama-client](https://github.com/black-belt-badger/ollama-client)
 for managed HTTP, credentials, streaming reads and upload sources.
 
-Development version 0.1.3.0 by Marek Dudek, licensed under the [MIT licence](https://github.com/black-belt-badger/ollama-api/blob/444d0eaa0ebc7ccc7e1ac2a856636743a1817797/LICENSE).
+[ollama-api 0.1.3.0 on Hackage](https://hackage.haskell.org/package/ollama-api-0.1.3.0)
+by Marek Dudek, licensed under the [MIT licence](https://github.com/black-belt-badger/ollama-api/blob/444d0eaa0ebc7ccc7e1ac2a856636743a1817797/LICENSE).
 The [source archive](https://github.com/black-belt-badger/ollama-api/blob/444d0eaa0ebc7ccc7e1ac2a856636743a1817797/CONTRIBUTING.md#review-a-source-archive) ships the
 manual and examples. To read them offline, open `docs/user/README.md` in the unpacked archive.
 
@@ -76,7 +77,8 @@ accommodate the compiler's bundled `template-haskell`.
 ## Documentation
 
 - [User manual](https://github.com/black-belt-badger/ollama-api/blob/444d0eaa0ebc7ccc7e1ac2a856636743a1817797/docs/user/README.md)
-- [Present requirements](https://github.com/black-belt-badger/ollama-api/blob/444d0eaa0ebc7ccc7e1ac2a856636743a1817797/.agents/present.md) and [architecture](https://github.com/black-belt-badger/ollama-api/blob/444d0eaa0ebc7ccc7e1ac2a856636743a1817797/docs/developer/architecture/README.md)
+- [Current requirements and release status on main](https://github.com/black-belt-badger/ollama-api/blob/main/.agents/present.md)
+- [Architecture](https://github.com/black-belt-badger/ollama-api/blob/444d0eaa0ebc7ccc7e1ac2a856636743a1817797/docs/developer/architecture/README.md)
 - [Documentation index](https://github.com/black-belt-badger/ollama-api/blob/444d0eaa0ebc7ccc7e1ac2a856636743a1817797/docs/README.md)
 
 For maintenance enquiries, contact [Marek Dudek](mailto:marek.dudek@gmail.com).
