@@ -1,0 +1,8 @@
+name: ollama-framing-check
+version: 0.1.0.0
+executables:
+  check-framing:
+    main: Main.hs
+    source-dirs: app
+    ghc-options: -Wall -Wcompat -Werror
+    dependencies: [base, aeson, arkalos-quint, bytestring, process]

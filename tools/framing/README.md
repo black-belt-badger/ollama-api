@@ -1,21 +1,37 @@
 # Checking incremental NDJSON framing
 
-Run the [same check as CI](../check-framing.py) from a Git checkout on Linux
-x86-64 with Python 3.12+, Java 21, curl and tar.
+Run the [same check as CI](../check-framing) from a Git checkout on Linux
+x86-64 with Stack 3.11.1, GHC 9.10.3, Java 21, curl and tar.
 
 ```sh
-python3 tools/check-framing.py
+./tools/check-framing
 ```
 
 The first run downloads [Quint 0.35.1](https://github.com/quint-co/quint/releases/tag/v0.35.1)
 and [Apalache 0.62.4](https://github.com/apalache-mc/apalache/releases/tag/v0.62.4)
-into `.stack-work/framing-tools`. For offline use, point `QUINT_TOOLS_DIR` at a
+into `$XDG_CACHE_HOME/arkalos-quint (normally ~/.cache/arkalos-quint)`. For offline use, point `QUINT_TOOLS_DIR` at a
 directory containing the two release assets, `quint-linux-amd64` and
 `apalache.tgz`. The runner checks both SHA-256 digests on every run. Quint
 compiles [Framing.qnt](Framing.qnt) to temporary TLA+ through a local
 Apalache server. The bundle pins the TLC explicit-state checker. The
-[framing job](../../.github/workflows/ci.yml) runs separately from Stack and
-Cabal. The package has no dependency on these tools.
+[framing job](../../.github/workflows/ci.yml) uses its own Stack project. The package has no dependency on these tools.
+
+## Shared runner pin
+
+The tools-only [Stack project](stack.yaml) verifies the SHA-256 of the bundled
+Arkalos package. Public CI and clean clones can build without credentials.
+To reproduce the archive from an authorized Arkalos checkout, run from
+the Ollama API repository root:
+
+```sh
+pin=356958c34b7ed3a9fb938da327cd275a0cf49302
+git -C "$ARKALOS_CHECKOUT" archive --mtime=2000-01-01T00:00:00Z \
+  --prefix=arkalos-quint/ "$pin:tools/arkalos-quint" | gzip -n > /tmp/arkalos-quint.tar.gz
+cmp /tmp/arkalos-quint.tar.gz tools/framing/vendor/arkalos-quint-356958c.tar.gz
+```
+
+Set `EXPECTED_SHA` to require a clean checkout at the exact full revision.
+The two replay checks compare every input and output row in order.
 
 ## Bound and caller
 

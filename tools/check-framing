@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+set -euo pipefail
+IFS=$'\n\t'
+
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
+exec stack --stack-yaml tools/framing/stack.yaml --lock-file error-on-write run check-framing

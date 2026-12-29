@@ -212,7 +212,7 @@ verifier's seed and ignore `.hspec`. The verifier also clears inherited
 `HSPEC_*` environment settings for both test runs.
 List new native test modules in `package.yaml` so Cabal ships them.
 
-For the bounded NDJSON framing check, run `python3 tools/check-framing.py`
+For the bounded NDJSON framing check, run `./tools/check-framing`
 from a Git checkout. See `tools/framing/README.md` for the pinned Quint and
 TLC tools, finite bounds, expected counterexample and corresponding Haskell
 tests. This CI job runs separately from the package build.
