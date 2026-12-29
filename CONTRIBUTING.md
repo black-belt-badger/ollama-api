@@ -29,6 +29,9 @@ source or version and include accepted and rejected offline fixtures.
 
 ## Assistant setup
 
+See [human decisions and agent reviews](.agents/HARNESS.md#human-decisions-and-agent-reviews)
+for approval authority, review evidence and future delegation.
+
 The shared entry point is [AGENTS.md](AGENTS.md). Codex reads it directly,
 Claude Code and Gemini CLI import it through [CLAUDE.md](CLAUDE.md) and
 [GEMINI.md](GEMINI.md), and GitHub Copilot follows its

@@ -3,6 +3,37 @@
 Follow the [workflow from issue to main](workflow-v1.md) and use the
 [contributor checks](../CONTRIBUTING.md#local-verification) for this package.
 
+## Human decisions and agent reviews
+
+Marek is the sole human maintainer participating in the Ollama API workflow.
+He holds all human approval authority. There are currently no other human
+contributors or delegated approvals.
+
+Record Marek’s decision, scope and stopping point on the owning issue. Agents
+can investigate, implement, test and prepare a handoff within that authority.
+Return to Marek if the requirement, risk, scope or decision owner changes.
+Starting or resuming parked work, merging, running hosted checks and publishing
+each need his authorization. For releases, follow the package’s separate
+candidate upload, publication and tagging decisions. If Marek requests a draft
+PR, stop at the draft even when all checks pass.
+
+Independent agent reviews provide technical evidence. Follow the
+[Haskell reviewer brief](agents/haskell-reviewer.md). Where both contract
+and failure reviews are required, use distinct reviewers on the same candidate
+and dependency pins. In the PR, link the owning decision and record the base,
+head, applicable pins, each reviewer’s identity, role, verdict, commands or
+evidence, findings and remaining gaps. Recheck affected evidence when inputs
+change. Record integration, push CI on the landed commit, downstream acceptance
+and publication as each is verified.
+
+When a human contributor joins, record their name and role here. Marek retains
+approval authority until he expressly delegates it. Date that decision on the
+owning issue, naming the person, projects, permitted decisions, limits and
+decisions reserved to Marek. Link the decision here and record later changes
+or withdrawals in both places.
+
+## Requirements and project history
+
 Read [present](present.md) before changing behavior. It holds the effective product,
 compatibility, tooling and release requirements, known limitations and accepted
 work awaiting delivery. Update it when any of those change.
