@@ -3,7 +3,8 @@
 Before editing, read the [contributor guide](CONTRIBUTING.md). Follow the
 [workflow from issue to main](.agents/workflow-v1.md) up to the agreed
 stopping point. Use the [working agreement](.agents/HARNESS.md) for project
-memory and handoff. In a checkout, read the Haskell and Bash rules in
+memory and handoff, including [human decisions and agent reviews](.agents/HARNESS.md#human-decisions-and-agent-reviews).
+In a checkout, read the Haskell and Bash rules in
 `.agents/rules/code-style/` before changing those files.
 
 - Start with the [published API baseline](.agents/present.md#release-status)
