@@ -5,18 +5,18 @@
 
 packages:
 - completed:
-    commit: 02d63f3f3cf172bf05787c3a585bf766f1951017
+    commit: cc4356b55854d5daab1cca5e33d0de0033c88d1b
     git: https://github.com/black-belt-badger/haskell-verification-tools.git
-    name: arkalos-quint
+    name: quint-tlc
     pantry-tree:
-      sha256: 0819474d6932ac6f69f1ddbd205113c5cbdae053f605d215891274196764d653
-      size: 347
-    subdir: arkalos-quint
+      sha256: bad9c681a3c1b7d0103c10f1bd831f4611640d1ecf3dee1461be7c1a941a8080
+      size: 353
+    subdir: quint-tlc
     version: 0.1.0.0
   original:
-    commit: 02d63f3f3cf172bf05787c3a585bf766f1951017
+    commit: cc4356b55854d5daab1cca5e33d0de0033c88d1b
     git: https://github.com/black-belt-badger/haskell-verification-tools.git
-    subdir: arkalos-quint
+    subdir: quint-tlc
 snapshots:
 - completed:
     sha256: 41f9239dc333bda1509499cc8449dd196a10b2c78cb0a0ceed63a0eedb2bea2c

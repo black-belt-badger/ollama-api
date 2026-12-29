@@ -4,5 +4,5 @@ require-stack-version: "== 3.11.1"
 packages: [.]
 extra-deps:
   - git: https://github.com/black-belt-badger/haskell-verification-tools.git
-    commit: 02d63f3f3cf172bf05787c3a585bf766f1951017
-    subdirs: [arkalos-quint]
+    commit: cc4356b55854d5daab1cca5e33d0de0033c88d1b
+    subdirs: [quint-tlc]

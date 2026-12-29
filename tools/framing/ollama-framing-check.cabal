@@ -17,8 +17,8 @@ executable check-framing
   ghc-options: -threaded -Wall -Wcompat -Werror
   build-depends:
       aeson
-    , arkalos-quint
     , base
     , bytestring
     , process
+    , quint-tlc
   default-language: Haskell2010

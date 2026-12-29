@@ -2,7 +2,6 @@
 
 module Main (main) where
 
-import Arkalos.Quint
 import Control.Monad (unless)
 import Data.Aeson (Value, eitherDecodeStrict', withObject, (.:))
 import Data.Aeson.Types (Parser, parseEither)
@@ -10,6 +9,7 @@ import qualified Data.ByteString.Char8 as BS
 import System.Environment (lookupEnv)
 import System.Exit (ExitCode(..), die)
 import System.Process (readProcess)
+import Verification.Quint
 
 type Bytes = [Int]
 
