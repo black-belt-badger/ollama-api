@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+set -euo pipefail
+IFS=$'\n\t'
+
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
+# Hpack may regenerate a tracked manifest during Stack startup.
+if [[ -v EXPECTED_SHA ]]; then
+  revision=$(git rev-parse HEAD)
+  changes=$(git status --porcelain --untracked-files=normal)
+  if [[ "$revision" != "$EXPECTED_SHA" || -n "$changes" ]]; then
+    echo "The checkout does not match the requested clean revision" >&2
+    exit 1
+  fi
+fi
+exec stack --stack-yaml tools/framing/stack.yaml --lock-file error-on-write run check-framing

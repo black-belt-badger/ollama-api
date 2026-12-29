@@ -17,7 +17,7 @@ jobs:
   framing:
     name: NDJSON framing (Quint and TLC, ${{ matrix.revision }})
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -27,17 +27,25 @@ jobs:
         with:
           ref: ${{ matrix.revision == 'head' && github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
+      - uses: haskell-actions/setup@0f8e8c99d88aeb3fbfd523f1ef2c6f762d10d64d # v2.12.1
+        with:
+          ghc-version: '9.10.3'
+          stack-version: '3.11.1'
+          enable-stack: true
+          cabal-update: false
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
-          path: .stack-work/framing-tools
-          key: framing-linux-amd64-quint-0.35.1-apalache-0.62.4
+          path: |
+            ~/.cache/arkalos-quint
+            ~/.stack/snapshots
+          key: framing-linux-amd64-ghc-9.10.3-stack-3.11.1-${{ hashFiles('tools/framing/stack.yaml.lock', 'tools/framing/package.yaml') }}
       - name: Check chunk partitions and the LF fault
         env:
           EXPECTED_SHA: ${{ matrix.revision == 'head' && github.event.pull_request.head.sha || github.sha }}
         run: |
           export JAVA_HOME="$JAVA_HOME_21_X64"
           export PATH="$JAVA_HOME/bin:$PATH"
-          python3 tools/check-framing.py
+          ./tools/check-framing
 
   cabal-ghc-92:
     name: Cabal GHC 9.2.8 (${{ matrix.revision }})
