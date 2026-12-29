@@ -1,6 +1,7 @@
 module Main (main) where
 
-import Control.Exception (bracket, bracket_)
+import Control.Concurrent (forkFinally, killThread, newEmptyMVar, putMVar, takeMVar, threadDelay)
+import Control.Exception (AsyncException (ThreadKilled), bracket, bracket_, fromException)
 import Control.Monad (forM_, unless, when)
 import qualified Data.ByteString as BS
 import qualified Data.ByteString.Char8 as B8
@@ -13,9 +14,12 @@ import System.Environment
 import System.Exit
 import System.FilePath
 import System.IO
+import System.IO.Error (catchIOError, isDoesNotExistError)
+import System.Posix.Signals (nullSignal, signalProcess)
 import System.Posix.Files (createLink, createSymbolicLink)
 import System.Posix.Temp (mkdtemp)
 import System.Process
+import System.Timeout (timeout)
 import Text.Printf (printf)
 
 package :: String
@@ -70,9 +74,38 @@ copyTree :: FilePath -> FilePath -> IO ()
 copyTree src dst = callProcess "cp" ["-R","--",src,dst]
 
 redirect :: FilePath -> [String] -> FilePath -> IO ()
-redirect cmd args dest = withBinaryFile dest WriteMode $ \h -> do
-  (_,_,_,p) <- createProcess (proc cmd args){std_out=UseHandle h}
-  waitForProcess p >>= \code -> require (code == ExitSuccess) (cmd ++ " failed")
+redirect cmd args dest = withBinaryFile dest WriteMode $ \h ->
+  withCreateProcess (proc cmd args){std_out=UseHandle h} $ \_ _ _ child -> do
+    code <- waitForProcess child
+    require (code == ExitSuccess) (cmd ++ " failed")
+
+-- The child publishes its PID before sleeping. Cancel only the parent
+-- action and require the OS to report the child gone, including reaping.
+checkRedirectCancellation :: FilePath -> IO ()
+checkRedirectCancellation work = do
+  let ready = work </> "redirect.pid"
+      command = "echo $$ > \"$1\" && exec sleep 15"
+      action = redirect "sh" ["-c",command,"redirect",ready] (work </> "redirect.out")
+      awaitPid = do
+        exists <- doesFileExist ready
+        contents <- if exists then B8.readFile ready else pure B8.empty
+        case B8.readInt contents of
+          Just (pid, rest) | rest == B8.pack "\n" -> pure (fromIntegral pid)
+          _ -> threadDelay 10000 >> awaitPid
+      awaitExit pid = do
+        alive <- catchIOError (signalProcess nullSignal pid >> pure True) $ \err ->
+          if isDoesNotExistError err then pure False else ioError err
+        when alive (threadDelay 10000 >> awaitExit pid)
+  finished <- newEmptyMVar
+  completed <- timeout 5000000 $
+    bracket (forkFinally action (putMVar finished)) killThread $ \worker -> do
+      pid <- awaitPid
+      killThread worker
+      outcome <- takeMVar finished
+      case outcome of
+        Left err | fromException err == Just ThreadKilled -> awaitExit pid
+        _ -> fail "Redirect did not propagate cancellation"
+  require (completed == Just ()) "Redirect cancellation or child reaping timed out"
 
 setting :: String -> IO (Maybe String)
 setting key = do
@@ -126,10 +159,11 @@ prepareHackageDocs checker raw destination = do
 
 archiveFixtures :: FilePath -> IO ()
 archiveFixtures checker = do
-  callProcess checker ["archive-fixtures"]
+  callProcess "timeout" ["--kill-after=5s", "90s", checker, "archive-fixtures"]
   driver <- getExecutablePath
   temporary <- getTemporaryDirectory
   bracket (mkdtemp (temporary </> "haddock-fixtures.")) removePathForcibly $ \work -> do
+    checkRedirectCancellation work
     let top = package ++ "-docs"
         fixture = work </> "input" </> "candidate"
         tree = fixture </> top
