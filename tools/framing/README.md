@@ -9,7 +9,7 @@ x86-64 with Stack 3.11.1, GHC 9.10.3, Java 21, curl and tar.
 
 The first run downloads [Quint 0.35.1](https://github.com/quint-co/quint/releases/tag/v0.35.1)
 and [Apalache 0.62.4](https://github.com/apalache-mc/apalache/releases/tag/v0.62.4)
-into `$XDG_CACHE_HOME/arkalos-quint (normally ~/.cache/arkalos-quint)`. For offline use, point `QUINT_TOOLS_DIR` at a
+into `$XDG_CACHE_HOME/arkalos-quint` (normally `~/.cache/arkalos-quint`). For offline use, point `QUINT_TOOLS_DIR` at a
 directory containing the two release assets, `quint-linux-amd64` and
 `apalache.tgz`. The runner checks both SHA-256 digests on every run. Quint
 compiles [Framing.qnt](Framing.qnt) to temporary TLA+ through a local
@@ -70,8 +70,7 @@ stack test ollama-api:test:ollama-api-native-test --test-arguments='--ignore-dot
 
 The full search must finish with **61,245 distinct states** and an empty
 queue. Only EOF and error states can stutter. Review any coverage change
-before updating the expected count. The runner prints the revision,
-versions, counts, both traces and elapsed time. It uses one worker,
+before updating the expected count. The verifier prints the revision, state counts and both traces. It uses one worker,
 fingerprint polynomial 0 and seed 154.
 
 Both traces use cap 1 and chunks `["x", "", "\n\n\r"]`. The correct reader
