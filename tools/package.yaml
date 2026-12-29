@@ -17,6 +17,7 @@ dependencies:
 
 executables:
   verify-release:
+    ghc-options: -threaded
     main: VerifyRelease.hs
     source-dirs: verification
     other-modules: []

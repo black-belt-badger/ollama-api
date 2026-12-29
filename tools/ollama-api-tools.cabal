@@ -41,7 +41,7 @@ executable verify-release
   main-is: VerifyRelease.hs
   hs-source-dirs:
       verification
-  ghc-options: -Wall -Wcompat -Werror
+  ghc-options: -Wall -Wcompat -Werror -threaded
   build-depends:
       base ==4.20.*
     , bytestring
