@@ -5,17 +5,18 @@
 
 packages:
 - completed:
-    filepath: vendor/arkalos-quint-356958c.tar.gz
+    commit: 02d63f3f3cf172bf05787c3a585bf766f1951017
+    git: https://github.com/black-belt-badger/haskell-verification-tools.git
     name: arkalos-quint
     pantry-tree:
-      sha256: 9d5939ae7a7149bc4979a3d472c771b031eff392ca6f5100f745061782fe20af
+      sha256: 0819474d6932ac6f69f1ddbd205113c5cbdae053f605d215891274196764d653
       size: 347
-    sha256: ea45afca63260c29c0d3710b152276dfff1f64cb86098516e0aa067dbb3298d7
-    size: 5784
+    subdir: arkalos-quint
     version: 0.1.0.0
   original:
-    filepath: vendor/arkalos-quint-356958c.tar.gz
-    sha256: ea45afca63260c29c0d3710b152276dfff1f64cb86098516e0aa067dbb3298d7
+    commit: 02d63f3f3cf172bf05787c3a585bf766f1951017
+    git: https://github.com/black-belt-badger/haskell-verification-tools.git
+    subdir: arkalos-quint
 snapshots:
 - completed:
     sha256: 41f9239dc333bda1509499cc8449dd196a10b2c78cb0a0ceed63a0eedb2bea2c

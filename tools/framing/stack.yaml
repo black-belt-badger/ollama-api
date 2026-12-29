@@ -3,6 +3,6 @@ compiler: ghc-9.10.3
 require-stack-version: "== 3.11.1"
 packages: [.]
 extra-deps:
-  # black-belt-badger/arkalos@356958c34b7ed3a9fb938da327cd275a0cf49302, tools/arkalos-quint only
-  - archive: vendor/arkalos-quint-356958c.tar.gz
-    sha256: ea45afca63260c29c0d3710b152276dfff1f64cb86098516e0aa067dbb3298d7
+  - git: https://github.com/black-belt-badger/haskell-verification-tools.git
+    commit: 02d63f3f3cf172bf05787c3a585bf766f1951017
+    subdirs: [arkalos-quint]

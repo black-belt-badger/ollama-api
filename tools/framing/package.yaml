@@ -4,5 +4,5 @@ executables:
   check-framing:
     main: Main.hs
     source-dirs: app
-    ghc-options: -Wall -Wcompat -Werror
+    ghc-options: -threaded -Wall -Wcompat -Werror
     dependencies: [base, aeson, arkalos-quint, bytestring, process]
