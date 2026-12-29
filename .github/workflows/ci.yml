@@ -36,9 +36,9 @@ jobs:
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: |
-            ~/.cache/arkalos-quint
+            ~/.cache/quint-tlc
             ~/.stack/snapshots
-          key: framing-linux-amd64-ghc-9.10.3-stack-3.11.1-${{ hashFiles('tools/framing/stack.yaml.lock', 'tools/framing/package.yaml') }}
+          key: framing-quint-tlc-linux-amd64-ghc-9.10.3-stack-3.11.1-${{ hashFiles('tools/framing/stack.yaml.lock', 'tools/framing/package.yaml') }}
       - name: Check chunk partitions and the LF fault
         env:
           EXPECTED_SHA: ${{ matrix.revision == 'head' && github.event.pull_request.head.sha || github.sha }}

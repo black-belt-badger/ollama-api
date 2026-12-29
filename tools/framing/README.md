@@ -9,7 +9,7 @@ x86-64 with Stack 3.11.1, GHC 9.10.3, Java 21, curl and tar.
 
 The first run downloads [Quint 0.35.1](https://github.com/quint-co/quint/releases/tag/v0.35.1)
 and [Apalache 0.62.4](https://github.com/apalache-mc/apalache/releases/tag/v0.62.4)
-into `$XDG_CACHE_HOME/arkalos-quint` (normally `~/.cache/arkalos-quint`). For offline use, point `QUINT_TOOLS_DIR` at a
+into `$XDG_CACHE_HOME/quint-tlc` (normally `~/.cache/quint-tlc`). For offline use, point `QUINT_TOOLS_DIR` at a
 directory containing the two release assets, `quint-linux-amd64` and
 `apalache.tgz`. The runner checks both SHA-256 digests on every run. Quint
 compiles [Framing.qnt](Framing.qnt) to temporary TLA+ through a local
@@ -18,8 +18,8 @@ Apalache server. The bundle pins the TLC explicit-state checker. The
 
 ## Shared runner pin
 
-The [tools-only Stack project](stack.yaml) pins `arkalos-quint` by full Git commit
-from the [public verification tools repository](https://github.com/black-belt-badger/haskell-verification-tools).
+The [tools-only Stack project](stack.yaml) pins
+[`quint-tlc` at `cc4356b`](https://github.com/black-belt-badger/haskell-verification-tools/tree/cc4356b55854d5daab1cca5e33d0de0033c88d1b/quint-tlc).
 The lock records the package tree. The verifier uses the threaded runtime for
 the runner's bounded subprocess waits.
 

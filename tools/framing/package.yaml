@@ -5,4 +5,4 @@ executables:
     main: Main.hs
     source-dirs: app
     ghc-options: -threaded -Wall -Wcompat -Werror
-    dependencies: [base, aeson, arkalos-quint, bytestring, process]
+    dependencies: [base, aeson, bytestring, process, quint-tlc]
