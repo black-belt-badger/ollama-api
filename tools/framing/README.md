@@ -18,17 +18,10 @@ Apalache server. The bundle pins the TLC explicit-state checker. The
 
 ## Shared runner pin
 
-The tools-only [Stack project](stack.yaml) verifies the SHA-256 of the bundled
-Arkalos package. Public CI and clean clones can build without credentials.
-To reproduce the archive from an authorized Arkalos checkout, run from
-the Ollama API repository root:
-
-```sh
-pin=356958c34b7ed3a9fb938da327cd275a0cf49302
-git -C "$ARKALOS_CHECKOUT" archive --mtime=2000-01-01T00:00:00Z \
-  --prefix=arkalos-quint/ "$pin:tools/arkalos-quint" | gzip -n > /tmp/arkalos-quint.tar.gz
-cmp /tmp/arkalos-quint.tar.gz tools/framing/vendor/arkalos-quint-356958c.tar.gz
-```
+The [tools-only Stack project](stack.yaml) pins `arkalos-quint` by full Git commit
+from the [public verification tools repository](https://github.com/black-belt-badger/haskell-verification-tools).
+The lock records the package tree. The verifier uses the threaded runtime for
+the runner's bounded subprocess waits.
 
 Set `EXPECTED_SHA` to require a clean checkout at the exact full revision.
 The two replay checks compare every input and output row in order.

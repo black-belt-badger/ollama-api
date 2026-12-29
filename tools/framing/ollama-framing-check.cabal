@@ -14,7 +14,7 @@ executable check-framing
       Paths_ollama_framing_check
   hs-source-dirs:
       app
-  ghc-options: -Wall -Wcompat -Werror
+  ghc-options: -threaded -Wall -Wcompat -Werror
   build-depends:
       aeson
     , arkalos-quint
