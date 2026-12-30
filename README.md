@@ -59,8 +59,11 @@ The 9.10.3 plan uses the top-level Stack lock. The profiles in `packaging/stack/
 select the other compiler versions and pin dependency replacements. The
 older compilers use newer `bytestring` and `text` where their bundled
 versions fall below the existing bounds. The profile locks track affected
-boot-package dependencies as well as these libraries. All supported profiles
-override the snapshot's `unordered-containers` with 0.2.21.1.
+boot-package dependencies as well as these libraries. These LTS 24.67
+profiles override the snapshot's `unordered-containers` with 0.2.21.1.
+
+For the current checkout, the [opt-in LTS 25.3 plan](https://github.com/black-belt-badger/ollama-api/blob/main/CONTRIBUTING.md#lts-253-compatibility)
+uses GHC 9.12.5 and the snapshot's `unordered-containers` 0.2.21.1.
 
 The GHC 9.2.8 Stack profile uses `time` 1.12.2 and `th-compat` 0.1.3.
 For Cabal on GHC 9.2.8, the supported runtime profile also requires
