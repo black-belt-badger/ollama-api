@@ -135,6 +135,21 @@ To exercise archive fixtures without a full build, run:
 ./tools/verify-release --archive-fixtures
 ```
 
+### LTS 25.3 compatibility
+
+With GHC 9.12.5 and Haddock on `PATH`, run the same verifier against
+`packaging/stack/9.12.5.yaml`.
+Set `OLLAMA_VERIFY_POLICY_GHC_BIN` to the GHC 9.10.3 bin directory for the maintainer tools.
+
+```sh
+./tools/verify-release 9.12.5
+```
+
+This is an opt-in plan. The default `./tools/verify-release` continues to use
+LTS 24.67 and GHC 9.10.3.
+
+The LTS 25.3 snapshot supplies QuickCheck 2.17.1. The test bounds also admit the default snapshot’s QuickCheck.
+
 ### Manual links from Haddock
 
 Maintain the user manual in Markdown under `docs/user/`. Haddock links
@@ -283,7 +298,7 @@ type and bytes after permission validation.
 
 ## Reproduce a CI job
 
-CI on Ubuntu 24.04 runs six locked plans on the PR head and GitHub's
+CI on Ubuntu 24.04 runs seven locked plans on the PR head and GitHub's
 proposed merge commit. Push jobs verify the triggering commit. To reproduce
 a job, check out its SHA, put the matching GHC and Haddock on `PATH`, and
 pass that version to the verifier.
