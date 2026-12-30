@@ -1,0 +1,5 @@
+snapshot: lts-25.3
+compiler: ghc-9.12.5
+require-stack-version: "== 3.11.1"
+packages:
+  - ../..
