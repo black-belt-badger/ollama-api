@@ -116,6 +116,7 @@ jobs:
         with:
           ref: ${{ matrix.revision == 'head' && github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
+          fetch-depth: ${{ matrix.ghc == '9.10.3' && '0' || '1' }}
       - name: Cache pinned GHC installations
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
@@ -155,7 +156,13 @@ jobs:
         with:
           path: ~/.stack/snapshots
           # Include the manifests that determine which snapshot packages are built.
-          key: stack-snapshots-v2-ubuntu-24.04-${{ runner.arch }}-ghc-${{ matrix.ghc }}-stack-3.11.1-${{ hashFiles('stack.yaml', 'stack.yaml.lock', 'tools/stack.yaml', 'tools/stack.yaml.lock', 'package.yaml', 'ollama-api.cabal', 'tools/package.yaml', 'tools/ollama-api-tools.cabal', 'packaging/consumer/consumer.cabal.in', format('packaging/stack/{0}.yaml', matrix.ghc), format('packaging/stack/{0}.yaml.lock', matrix.ghc)) }}
+          key: stack-snapshots-v2-ubuntu-24.04-${{ runner.arch }}-ghc-${{ matrix.ghc }}-stack-3.11.1-${{ hashFiles('stack.yaml', 'stack.yaml.lock', 'tools/stack.yaml', 'tools/stack.yaml.lock', 'package.yaml', 'ollama-api.cabal', 'tools/package.yaml', 'tools/ollama-api-tools.cabal', 'packaging/consumer/consumer.cabal.in', format('packaging/stack/{0}.yaml', matrix.ghc), format('packaging/stack/{0}.yaml.lock', matrix.ghc)) }}${{ matrix.ghc == '9.10.3' && hashFiles('tools/python-guard/stack.yaml.lock') || '' }}
+      - name: Check the Python inventory
+        if: matrix.ghc == '9.10.3'
+        env:
+          GIT_TERMINAL_PROMPT: '0'
+          PYTHON_GUARD_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: ./tools/check-python-guard
       - name: Verify source, archive and consumer
         env:
           EXPECTED_SHA: ${{ matrix.revision == 'head' && github.event.pull_request.head.sha || github.sha }}

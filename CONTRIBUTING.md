@@ -296,6 +296,23 @@ file. New directories use the local creation mask. The staging process
 uses local ownership and timestamps. Source comparisons check inventory,
 type and bytes after permission validation.
 
+## Check the Python inventory
+
+With the GHC 9.10.3 verification tools on `PATH`, run this check in a clean
+Git checkout or stage all intended changes first.
+
+```sh
+./tools/check-python-guard
+```
+
+The shared guard checks the Git index and freshly built Cabal and Stack
+source distributions against the empty baseline. Package commands read the
+working tree, so keep it in sync with the index. The GHC 9.10.3 CI jobs compare
+the PR head and proposed merge against the PR base, and pushes to main
+against the previous main tip. Locally the check uses HEAD unless
+`PYTHON_GUARD_BASE` names a fetched full commit ID. The initial adoption
+uses the reviewed empty baseline against the pre-guard tip.
+
 ## Reproduce a CI job
 
 CI on Ubuntu 24.04 runs seven locked plans on the PR head and GitHub's

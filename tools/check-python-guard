@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+set -euo pipefail
+IFS=$'\n\t'
+
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
+root=$(pwd -P)
+unset STACK_YAML GHC_PACKAGE_PATH TAR_OPTIONS GZIP
+export GHC_ENVIRONMENT=-
+
+base=${PYTHON_GUARD_BASE:-}
+if [[ -z $base ]]; then
+  if [[ ${GITHUB_ACTIONS:-} == true ]]; then
+    printf '%s\n' 'Expected PYTHON_GUARD_BASE to identify the comparison commit' >&2
+    exit 1
+  fi
+  base=$(git --no-replace-objects rev-parse HEAD)
+fi
+
+# Bootstrap only against the reviewed pre-guard main revision and empty policy.
+if [[ $base == fcf60e337bccb36418a6552f11d8897785a4053f ]]; then
+  git --no-replace-objects cat-file -e "$base^{commit}"
+  blob=$(git --no-replace-objects rev-parse --verify :.python-guard.jsonl)
+  if [[ $blob != 98630340a9977cbe14087ffae0882685c7f7ec1a ]]; then
+    printf '%s\n' 'Initial Python policy differs from the reviewed empty baseline' >&2
+    exit 1
+  fi
+  mode=(validate "$root")
+else
+  mode=(check "$root" "$base")
+fi
+
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+mkdir "$work/cabal" "$work/stack"
+stack --system-ghc --no-install-ghc --lock-file error-on-write \
+  sdist --tar-dir "$work/stack" >&2
+git diff --exit-code -- ollama-api.cabal >&2
+cabal sdist --output-directory="$work/cabal" >&2
+shopt -s nullglob
+cabal_archives=("$work/cabal"/ollama-api-*.tar.gz)
+stack_archives=("$work/stack"/ollama-api-*.tar.gz)
+if (( ${#cabal_archives[@]} != 1 || ${#stack_archives[@]} != 1 )); then
+  printf '%s\n' 'Expected one source distribution from each of Cabal and Stack' >&2
+  exit 1
+fi
+sha256sum -- "${cabal_archives[0]}" "${stack_archives[0]}" >&2
+
+plan=(--stack-yaml tools/python-guard/stack.yaml --system-ghc --no-install-ghc --lock-file error-on-write)
+snapshot=$(stack "${plan[@]}" path --snapshot-install-root)
+guard="$snapshot/bin/python-guard"
+if [[ ! -x $guard ]]; then
+  stack "${plan[@]}" build --no-copy-bins python-guard >&2
+fi
+printf 'Checking Python inventory against %s\n' "$base" >&2
+"$guard" "${mode[@]}" --archive cabal "${cabal_archives[0]}" --archive stack "${stack_archives[0]}"
