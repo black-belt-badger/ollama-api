@@ -282,7 +282,6 @@ verifyRelease root checker compiler = do
             withCurrentDirectory stage $
               callProcess "cabal" ["sdist","--output-directory=" ++ cabalDist]
             snapshot (cabalDist </> package <.> "tar.gz")
-      createDirectory external
       timed "Checkout build and API tests" $
         stackTest ["--stack-yaml",project] ["ollama-api"]
       timed "Source archive contents and reader links" $ do
@@ -326,7 +325,6 @@ packageArchiveFixtures checker root work archive fresh = do
       bad = work </> "invalid-size.tar.gz"
       dest = work </> "invalid-extraction"
   redirect "gzip" ["-cd","--",archive] tar
-  createDirectory dest
   withBinaryFile tar ReadMode (\h -> BS.hGet h 512) >>= \header ->
     forM_ ["00000 00000\0","00000\0\&00000 ","\0\&0000000000\0","000000000000",'\x80':"0000000000\0"] $ \field -> do
       let blank = BS.take 124 header <> B8.pack field <> BS.take 12 (BS.drop 136 header)
@@ -337,7 +335,7 @@ packageArchiveFixtures checker root work archive fresh = do
       withBinaryFile tar ReadWriteMode (\h -> BS.hPut h patched)
       redirect "gzip" ["-c","--",tar] bad
       expectFailure (work </> "invalid-size.log") ["Invalid TAR octal member size"] checker ["archive",root,bad,dest]
-  listDirectory dest >>= \entries -> require (null entries) "Rejected archive left extracted files"
+  doesPathExist dest >>= \exists -> require (not exists) "Rejected archive left a staging directory"
   let extraDirectory = package </> "docs/user/extra"
       cases = [("sibling","Unexpected extracted archive entry: extra",\t -> writeFile (t </> "extra") ""),
                ("directory","Unexpected extracted archive entry: " ++ extraDirectory,\t -> createDirectory (t </> extraDirectory)),

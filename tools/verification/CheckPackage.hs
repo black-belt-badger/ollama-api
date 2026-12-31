@@ -26,10 +26,10 @@ import Distribution.Types.PackageId (pkgName, pkgVersion)
 import Distribution.Types.PackageName (unPackageName)
 import Distribution.Types.UnitId (UnitId, unUnitId)
 import Distribution.Utils.ShortText (fromShortText)
+import qualified DocumentationArchive as Docs
 import DocLinks (decodePercent, isExternalLink, readUtf8, safeRelative)
 import GHC.IO.Encoding (setFileSystemEncoding, setLocaleEncoding, utf8)
 import ImportPolicy (checkImports)
-import SourceArchive (againstSource, documentationTree, snapshotArchive, stageArchive)
 import SourceArchiveFixtures (archiveFixtures)
 import System.Directory
   ( canonicalizePath, copyFile, createDirectoryIfMissing, doesDirectoryExist, doesFileExist
@@ -44,6 +44,7 @@ import System.FilePath
 import System.Process (readProcess)
 import System.Posix.Files (getSymbolicLinkStatus, isDirectory, isRegularFile)
 import Text.HTML.TagSoup (Tag (TagOpen), parseTags)
+import qualified Verification.Archive.Source as Source
 
 packageVersion, packageName, cabalFile :: String
 packageVersion = "0.1.3.0"
@@ -245,8 +246,8 @@ archiveDirectories = Set.insert packageName
 
 checkArchive :: FilePath -> FilePath -> FilePath -> IO ()
 checkArchive root archive staging = do
-  verified <- againstSource root packageName (Set.toList packageFiles) archive
-  _ <- stageArchive staging verified
+  verified <- Source.againstSource Source.Ollama root packageName (Set.toList packageFiles) archive
+  _ <- Source.stageArchive staging verified
   checkExtracted root staging
 
 requireDirectory :: FilePath -> IO ()
@@ -435,8 +436,8 @@ modulePage name = map (\c -> if c == '.' then '-' else c) name ++ ".html"
 withStagedHaddock :: (FilePath -> IO ()) -> FilePath -> FilePath -> IO ()
 withStagedHaddock action archive staging = do
   let top = packageName ++ "-docs"
-  verified <- documentationTree top archive
-  _ <- stageArchive staging verified
+  verified <- Docs.documentationTree top archive
+  _ <- Docs.stageArchive staging verified
   action (staging </> top)
 
 -- Haddock assigns a type and its same-named constructor the same source
@@ -667,7 +668,7 @@ main = do
     "imports" : paths@(_ : _) -> checkImports paths
     ["archive", root, archive, staging] -> checkArchive root archive staging
     ["archive-fixtures"] -> archiveFixtures
-    ["snapshot-archive", input, destination] -> snapshotArchive input destination
+    ["snapshot-archive", input, destination] -> Source.copyArchive Source.Ollama input destination
     ["extracted", root, staging] -> checkExtracted root staging
     ["doc-links", root] -> checkDocLinks root
     ["haddock-links", root] -> checkHaddockLinks root

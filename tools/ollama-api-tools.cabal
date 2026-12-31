@@ -15,12 +15,12 @@ executable check-package
   other-modules:
       DocLinks
       ImportPolicy
-      SourceArchive
+      DocumentationArchive
       SourceArchiveFixtures
   hs-source-dirs:
       verification
       common
-  ghc-options: -Wall -Wcompat -Werror
+  ghc-options: -Wall -Wcompat -Werror -threaded
   build-depends:
       Cabal
     , base ==4.20.*
@@ -31,6 +31,7 @@ executable check-package
     , filepath
     , ghc ==9.10.3
     , process
+    , source-archive
     , tagsoup
     , text
     , unix

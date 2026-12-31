@@ -196,7 +196,7 @@ documentation. To recheck a fresh extraction independently, run
 | --- | --- |
 | `tools/verify-release` | Contributor and CI launcher for the `verify-release` executable in `tools/verification/VerifyRelease.hs`. |
 | `tools/package.yaml`, `tools/stack.yaml` and its lock | Local `ollama-api-tools` package and GHC 9.10.3 maintainer plan. |
-| `tools/verification/` | `CheckPackage.hs` implements source, archive, link and registration checks. `ImportPolicy.hs` uses the GHC parser and samples from `fixtures/imports/`. `SourceArchive.hs`, `SourceArchiveFixtures.hs` and the legacy checksum live alongside them. |
+| `tools/verification/` | `CheckPackage.hs` implements source, archive, link and registration checks. `ImportPolicy.hs` uses the GHC parser and samples from `fixtures/imports/`. `DocumentationArchive.hs` owns Haddock archive admission. `SourceArchiveFixtures.hs` checks both archive policies. |
 | `tools/common/DocLinks.hs` | URL and filesystem helpers for the package checks. |
 | `stack.yaml`, `packaging/stack/` | Locked library compiler plans. |
 | `packaging/consumer/` | Separate downstream package template and compiler probes used with the independently unpacked library. |
@@ -212,12 +212,12 @@ Library tests and examples live in `test/` and `examples/`.
 See the [verification diagram](docs/developer/architecture/README.md#release-verification)
 for the checkout and extracted-package flow.
 
-Both Ollama and both SEC EDGAR libraries carry identical
-`SourceArchive.hs` and `SourceArchiveFixtures.hs` modules. They are
-candidates for shared tooling. Replay the fixtures in all four libraries
-when changing either file. The locked compiler profiles,
-Haskell archive checks and extracted-package probes follow the sibling
-repositories' verification conventions. [Ollama Client](https://github.com/black-belt-badger/ollama-client/tree/4443949/ci), [SEC EDGAR API](https://github.com/black-belt-badger/sec-edgar-api/tree/17deaa7/ci), [SEC EDGAR Client](https://github.com/black-belt-badger/sec-edgar-client/tree/e8fd95e/ci).
+The maintainer plan pins the shared `source-archive` package at
+`b1518eeb1f51e141ad119fe646b0c6c77e325efa`. The source reviewer uses its
+Ollama policy to snapshot, check and stage source archives in fresh
+directories. Ollama API supplies the expected inventory and verifies the
+staged package and installed consumer. The Haddock archive reviewer keeps
+its separate member limits and documentation tree checks.
 
 Run either test suite with `stack test ollama-api:test:ollama-api-test` or
 `stack test ollama-api:test:ollama-api-native-test`. Each suite discovers
