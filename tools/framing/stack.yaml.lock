@@ -5,16 +5,16 @@
 
 packages:
 - completed:
-    commit: 806898fb88f72a63c45d31484d64fb4cfa691ec1
+    commit: 11232715bd78db23b829c31a31bfcd56319689dd
     git: https://github.com/black-belt-badger/haskell-verification-tools.git
     name: quint-tlc
     pantry-tree:
-      sha256: ecb1141b006fd59e31c9d7eda0a526f7a397df49c577f2d9f0d026a3f7905938
-      size: 486
+      sha256: 786d62c3d32b6208502fee38fc25f3d36be55338450e3e51f0f4379a4ce8ac1e
+      size: 552
     subdir: quint-tlc
     version: 0.1.0.0
   original:
-    commit: 806898fb88f72a63c45d31484d64fb4cfa691ec1
+    commit: 11232715bd78db23b829c31a31bfcd56319689dd
     git: https://github.com/black-belt-badger/haskell-verification-tools.git
     subdir: quint-tlc
 snapshots:

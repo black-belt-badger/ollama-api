@@ -19,7 +19,7 @@ Apalache server. The bundle pins the TLC explicit-state checker. The
 ## Shared runner pin
 
 The [tools-only Stack project](stack.yaml) pins
-[`quint-tlc` at `806898f`](https://github.com/black-belt-badger/haskell-verification-tools/tree/806898fb88f72a63c45d31484d64fb4cfa691ec1/quint-tlc).
+[`quint-tlc` at `1123271`](https://github.com/black-belt-badger/haskell-verification-tools/tree/11232715bd78db23b829c31a31bfcd56319689dd/quint-tlc).
 The lock records the package tree. The verifier uses the threaded runtime for
 the runner's bounded subprocess waits.
 
