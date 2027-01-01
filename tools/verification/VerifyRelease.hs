@@ -128,7 +128,8 @@ main = do
     _ -> hPutStrLn stderr usage >> exitWith (ExitFailure 2)
   where
     usage = "Usage: tools/verify-release [GHC_VERSION | --archive-fixtures | " ++
-      "--hackage-docs CABAL_DOCS_TARBALL OUTPUT_DIR | --check-hackage-docs EXTRACTED_DOC_ROOT]"
+      "--hackage-docs CABAL_DOCS_TARBALL OUTPUT_DIR DESCRIPTOR REVISION TARGET COMPILER | " ++
+      "--check-hackage-docs EXTRACTED_DOC_ROOT]"
     validVersion v = length parts == 3 && intercalate "." parts == v && all (all digit) parts
       where parts = words [if c == '.' then ' ' else c | c <- v]
             digit c = c >= '0' && c <= '9'

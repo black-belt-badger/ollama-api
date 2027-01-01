@@ -1,0 +1,8 @@
+snapshot: lts-24.67
+compiler: ghc-9.10.3
+require-stack-version: "== 3.11.1"
+packages: []
+extra-deps:
+- git: https://github.com/black-belt-badger/haskell-verification-tools.git
+  commit: aaab0c1e7dc60402b4beedcc5c7c44f306318f57
+  subdirs: [haddock-bundles]
