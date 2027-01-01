@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+set -euo pipefail
+IFS=$'\n\t'
+
+if (( $# > 1 )) || [[ $# == 1 && $1 != --live ]]; then
+  printf '%s\n' 'Usage: tools/check-published-docs [--live]' >&2
+  exit 2
+fi
+
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
+checker=./tools/haddock-bundles
+policy=tools/published-docs/policy.json
+if [[ ${1:-} == --live ]]; then
+  exec "$checker" check-published "$policy" --live
+fi
+
+responses=tools/published-docs/responses.json
+"$checker" check-published "$policy" --offline "$responses"
+
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+
+# Keep the requested Chat href and its rendered anchor, but let an allowed
+# redirect serve the same HTML at a different revision with HTTP 200.
+href=$(jq -er '.links[0].final' "$policy")
+guide=${href%%#*}
+revision_path=${guide#*/blob/}
+stale="${guide%%/blob/*}/blob/0000000000000000000000000000000000000000/${revision_path#*/}"
+jq --arg stale "$stale" '.allowed += [$stale]' "$policy" > "$work/stale-policy.json"
+jq --arg guide "$guide" --arg stale "$stale" '
+  .[$stale] = .[$guide] | .[$guide] = {status:302,location:$stale}
+' "$responses" > "$work/stale-responses.json"
+
+status=0
+"$checker" check-published "$work/stale-policy.json" --offline "$work/stale-responses.json" \
+  >"$work/out" 2>"$work/err" || status=$?
+if [[ $status != 1 || -s "$work/out" ]] ||
+   ! grep -Fq 'Unexpected final URL or revision' "$work/err" ||
+   ! grep -Fq -- "$stale" "$work/err"; then
+  cat "$work/out" "$work/err" >&2
+  exit 1
+fi
+printf '%s\n' 'PASS stale Chat revision returning HTTP 200 refused'

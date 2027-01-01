@@ -5,16 +5,16 @@
 
 packages:
 - completed:
-    commit: aaab0c1e7dc60402b4beedcc5c7c44f306318f57
+    commit: f81c1c489d1acadd9639faedfbecd6458b52d49e
     git: https://github.com/black-belt-badger/haskell-verification-tools.git
     name: haddock-bundles
     pantry-tree:
-      sha256: 0a289377072dcea26229fcb7acc4cc8ff869b17f1262d4f1e0ef393c8cc57217
-      size: 447
+      sha256: 2c4cf3ccb70b93a7064b4707784400e36b07422639a35c5ecd59d632cc848443
+      size: 509
     subdir: haddock-bundles
     version: 0.1.0.0
   original:
-    commit: aaab0c1e7dc60402b4beedcc5c7c44f306318f57
+    commit: f81c1c489d1acadd9639faedfbecd6458b52d49e
     git: https://github.com/black-belt-badger/haskell-verification-tools.git
     subdir: haddock-bundles
 snapshots:
