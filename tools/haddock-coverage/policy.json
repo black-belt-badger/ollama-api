@@ -1,0 +1,39 @@
+{
+  "pairedPrefix": "ollama-",
+  "packages": [
+    {
+      "name": "ollama-api",
+      "publicModules": [
+        "Ollama.Account",
+        "Ollama.BlobDigest",
+        "Ollama.Chat",
+        "Ollama.Delete",
+        "Ollama.Embed",
+        "Ollama.Endpoint",
+        "Ollama.Generate",
+        "Ollama.GenerationFields",
+        "Ollama.Image",
+        "Ollama.JSON",
+        "Ollama.Model",
+        "Ollama.Models",
+        "Ollama.Native",
+        "Ollama.Native.Contracts",
+        "Ollama.Native.Framing",
+        "Ollama.Native.Operations",
+        "Ollama.Reply",
+        "Ollama.SystemOne",
+        "Ollama.Web"
+      ],
+      "pathsPage": "",
+      "privateLink": {
+        "file": "",
+        "page": "",
+        "requiredLink": "",
+        "oldTarget": ""
+      },
+      "crossLinks": []
+    }
+  ],
+  "requiredAssets": [],
+  "baseMethods": {}
+}

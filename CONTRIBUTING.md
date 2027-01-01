@@ -167,16 +167,29 @@ their links and heading anchors offline.
 Use the GHC and Haddock 9.10.3 toolchain. Build Hackage-format docs in a fresh
 extraction of the checked source archive, with the Cabal build directory
 outside the checkout. The command writes the documentation tarball to that
-build directory.
+build directory. Keep `source_archive` set to the absolute path of the
+checked source archive and use the exact descriptor from its extraction.
 
 ```sh
 cd "$extracted_source"
 cabal haddock lib:ollama-api --haddock-for-hackage --disable-documentation \
   --builddir="$haddock_build"
 cd "$checkout"
+source_digest=$(sha256sum "$source_archive")
+target=x86_64-linux
+compiler="ghc-$(ghc --numeric-version)"
 ./tools/verify-release --hackage-docs \
-  "$haddock_build/ollama-api-$version-docs.tar.gz" "$release_artifacts"
+  "$haddock_build/ollama-api-$version-docs.tar.gz" "$release_artifacts" \
+  "$extracted_source/ollama-api.cabal" "${source_digest%% *}" "$target" "$compiler"
 ```
+
+Set `target` to the actual Haddock build target. The `0.1.3.0` descriptor
+declares no Cabal flags. The launcher first checks the public library
+against the 19-module policy using `haddock-bundles` at
+`aaab0c1e7dc60402b4beedcc5c7c44f306318f57`. A coverage mismatch stops the
+command before packaging. The policy's remaining fields belong to the
+shared bundle schema. Ollama's archive repair and link checks use their
+existing local verifier.
 
 Use an existing output directory separate from the Cabal output. The verifier
 validates the input archive before staging. It requires a single
