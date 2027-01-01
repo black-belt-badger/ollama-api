@@ -1,0 +1,17 @@
+{
+  "https://hackage.haskell.org/package/ollama-api-0.1.3.0": {
+    "status": 200,
+    "contentType": "text/html; charset=utf-8",
+    "body": "<section><h2>Contents</h2><a href=\"https://github.com/black-belt-badger/ollama-api/blob/db7bf0a00f1b2786b93713418ea642089a40551e/docs/user/public-api-guide.md#run-the-chat-example\">offline Chat quickstart</a></section><section><h2 id=\"readme\">README</h2><a href=\"https://github.com/black-belt-badger/ollama-api/blob/444d0eaa0ebc7ccc7e1ac2a856636743a1817797/docs/user/cookbook.md#public-module-index\">public module index</a></section>"
+  },
+  "https://github.com/black-belt-badger/ollama-api/blob/db7bf0a00f1b2786b93713418ea642089a40551e/docs/user/public-api-guide.md": {
+    "status": 200,
+    "contentType": "text/html; charset=utf-8",
+    "body": "<h2 id=\"user-content-run-the-chat-example\">Run the Chat example</h2>"
+  },
+  "https://github.com/black-belt-badger/ollama-api/blob/444d0eaa0ebc7ccc7e1ac2a856636743a1817797/docs/user/cookbook.md": {
+    "status": 200,
+    "contentType": "text/html; charset=utf-8",
+    "body": "<h2 id=\"user-content-public-module-index\">Public module index</h2>"
+  }
+}

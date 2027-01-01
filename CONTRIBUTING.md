@@ -186,7 +186,7 @@ compiler="ghc-$(ghc --numeric-version)"
 Set `target` to the actual Haddock build target. The `0.1.3.0` descriptor
 declares no Cabal flags. The launcher first checks the public library
 against the 19-module policy using `haddock-bundles` at
-`aaab0c1e7dc60402b4beedcc5c7c44f306318f57`. A coverage mismatch stops the
+`f81c1c489d1acadd9639faedfbecd6458b52d49e`. A coverage mismatch stops the
 command before packaging. The policy's remaining fields belong to the
 shared bundle schema. Ollama's archive repair and link checks use their
 existing local verifier.
@@ -202,6 +202,35 @@ internal files and fragments, verifies the Markdown reader links and prints
 the corrected archive's SHA-256. Use that checked archive for Hackage
 documentation. To recheck a fresh extraction independently, run
 `./tools/verify-release --check-hackage-docs "$extracted_doc_root"`.
+
+### Check the published documentation links
+
+From the checkout root, use Bash, `jq` and the maintainer toolchain to run
+the offline replay.
+
+```sh
+./tools/check-published-docs
+```
+
+The replay checks two links from the published 0.1.3.0 Hackage page: the
+offline Chat quickstart in the package contents and the public module index
+in the README. Both checks require the exact pinned GitHub revision and the
+rendered section anchor. An offline control redirects the Chat link to a
+stale revision that returns HTTP 200 with the expected anchor; the revision
+check must refuse it.
+
+To check the actual published page, opt in to anonymous HTTPS:
+
+```sh
+./tools/check-published-docs --live
+```
+
+First use can download and build the locked `haddock-bundles` tool. Once it
+is installed, the default replay uses only the local response fixtures.
+The published-link check and the Haddock coverage preflight share the
+`tools/haddock-coverage/stack.yaml` plan. Review the versioned destinations
+and allowed URLs in `tools/published-docs/policy.json` when changing the
+published page or guide revision.
 
 ### Checkout tooling layout
 
